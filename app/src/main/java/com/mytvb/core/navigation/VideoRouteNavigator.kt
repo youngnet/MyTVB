@@ -31,6 +31,7 @@ object VideoRouteNavigator {
         // 用户明确点选某一 P 的入口（详情页分P列表）传 false，保留点击意图。
         preferLastWatchedPage: Boolean = true
     ) {
+        if (com.mytvb.feature.kids.KidMode.active(context)) return
         val traceId = PlaybackStartupTrace.newTraceId()
         val traceStartElapsedMs = PlaybackStartupTrace.nowMs()
         PlaybackStartupTrace.log(
@@ -120,6 +121,7 @@ object VideoRouteNavigator {
         video: VideoModel,
         playQueue: List<VideoModel> = emptyList()
     ): Boolean {
+        if (com.mytvb.feature.kids.KidMode.active(context)) return false
         val hostActivity = findMainActivityHost(context)
         if (hostActivity != null) {
             hostActivity.openInHostContainer(VideoDetailFragment.newInstance(video, playQueue))

@@ -883,6 +883,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (modeRedirected) return
         // 进入播放会话即作废「我的」预取缓存（历史/稍后观看；本次进程内永久失效，prewarm 只跑一次）：
         // 播放会推进服务端历史，启动时预取的旧快照若被消费会把新进度顶回旧的
         personalFeedPrewarmer.invalidatePlaybackSensitiveCache()
@@ -898,6 +899,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
     }
 
     private fun handleIntent(intent: Intent) {
+        if (com.mytvb.feature.kids.KidMode.active(this)) return finish()
         psasLocked = intent.getBooleanExtra(EXTRA_PSAS_LOCKED, false)
         castPlayback = intent.getBooleanExtra(EXTRA_FROM_CAST, false)
         val aid = intent.getLongExtra(EXTRA_AID, 0L)
@@ -2259,6 +2261,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
     }
 
     override fun onDestroy() {
+        if (modeRedirected) return super.onDestroy()
         // 起播零帧模拟桩兜底清理：退出播放页防污染后续会话（仅 debug 生效，幂等）
         com.mytvb.feature.player.ZeroFrameSimStub.clear("player_page_exit")
         NvaCastController.get()?.detachBridge(castBridge)

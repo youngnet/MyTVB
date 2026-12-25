@@ -109,7 +109,7 @@ fun showSeasonEpisodePanelDialog(
     selectedEpisodeIndex: Int,
     onPlayEpisode: (globalIndex: Int) -> Unit,
     onDismiss: () -> Unit
-) {
+): SeasonEpisodeDialog? {
     var seasonDialogRef: SeasonEpisodeDialog? = null
     var recyclerViewRef: RecyclerView? = null
     var focusTabAction: (() -> Unit)? = null
@@ -168,7 +168,7 @@ fun showSeasonEpisodePanelDialog(
     val tabBar = dialog.findViewById<LinearLayout>(R.id.tab_bar)
     if (recyclerView == null || tabBar == null) {
         dialog.dismiss()
-        return
+        return null
     }
     recyclerViewRef = recyclerView
     titleView?.text = title
@@ -177,7 +177,7 @@ fun showSeasonEpisodePanelDialog(
     val pages = allGroups.chunked(SEASON_GROUP_SIZE)
     if (pages.isEmpty()) {
         dialog.dismiss()
-        return
+        return null
     }
     var activeGroup = (SeasonArchiveGrouping.groupIndexOf(allGroups, selectedEpisodeIndex)
         .takeIf { it >= 0 } ?: 0) / SEASON_GROUP_SIZE
@@ -340,6 +340,7 @@ fun showSeasonEpisodePanelDialog(
             requestInitialFocus()
         }
     }
+    return dialog
 }
 
 private fun buildSeasonTab(activity: AppCompatActivity, label: String): ScaledTextView {

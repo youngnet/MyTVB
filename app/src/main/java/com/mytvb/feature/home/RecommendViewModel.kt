@@ -7,6 +7,7 @@ import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.model.video.VideoModel
 import kotlinx.coroutines.CoroutineStart
+import com.mytvb.network.session.RequestSessionScope
 
 class RecommendViewModel(
     private val repository: RecommendFeedRepository,
@@ -20,6 +21,7 @@ class RecommendViewModel(
         private const val NEXT_PAGE_SIZE = 24
     }
 
+    private var feedSession = RequestSessionScope.capture()
     private var nextRecommendFetchRow = 1
     private val seenVideoIds = mutableSetOf<String>()
 
@@ -35,6 +37,8 @@ class RecommendViewModel(
         fromInitial: Boolean,
         fromRefresh: Boolean
     ): Result<FetchedPage> {
+        val session = RequestSessionScope.capture()
+        if (!replace) RequestSessionScope.requireCurrent(feedSession)
         if (page == 1 && replace && fromInitial) {
             return fetchSharedFirstPage()
         }
@@ -58,9 +62,11 @@ class RecommendViewModel(
             )
             if (page == 1 && replace) {
                 // 同步内存预加载首页，避免下次 loadInitial（切 tab 重建）回退到旧数据
-                repository.updatePreloadedFirstPage(result)
+                repository.updatePreloadedFirstPage(result, session)
             }
             val filteredItems = filterForDisplay(result.items)
+            RequestSessionScope.requireCurrent(session)
+            feedSession = session
             if (replace) {
                 seenVideoIds.clear()
             }
@@ -76,7 +82,7 @@ class RecommendViewModel(
     }
 
     override suspend fun writeCache(items: List<VideoModel>) {
-        repository.writeCache(repository.trimCacheItems(items))
+        repository.writeCache(repository.trimCacheItems(items), feedSession)
     }
 
     override fun onPageFailed(page: Int, throwable: Throwable) {
@@ -86,6 +92,7 @@ class RecommendViewModel(
     }
 
     private suspend fun fetchSharedFirstPage(): Result<FetchedPage> {
+        val session = RequestSessionScope.capture()
         val sharedStart = SystemClock.elapsedRealtime()
         // catchingRequest 而非 runCatching：loadSharedFirstPage 的 requireCurrent 会抛
         // StaleSessionException（CancellationException 子类）。扫码登录推进会话代际瞬间，
@@ -101,6 +108,8 @@ class RecommendViewModel(
             )
             val filterStart = SystemClock.elapsedRealtime()
             val filteredItems = filterForDisplay(firstPage.items)
+            RequestSessionScope.requireCurrent(session)
+            feedSession = session
             AppLog.i(TAG, "STARTUP sharedFirstPage filterForInitial=${SystemClock.elapsedRealtime() - filterStart}ms")
             seenVideoIds.clear()
             filteredItems.mapNotNullTo(seenVideoIds) { it.bvid.takeIf(String::isNotBlank) }

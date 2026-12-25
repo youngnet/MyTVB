@@ -568,7 +568,7 @@ internal class NvaCastController private constructor() {
          * 由 [setEnabled] 负责 shutdown。幂等：退出后重新进入主界面再次调用会重新拉起。
          */
         fun install(context: Context) {
-            if (!NvaDevice.isReceiveEnabled(context)) {
+            if (com.mytvb.feature.kids.KidMode.active(context) || !NvaDevice.isReceiveEnabled(context)) {
                 get()?.shutdown()
                 return
             }

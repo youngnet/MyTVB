@@ -1,0 +1,58 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/px16"
+    android:layout_marginEnd="@dimen/px16"
+    android:layout_marginTop="@dimen/px10"
+    android:layout_marginBottom="@dimen/px10"
+    android:background="@drawable/kid_backdrop"
+    android:foreground="@drawable/kid_focus"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:padding="@dimen/px12">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <ImageView
+            android:id="@+id/cover"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:scaleType="centerCrop"
+            app:layout_constraintDimensionRatio="16:9"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/duration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/px8"
+            android:background="#AB000000"
+            android:padding="@dimen/px6"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px22"
+            app:layout_constraintBottom_toBottomOf="@id/cover"
+            app:layout_constraintEnd_toEndOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px12"
+        android:ellipsize="end"
+        android:lines="2"
+        android:textColor="#FFFFFF"
+        android:textSize="@dimen/px28" />
+    <TextView
+        android:id="@+id/section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="#D4C5EA"
+        android:textSize="@dimen/px22" />
+</LinearLayout>

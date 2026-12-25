@@ -172,6 +172,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         private const val KEY_CCTV_NATIVE_VOD = "cctv_native_vod"
         private const val KEY_CAST_RECEIVE = "cast_receive"
         private const val KEY_CAST_DEVICE_NAME = "cast_device_name"
+        private const val KEY_KID_FEED = "kid_feed"
         private const val KEY_MINOR_PROTECTION = "minor_protection"
         private const val KEY_WATCH_TIME_LIMIT = "teen_watch_limit_min"
         private const val KEY_REST_TIME_LIMIT = "teen_rest_limit_min"
@@ -588,6 +589,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
         // 青少年模式：时间限制 / 公益广告
         teenGroups = listOf(
+            SettingGroup(R.string.kid_mode, listOf(
+                plain(KEY_KID_FEED, R.string.kid_enter, descRes = R.string.kid_explanation)
+            )),
             SettingGroup(R.string.setting_group_teen_time, listOf(
                 stored(KEY_MINOR_PROTECTION, R.string.minor_protection, "开"),
                 plain(KEY_WATCH_TIME_LIMIT, R.string.watch_time_limit, getString(R.string.setting_value_unlimited)),
@@ -969,7 +973,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     private fun onSettingItemClick(position: Int, item: SettingModel) {
         // 青少年分类的任意修改都需先通过魂斗罗秘籍验证，防止孩子关闭保护或调大时长绕过限制。
         if (currentCategory == CATEGORY_TEEN) {
-            showMinorProtectionVerifyDialog { dispatchSettingClick(item.key) }
+            requireContext().showMinorProtectionVerifyDialog { dispatchSettingClick(item.key) }
         } else {
             dispatchSettingClick(item.key)
         }
@@ -1113,6 +1117,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             KEY_DM_MERGE_DUPLICATE -> toggle(key)
             KEY_DM_BLOCK_LOTTERY -> toggle(key)
             // —— 青少年·时间限制 ——
+            KEY_KID_FEED -> com.mytvb.feature.kids.KidMode.switch(requireActivity(), enabled = true)
             KEY_MINOR_PROTECTION -> toggle(key) {
                 appSettings.putStringBlocking(key, it)
                 (activity as? MainActivity)?.applyCategoryEntryVisibility()
@@ -3051,139 +3056,6 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         dialog.show()
     }
 
-    private fun showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
-        val konamiCode = listOf(
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT
-        )
-        val inputSequence = mutableListOf<Int>()
-
-        val px40 = resources.getDimensionPixelSize(R.dimen.px40)
-        val px35 = resources.getDimensionPixelSize(R.dimen.px35)
-        val px20 = resources.getDimensionPixelSize(R.dimen.px20)
-        val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
-        val px14 = resources.getDimensionPixelSize(R.dimen.px14)
-        val textColor = resolveThemedTextColor(requireContext(), android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-
-        val dialog = AppCompatDialog(requireContext(), R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-
-        val codeDisplayView = ScaledTextView(requireContext()).apply {
-            text = "? ? ? ? ? ? ? ?"
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px40))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(px16, px14, px16, px14)
-        }
-
-        var tapCount = 0
-        var lastTapTime = 0L
-
-        val root = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
-            isClickable = true
-            isFocusable = true
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                defaultFocusHighlightEnabled = false
-            }
-            setOnClickListener {
-                val now = System.currentTimeMillis()
-                if (now - lastTapTime > 3000L) {
-                    tapCount = 1
-                } else {
-                    tapCount++
-                }
-                lastTapTime = now
-                if (tapCount >= 7) {
-                    tapCount = 0
-                    dialog.dismiss()
-                    onVerified()
-                }
-            }
-            setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    when (keyCode) {
-                        KeyEvent.KEYCODE_DPAD_UP,
-                        KeyEvent.KEYCODE_DPAD_DOWN,
-                        KeyEvent.KEYCODE_DPAD_LEFT,
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            inputSequence.add(keyCode)
-                            val count = minOf(inputSequence.size, 8)
-                            val display = buildString {
-                                repeat(count) { append("* ") }
-                                repeat(8 - count) { append("? ") }
-                            }.trimEnd()
-                            codeDisplayView.text = display
-                            if (inputSequence.size >= 8) {
-                                val last8 = inputSequence.takeLast(8)
-                                if (last8 == konamiCode) {
-                                    dialog.dismiss()
-                                    onVerified()
-                                } else {
-                                    inputSequence.clear()
-                                    codeDisplayView.text = "? ? ? ? ? ? ? ?"
-                                    AppToast.show(requireContext(), getString(R.string.konami_wrong))
-                                }
-                            }
-                            true
-                        }
-                        else -> false
-                    }
-                } else {
-                    false
-                }
-            }
-        }
-
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.minor_protection)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px35, px40, px20)
-            layoutParams = lp
-        })
-
-        root.addView(View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-            lp.setMargins(px18, 0, px18, 0)
-            layoutParams = lp
-        })
-
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.konami_hint)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
-            setLineSpacing(resources.getDimension(R.dimen.px6), 1f)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        })
-
-        root.addView(codeDisplayView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(px40, px20, px40, 0) })
-
-        DialogWindowFit.overlay(
-            dialog,
-            DialogWindowFit.wrapContentInScroll(requireContext(), root),
-            resources.getDimensionPixelSize(R.dimen.px800),
-            tag = "konami"
-        )
-        dialog.setOnShowListener { root.post { root.requestFocus() } }
-        dialog.show()
-    }
 
     private fun buildCodecSupportText(): String {
         return VideoCodecSupport.buildSupportSummary(

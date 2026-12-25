@@ -86,7 +86,7 @@ class SplashActivity : Activity() {
             if (isFinishing || isDestroyed) return@postFrameCallback
             AppLog.i(TAG, "STARTUP SplashActivity.forwardToMain elapsed=${SystemClock.elapsedRealtime() - createStartMs}ms")
             startActivity(
-                Intent(this, MainActivity::class.java)
+                com.mytvb.feature.kids.KidMode.launchIntent(this)
                     .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             )
             finish()

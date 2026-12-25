@@ -83,6 +83,11 @@ open class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         PlaybackSessionCoordinator.currentSession()?.let { runCatching { removeSession(it) } }
+        // 切换少儿模式时，:web 进程的播放器也必须停止并释放系统媒体控制入口。
+        if (com.mytvb.feature.kids.KidMode.active(this)) {
+            PlaybackSessionCoordinator.currentPlayer()?.stop()
+            PlaybackSessionCoordinator.detach()
+        }
         if (instance === this) instance = null
         super.onDestroy()
         // instance 已置空：此时若 :web 进程已无页面（后台播放停止且无页面），立即回收整个进程；

@@ -62,6 +62,28 @@ import retrofit2.http.*
 
 interface ApiService {
 
+    // 由 KidFeedRepository 统一组装少儿模式、版本、登录和分页参数。
+    @GET("x/tv/region")
+    suspend fun getKidRegions(@QueryMap params: Map<String, String>): JsonObject
+
+    @GET("x/tv/modpage_v2")
+    suspend fun getKidModules(@QueryMap params: Map<String, String>): JsonObject
+
+    @GET("x/tv/favorites/kid/list")
+    suspend fun getKidPlaylist(@QueryMap params: Map<String, String>): JsonObject
+
+    @GET("x/tv/pgc/video_items")
+    suspend fun getKidEpisodes(@QueryMap params: Map<String, String>): JsonObject
+
+    @GET("x/tv/index/v2/pgc")
+    suspend fun getKidIndex(@QueryMap params: Map<String, String>): JsonObject
+
+    @GET("x/tv/topic/v2/show")
+    suspend fun getKidTopic(@QueryMap params: Map<String, String>): JsonObject
+
+    @GET("x/tv/card/feed_kid")
+    suspend fun getKidFeed(@QueryMap params: Map<String, String>): JsonObject
+
     @GET("https://www.bilibili.com/")
     suspend fun getMainPage(): ResponseBody
 

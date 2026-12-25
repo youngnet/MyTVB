@@ -270,6 +270,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (modeRedirected) return
         // `:web` 独立进程不能写单进程 app_settings，首次使用前幂等迁移至独立 SP
         CctvPlayerPrefs.ensureMigrated(this, appSettings)
         pageUrl = intent.getStringExtra(EXTRA_PAGE_URL).orEmpty()
@@ -442,6 +443,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
     }
 
     override fun onDestroy() {
+        if (modeRedirected) return super.onDestroy()
         persistProgress()
         PlaybackService.stop(this)
         PlaybackSessionCoordinator.detach(nativePlayer)

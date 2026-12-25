@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.mytvb.MyBLBLApplication
+import com.mytvb.feature.kids.KidMode
 import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.settings.AppSettingsDataStore
@@ -45,7 +46,19 @@ abstract class BaseActivity<VB : ViewBinding> : AppCompatActivity() {
         super.attachBaseContext(newBase)
     }
 
+    protected open val isKidScreen: Boolean = false
+    protected var modeRedirected = false
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 拦截系统恢复的旧任务和通知跳转，禁止 FragmentManager 恢复原来的普通页面。
+        if (KidMode.active(this) != isKidScreen) {
+            modeRedirected = true
+            super.onCreate(null)
+            startActivity(KidMode.launchIntent(this).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            finish()
+            return
+        }
         (application as? MyBLBLApplication)?.ensureUiRuntimeReady("${this::class.java.simpleName}.onCreate")
         // 设置缓存必须就绪后再读：ensureUiRuntimeReady 只启动**异步**读盘，而紧接着的
         // UiTextScale/UiScale/UiCardSize/applyTheme 全走 getCachedXxx——cache miss 时

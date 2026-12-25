@@ -5,6 +5,7 @@ import android.os.SystemClock
 import com.mytvb.MyBLBLApplication
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.log.HomeVideoCardDebugLogger
+import com.mytvb.feature.kids.KidMode
 import com.mytvb.model.video.VideoModel
 import com.mytvb.network.api.BiliApi
 import com.mytvb.network.NetworkManager
@@ -13,6 +14,7 @@ import com.mytvb.core.common.cache.OnDemandRequestCache
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.network.session.RequestSessionScope
 import com.mytvb.network.session.RequestSessionSnapshot
+import com.mytvb.network.session.StaleSessionException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,14 +36,34 @@ class RecommendFeedRepository(
     @Volatile
     private var preloadedFirstPage: Pair<RequestSessionSnapshot, NetworkPage>? = null
 
+    fun clearForModeSwitch() {
+        firstPages.clear()
+        preloadedFirstPage = null
+    }
+
+    private fun requireNormalFeed(session: RequestSessionSnapshot) {
+        if (KidMode.active(appContext)) throw StaleSessionException()
+        RequestSessionScope.requireCurrent(session)
+    }
+
+    // 旧版未分账号的缓存不再读取。无法确定登录用户时禁用磁盘缓存。
+    private fun cacheKey(): String? {
+        if (!NetworkManager.isLoggedIn()) {
+            return if (NetworkManager.getAppAccessToken().isBlank()) "${CACHE_KEY}_normal_guest" else null
+        }
+        return NetworkManager.currentMid()?.let { "${CACHE_KEY}_normal_$it" }
+    }
+
     suspend fun preloadFirstPage() {
+        if (KidMode.active(appContext)) return
+        val session = RequestSessionScope.capture()
         val startMs = SystemClock.elapsedRealtime()
         AppLog.i(TAG, "STARTUP T2 preloadFirstPage start")
         catchingRequest {
             loadSharedFirstPage(pageSize = PRELOAD_PAGE_SIZE, reason = "preload")
         }.onSuccess { page ->
             AppLog.i(TAG, "STARTUP T3 preload api done items=${page.items.size} hasMore=${page.hasMore}")
-            writeCache(page.items)
+            writeCache(page.items, session)
         }.onFailure { throwable ->
             AppLog.w(TAG, "STARTUP preloadFirstPage failed: ${throwable.message}")
         }
@@ -54,13 +76,14 @@ class RecommendFeedRepository(
     ): NetworkPage {
         ensureDataRuntimeReady("sharedFirstPage/$reason")
         val session = RequestSessionScope.capture()
+        requireNormalFeed(session)
         preloadedFirstPage?.takeIf { it.first == session }?.let { return it.second }
         return firstPages.getOrLoad(FirstPageKey(session, pageSize)) {
             loadNetworkPage(1, pageSize, 1, 1).getOrThrow().also { page ->
-                RequestSessionScope.requireCurrent(session)
+                requireNormalFeed(session)
                 preloadedFirstPage = session to page
             }
-        }.also { RequestSessionScope.requireCurrent(session) }
+        }.also { requireNormalFeed(session) }
     }
 
     private suspend fun ensureDataRuntimeReady(reason: String) {
@@ -88,7 +111,10 @@ class RecommendFeedRepository(
     suspend fun readCachedFeed(): CachedFeed {
         val startMs = SystemClock.elapsedRealtime()
         AppLog.i(TAG, "APP_STARTUP recommend cache read start")
-        val cached = HomeCacheStore.readCachedVideos(CACHE_KEY)
+        val session = RequestSessionScope.capture()
+        requireNormalFeed(session)
+        val cached = HomeCacheStore.readCachedVideos(cacheKey() ?: return CachedFeed(emptyList(), 0, 0))
+        requireNormalFeed(session)
         AppLog.i(
             TAG,
             "APP_STARTUP recommend cache read end elapsed=${SystemClock.elapsedRealtime() - startMs}ms count=${cached.items.size} ageMs=${HomeCacheStore.cacheAgeMs(cached.savedAtMs)} schema=${cached.schemaVersion}"
@@ -106,8 +132,12 @@ class RecommendFeedRepository(
         freshIdx: Int,
         fetchRow: Int
     ): Result<NetworkPage> = catchingRequest {
-        loadAppFeedPageIfAvailable(pageSize, freshIdx, fetchRow)
-            ?: loadWebFeedPage(page, pageSize, freshIdx, fetchRow)
+        val session = RequestSessionScope.capture()
+        requireNormalFeed(session)
+        val appPage = loadAppFeedPageIfAvailable(pageSize, freshIdx, fetchRow)
+        requireNormalFeed(session)
+        appPage ?: loadWebFeedPage(page, pageSize, freshIdx, fetchRow, session)
+            .also { requireNormalFeed(session) }
     }
 
     /**
@@ -185,23 +215,26 @@ class RecommendFeedRepository(
      * loadSharedFirstPage 优先吃 preloadedFirstPage；若不更新，用户刚刷出来的
      * 新内容会被启动时的旧首页顶掉（重新登录后复现：刷新→切走→切回变旧数据）。
      */
-    fun updatePreloadedFirstPage(page: NetworkPage) {
+    fun updatePreloadedFirstPage(page: NetworkPage, session: RequestSessionSnapshot) {
+        requireNormalFeed(session)
         if (page.items.isEmpty()) return
         AppLog.i(TAG, "updatePreloadedFirstPage items=${page.items.size} source=${page.source}")
-        preloadedFirstPage = RequestSessionScope.capture() to page
+        preloadedFirstPage = session to page
     }
 
     private suspend fun loadWebFeedPage(
         page: Int,
         pageSize: Int,
         freshIdx: Int,
-        fetchRow: Int
+        fetchRow: Int,
+        session: RequestSessionSnapshot
     ): NetworkPage {
         val t0 = SystemClock.elapsedRealtime()
         val source = "recommend_v8(page=$page,freshIdx=$freshIdx,fetchRow=$fetchRow,ps=$pageSize)"
         val recommendResult = catchingRequest {
             BiliApi.recommendV8(freshIdx = freshIdx, ps = pageSize, fetchRow = fetchRow)
         }.getOrElse { throwable ->
+            requireNormalFeed(session)
             AppLog.w(TAG, "$source failed: ${throwable.message}; fallback V1")
             val fallbackItems = BiliApi.recommend(freshIdx, pageSize)
             BiliApi.RecommendPageResult(
@@ -213,6 +246,7 @@ class RecommendFeedRepository(
             if (result.items.isNotEmpty()) {
                 result
             } else {
+                requireNormalFeed(session)
                 AppLog.w(TAG, "$source empty; fallback V1")
                 val fallbackItems = BiliApi.recommend(freshIdx, pageSize)
                 BiliApi.RecommendPageResult(
@@ -242,9 +276,11 @@ class RecommendFeedRepository(
         )
     }
 
-    suspend fun writeCache(items: List<VideoModel>) {
+    suspend fun writeCache(items: List<VideoModel>, session: RequestSessionSnapshot) {
+        val key = cacheKey() ?: return
+        requireNormalFeed(session)
         HomeCacheStore.writeVideos(
-            cacheKey = CACHE_KEY,
+            cacheKey = key,
             videos = items.take(MAX_CACHED_RECOMMEND_ITEMS)
         )
     }

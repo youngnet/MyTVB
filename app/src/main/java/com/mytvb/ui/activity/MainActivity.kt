@@ -259,6 +259,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     override fun deferInitialFullscreenMode(): Boolean = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (com.mytvb.feature.kids.KidMode.active(this)) {
+            super.onCreate(null)
+            return
+        }
         val createStartMs = SystemClock.elapsedRealtime()
         AppLog.i(STARTUP_TAG, "STARTUP T1b MainActivity.onCreate start")
         if (savedInstanceState == null && shouldFinishDuplicateLauncherLaunch()) {
@@ -357,6 +361,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     }
 
     override fun onDestroy() {
+        if (modeRedirected) return super.onDestroy()
         MainThreadJankMonitor.detach(jankMonitorToken)
         jankMonitorToken = null
         // NetworkCallback 持有指向 this 的回调 lambda：销毁时注销，否则旧实例会被

@@ -270,6 +270,7 @@ class MyBLBLApplication : Application() {
     }
 
     fun scheduleStartupFirstPagePreload(delayMillis: Long = 0L) {
+        if (com.mytvb.feature.kids.KidMode.active(this)) return
         if (!firstPagePreloadScheduled.compareAndSet(false, true)) {
             return
         }
@@ -279,6 +280,7 @@ class MyBLBLApplication : Application() {
             }
             val startMs = SystemClock.elapsedRealtime()
             AppLog.i(TAG, "STARTUP firstPagePreload schedule start delay=${delayMillis}ms")
+            if (com.mytvb.feature.kids.KidMode.active(this@MyBLBLApplication)) return@launch
             ensureDataRuntimeReady("firstPagePreload")
             // 推荐首页只依赖本地持久化的 cookies。CookieJar 在 NetworkManager.init 阶段
             // 已经从 SP 加载完毕（initSettings 同步阻塞保证 cache 就绪），此处直接发请求即可。

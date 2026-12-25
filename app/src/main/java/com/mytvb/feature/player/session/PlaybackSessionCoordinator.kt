@@ -162,7 +162,7 @@ object PlaybackSessionCoordinator {
         player: Player?,
         ignoreSetting: Boolean = false,
     ): Boolean {
-        if (player == null) return false
+        if (player == null || com.mytvb.feature.kids.KidMode.active(context)) return false
         if (!ignoreSetting && !isBackgroundPlaybackEnabled(context)) return false
         if (session == null || attachedPlayer !== player) return false
         PlaybackService.start(context)

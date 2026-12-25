@@ -103,6 +103,7 @@ class LivePlayerActivity : BaseActivity<ActivityPlayerBinding>() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (modeRedirected) return
         val roomId = intent.getLongExtra(EXTRA_ROOM_ID, -1L)
         if (roomId <= 0) return finish()
 

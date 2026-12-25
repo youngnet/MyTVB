@@ -1,0 +1,11 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:drawable="@drawable/bg_dialog_button" />
+    <item android:state_selected="true">
+        <shape>
+            <solid android:color="?attr/focusFillColor" />
+            <corners android:radius="@dimen/px15" />
+            <stroke android:width="@dimen/px2" android:color="?attr/focusEdgeColor" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

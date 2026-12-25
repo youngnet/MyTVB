@@ -53,6 +53,11 @@
         </activity>
 
         <activity
+            android:name=".feature.kids.KidActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MyBLBL.Main" />
+
+        <activity
             android:name=".ui.activity.MainActivity"
             android:exported="false"
             android:launchMode="singleTop"

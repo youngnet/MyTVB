@@ -254,6 +254,11 @@ class HongguoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (com.mytvb.feature.kids.KidMode.active(this)) {
+            super.onCreate(null)
+            finish()
+            return
+        }
         UiOrientation.applyFromMirror(this)
         super.onCreate(savedInstanceState)
         UiScale.apply(resources, "hongguo_player/onCreate")
@@ -1890,6 +1895,7 @@ class HongguoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (!::binding.isInitialized) return super.onDestroy()
         // 后台超时/播放错误 finish 时面板可能仍开着，不关会滞留持 Activity context 的 Dialog 窗口；
         // 重复 dismiss 安全（Dialog 未显示时为 no-op，dismiss 回调只清引用与回焦）。
         rightPanel?.dismiss()

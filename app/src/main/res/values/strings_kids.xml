@@ -1,0 +1,28 @@
+<resources>
+    <string name="kid_mode">少儿模式</string>
+    <string name="kid_enter">进入少儿推荐</string>
+    <string name="kid_explanation">仅显示电视端少儿推荐，退出需家长验证。内容由平台推荐，请家长陪同观看。</string>
+    <string name="kid_switch_failed">无法保存模式，请重试</string>
+    <string name="kid_next">加载更多</string>
+    <string name="kid_refresh">换一批</string>
+    <string name="kid_exit">退出少儿模式</string>
+    <string name="kid_loading">正在加载少儿推荐…</string>
+    <string name="kid_unavailable">少儿推荐暂不可用，请稍后重试</string>
+    <string name="kid_play_failed">这条视频暂时无法播放</string>
+    <string name="kid_busy">正在准备播放…</string>
+    <string name="kid_empty">暂时没有可播放的少儿推荐</string>
+    <string name="kid_end">没有更多新视频了，可换一批</string>
+    <string name="kid_manage">管理分类</string>
+    <string name="kid_pick_one">请至少保留一个分类</string>
+    <string name="kid_playlist_login">请先退出少儿模式，在 btv 登录同一账号后再查看宝贝片单</string>
+    <string name="kid_playlist_error">暂时无法读取宝贝片单，请确认 btv 登录状态及片单权限</string>
+    <string name="kid_restricted">当前账号无法完整播放这一集，请检查会员或购买权限</string>
+    <string name="kid_unsupported">此分类暂不支持，请选择其他分类</string>
+    <string name="kid_no_selection">已选分类暂不可用，请在管理分类中重新选择</string>
+    <string name="kid_reload">刷新</string>
+    <string name="kid_back">返回栏目</string>
+    <string name="kid_play_all">播放全部</string>
+    <string name="kid_edit_list">本机片单管理</string>
+    <string name="kid_choose_list">勾选本机要显示的节目，不修改云端片单</string>
+    <string name="kid_empty_recent">本次还没有观看记录</string>
+</resources>

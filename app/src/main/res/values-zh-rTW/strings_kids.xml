@@ -1,0 +1,28 @@
+<resources>
+    <string name="kid_mode">少兒模式</string>
+    <string name="kid_enter">進入少兒推薦</string>
+    <string name="kid_explanation">僅顯示電視端少兒推薦，退出需家長驗證。內容由平台推薦，請家長陪同觀看。</string>
+    <string name="kid_switch_failed">無法儲存模式，請重試</string>
+    <string name="kid_next">載入更多</string>
+    <string name="kid_refresh">換一批</string>
+    <string name="kid_exit">退出少兒模式</string>
+    <string name="kid_loading">正在載入少兒推薦…</string>
+    <string name="kid_unavailable">少兒推薦暫時無法使用，請稍後再試</string>
+    <string name="kid_play_failed">這部影片暫時無法播放</string>
+    <string name="kid_busy">正在準備播放…</string>
+    <string name="kid_empty">暫時沒有可播放的少兒推薦</string>
+    <string name="kid_end">沒有更多新影片了，可換一批</string>
+    <string name="kid_manage">管理分類</string>
+    <string name="kid_pick_one">請至少保留一個分類</string>
+    <string name="kid_playlist_login">請先退出少兒模式，在 btv 登入同一帳號後再查看寶貝片單</string>
+    <string name="kid_playlist_error">暫時無法讀取寶貝片單，請確認 btv 登入狀態及片單權限</string>
+    <string name="kid_restricted">目前帳號無法完整播放這一集，請檢查會員或購買權限</string>
+    <string name="kid_unsupported">此分類暫不支援，請選擇其他分類</string>
+    <string name="kid_no_selection">已選分類暫不可用，請在管理分類中重新選擇</string>
+    <string name="kid_reload">重新整理</string>
+    <string name="kid_back">返回欄目</string>
+    <string name="kid_play_all">播放全部</string>
+    <string name="kid_edit_list">本機片單管理</string>
+    <string name="kid_choose_list">勾選本機要顯示的節目，不修改雲端片單</string>
+    <string name="kid_empty_recent">本次還沒有觀看記錄</string>
+</resources>
