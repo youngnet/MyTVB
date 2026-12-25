@@ -3,6 +3,7 @@ package com.mytvb.core.ui
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.pow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -46,6 +47,28 @@ class ThemeContrastTest {
         return .2126 * channel(16) + .7152 * channel(8) + .0722 * channel(0)
     }
 
+    @Test fun settingsInputUsesTestedPaletteAndRemoteFocusReturnsToInput() {
+        val layout = File(values.parentFile, "layout/dialog_setting_input.xml")
+        val field = elements(layout, "EditText").single()
+        assertEquals("?android:attr/textColorPrimary", field.getAttribute("android:textColor"))
+        assertEquals("?android:attr/textColorSecondary", field.getAttribute("android:textColorHint"))
+        assertEquals("@+id/reset", field.getAttribute("android:nextFocusDown"))
+        val buttons = elements(layout, "TextView").filter { it.getAttribute("android:focusable") == "true" }
+        assertEquals(listOf("@id/reset", "@+id/cancel", "@+id/save"), buttons.map { it.getAttribute("android:id") })
+        for (button in buttons) {
+            assertEquals("@id/input", button.getAttribute("android:nextFocusUp"))
+            assertEquals("?android:attr/textColorPrimary", button.getAttribute("android:textColor"))
+        }
+        for (control in buttons + field) {
+            assertEquals("@drawable/bg_setting_input", control.getAttribute("android:background"))
+        }
+        val selector = File(values.parentFile, "drawable/bg_setting_input.xml")
+        val focused = elements(selector, "item").single { it.getAttribute("android:state_focused") == "true" }
+        val edge = focused.getElementsByTagName("stroke").item(0) as Element
+        assertEquals("?attr/focusEdgeColor", edge.getAttribute("android:color"))
+        elements(selector, "solid").forEach { assertEquals("?attr/thirdBackgroundColor", it.getAttribute("android:color")) }
+    }
+
     @Test fun pageDialogFocusAndFixedOverlay() {
         val errors = mutableListOf<String>()
         fun check(label: String, fg: Long, bg: Double, min: Double = 4.5) {
@@ -66,6 +89,7 @@ class ThemeContrastTest {
                 check("$name dialog $key", value(key), luminance(dialog))
                 check("$name focus $key", value(key), focused)
             }
+            check("$name input edge", value("focusEdgeColor"), luminance(dialog), 3.0)
             check("$name edge", value("focusEdgeColor"), luminance(page), 3.0)
             check("$name edge on fill", value("focusEdgeColor"), focused, 3.0)
         }

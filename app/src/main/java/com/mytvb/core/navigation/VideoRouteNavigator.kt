@@ -79,6 +79,7 @@ object VideoRouteNavigator {
             }
         }
         AppLog.d(TAG, "openVideo: starting PlayerActivity")
+        PlaybackStartupTrace.log(traceId, traceStartElapsedMs, "play_confirm")
         val playbackVideo = if (preferLastWatchedPage) video.withLastWatchedPage() else video
         val shouldUseHistoryProgress = seekPositionMs <= 0L &&
             PlayerSettingsStore.load(context).resumeMode != ResumePlaybackMode.OFF

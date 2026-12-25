@@ -14,8 +14,8 @@
     <string name="kid_end">沒有更多新影片了，可換一批</string>
     <string name="kid_manage">管理分類</string>
     <string name="kid_pick_one">請至少保留一個分類</string>
-    <string name="kid_playlist_login">請先退出少兒模式，在 btv 登入同一帳號後再查看寶貝片單</string>
-    <string name="kid_playlist_error">暫時無法讀取寶貝片單，請確認 btv 登入狀態及片單權限</string>
+    <string name="kid_playlist_login">請先退出少兒模式，在 Btv 登入同一帳號後再查看寶貝片單</string>
+    <string name="kid_playlist_error">暫時無法讀取寶貝片單，請確認 Btv 登入狀態及片單權限</string>
     <string name="kid_restricted">目前帳號無法完整播放這一集，請檢查會員或購買權限</string>
     <string name="kid_unsupported">此分類暫不支援，請選擇其他分類</string>
     <string name="kid_no_selection">已選分類暫不可用，請在管理分類中重新選擇</string>

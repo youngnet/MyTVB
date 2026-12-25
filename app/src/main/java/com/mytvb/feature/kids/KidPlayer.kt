@@ -15,6 +15,7 @@ import com.mytvb.R
 import com.mytvb.core.common.content.TeenModeTimer
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.common.log.DeviceProfile
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.databinding.FragmentVideoPlayerBinding
 import com.mytvb.feature.player.PlaybackUiCoordinator
@@ -72,6 +73,7 @@ internal class KidPlayer(
 
     fun start() {
         AppLog.i("KidPlayer", "player_state kids=created")
+        DeviceProfile.player(DeviceProfile.Player.KIDS, created = true)
         container.addView(binding.root)
         container.isVisible = true
         val settings = PlayerSettingsStore.load(host)
@@ -308,6 +310,7 @@ internal class KidPlayer(
         view.destroy()
         exo.release()
         AppLog.i("KidPlayer", "player_state kids=released")
+        DeviceProfile.player(DeviceProfile.Player.KIDS, created = false)
         container.removeView(binding.root)
         container.isVisible = false
     }

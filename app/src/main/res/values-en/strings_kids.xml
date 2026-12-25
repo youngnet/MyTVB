@@ -14,8 +14,8 @@
     <string name="kid_end">No new videos. Try refreshing.</string>
     <string name="kid_manage">Categories</string>
     <string name="kid_pick_one">Select at least one category.</string>
-    <string name="kid_playlist_login">Exit kids mode and sign in to btv with the same account to see your playlist.</string>
-    <string name="kid_playlist_error">Playlist unavailable. Check your btv login and access.</string>
+    <string name="kid_playlist_login">Exit kids mode and sign in to Btv with the same account to see your playlist.</string>
+    <string name="kid_playlist_error">Playlist unavailable. Check your Btv login and access.</string>
     <string name="kid_restricted">Full playback unavailable. Check membership or purchase rights.</string>
     <string name="kid_unsupported">This category is not supported yet.</string>
     <string name="kid_no_selection">Selected categories unavailable. Choose new ones in Categories.</string>

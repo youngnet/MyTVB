@@ -6,7 +6,7 @@
 #   start <pkg> [gap=15]  开始一轮巡检：建轮次目录/写 $OUT/current、清理上一轮
 #                         残留(按 pid 文件 kill、删旧 logcat.txt)、push 设备端脚本，
 #                         后台启动采样(每 gap 秒 dumpsys meminfo -s 追加 samples.log)
-#                         与 logcat -v threadtime(先 logcat -c)；pid 写设备端
+#                         与本轮 MyTVBProfile 日志（不清空系统日志）；pid 写设备端
 #                         sampler.pid / logcat.pid；打印轮次目录、两个 pid、pidof
 #   cp <label> [--nogc]   检查点：记录前台 Activity；默认先快照 GC 前 PSS(-s 的
 #                         主进程 TOTAL)，GC 三优先级：加了 --nogc 直接跳过(gc=no)；
@@ -42,7 +42,7 @@
 # 说明：
 #   - ADB/HPROF_CONV 优先，其次 PATH、ANDROID_HOME、ANDROID_SDK_ROOT。
 #   - SER 或 ANDROID_SERIAL 指定设备。未设置时交由 adb 选择唯一设备。
-#   - round <5|10|20> [静置秒数=30] 在返回同一页面后记录标准检查点。
+#   - round <5|10|20> [静置秒数=60] 在返回同一页面后记录标准检查点。
 #   - MSYS_NO_PATHCONV=1 防止 Git Bash 把 /data/... 参数转成 Windows 路径
 #   - 传给设备 shell 的复杂逻辑一律生成为脚本 push 后执行，避免多层引号转义
 #   - meminfo 解析兼容两种 TOTAL 行：旧式 "TOTAL:" 与本机 "TOTAL PSS:"
@@ -102,8 +102,8 @@ gen_push() {
   adb_device push "$tmp" "$DEV/$name.sh" >/dev/null 2>&1 || die "push $DEV/$name.sh 失败"
 }
 
-top_line() { shx dumpsys activity activities 2>/dev/null | grep -m1 'topResumedActivity=' | nosr; }
-get_top()  { top_line | grep -o 'u0 [^ }]*\/[^ }]*' | head -n1; }
+top_line() { shx dumpsys activity activities 2>/dev/null | grep -Em1 'topResumedActivity=|mResumedActivity:|ResumedActivity:' | nosr; }
+get_top()  { top_line | awk -v pkg="$PKG/" '{for(i=1;i<=NF;i++) if(index($i,pkg)==1) {print $i;exit}}'; }
 
 # dumpsys meminfo -s，遇到瞬时 IOException Timeout 自动重试(最多 3 次)
 meminfo_s_retry() {
@@ -119,7 +119,7 @@ meminfo_s_retry() {
 # 解析 dumpsys meminfo（全文或 -s 均可），stdin 输入，$1=pkg
 # 输出一行 14 个数（空格分隔）：主进程 total/java/native/code/stack/graphics/
 # private_other/system + 所有进程 TOTAL 之和 + views/viewrootimpl/appcontexts/
-# activities/webviews；找不到的字段记 0
+# activities/webviews；缺失字段保持 unknown，不能拿网页进程充当主进程
 parse_meminfo() {
   awk -v PKG="$1" '
     function labelval(line, lab,   pos, abs, rest, a) {
@@ -136,11 +136,9 @@ parse_meminfo() {
       }
       return ""
     }
-    function sectval(line, lab,   v) { v = labelval(line, lab); return v + 0 }
+    function value(v) { return v == "" ? "unknown" : v }
     function flushsec() {
-      if (nsec == 1) { f_tot=cur_tot; f_java=cur_java; f_nat=cur_nat; f_code=cur_code
-        f_stack=cur_stack; f_gfx=cur_gfx; f_po=cur_po; f_sys=cur_sys
-        f_views=cur_views; f_vri=cur_vri; f_ctx=cur_ctx; f_act=cur_act; f_wv=cur_wv }
+      if (nsec && cur_tot == "") incomplete=1
       if (cur_main) { m_tot=cur_tot; m_java=cur_java; m_nat=cur_nat; m_code=cur_code
         m_stack=cur_stack; m_gfx=cur_gfx; m_po=cur_po; m_sys=cur_sys
         m_views=cur_views; m_vri=cur_vri; m_ctx=cur_ctx; m_act=cur_act; m_wv=cur_wv }
@@ -174,10 +172,7 @@ parse_meminfo() {
     }
     END {
       flushsec()
-      if (m_tot == "") { m_tot=f_tot; m_java=f_java; m_nat=f_nat; m_code=f_code
-        m_stack=f_stack; m_gfx=f_gfx; m_po=f_po; m_sys=f_sys
-        m_views=f_views; m_vri=f_vri; m_ctx=f_ctx; m_act=f_act; m_wv=f_wv }
-      print m_tot+0, m_java+0, m_nat+0, m_code+0, m_stack+0, m_gfx+0, m_po+0, m_sys+0, alltot+0, m_views+0, m_vri+0, m_ctx+0, m_act+0, m_wv+0
+      print value(m_tot), value(m_java), value(m_nat), value(m_code), value(m_stack), value(m_gfx), value(m_po), value(m_sys), (incomplete ? "unknown" : value(alltot)), value(m_views), value(m_vri), value(m_ctx), value(m_act), value(m_wv)
     }
   '
 }
@@ -207,12 +202,17 @@ rm -f "$DIR/sampler.pid" "$DIR/logcat.pid"
 nohup sh "$DIR/sampler.sh" "$PKG" "$DIR" "$GAP" </dev/null >/dev/null 2>&1 &
 n=0
 while [ ! -f "$DIR/sampler.pid" ] && [ "$n" -lt 25 ]; do sleep 0.2; n=$((n+1)); done
-logcat -c 2>/dev/null
-nohup logcat -v threadtime -f "$DIR/logcat.txt" </dev/null >/dev/null 2>&1 &
+# 只读本轮独立采样包的专用标签，覆盖主进程及 :web，不读取普通业务日志。
+nohup logcat -T "$(date +%s).000" -v threadtime -f "$DIR/logcat.txt" -s MyTVBProfile:I </dev/null >/dev/null 2>&1 &
 echo $! > "$DIR/logcat.pid"
 sleep 0.5
 echo "sampler_pid=$(cat "$DIR/sampler.pid" 2>/dev/null)"
-echo "logcat_pid=$(cat "$DIR/logcat.pid" 2>/dev/null)"
+if kill -0 "$(cat "$DIR/logcat.pid")" 2>/dev/null; then
+  echo "logcat_pid=$(cat "$DIR/logcat.pid")"
+else
+  rm -f "$DIR/sampler.pid" "$DIR/logcat.pid"
+  exit 1
+fi
 EOF_LAUNCHER
   gen_push stopdev <<'EOF_STOPDEV'
 #!/system/bin/sh
@@ -286,18 +286,20 @@ cmd_cp() {
   grep -q 'MEMINFO in pid' "$cpfile" || die "$cpfile 无 MEMINFO 数据: $(head -c 200 "$cpfile")" >&2
   read -r mtot java nat code stack gfx po sys alltot views vri ctx act wv \
     <<< "$(parse_meminfo "$PKG" < "$cpfile")"
+  [ "$mtot" != unknown ] || die "主进程缺失，不能记录检查点"
+  [ "$(shx pidof "$PKG" | nosr)" = "$pid" ] || die "采样时进程已变化"
   local threads
   # 仅提取本进程的诊断枚举，旧版本或无日志时保持 unknown。
   local states
-  states=$(shx logcat -d -v brief --pid="$pid" -s PlayerInstancePool:I KidPlayer:I KidPreview:I 2>/dev/null |
+  states=$(shx logcat -d -v brief --pid="$pid" -s MyTVBProfile:I 2>/dev/null |
     nosr | awk '/player_state / {
       for(i=1;i<=NF;i++) if ($i ~ /^(main|kids|preview)=(created|released)$/) {
         split($i,p,"="); state[p[1]]=p[2]
       }
     } END {print (state["main"]?state["main"]:"unknown") "," (state["kids"]?state["kids"]:"unknown") "," (state["preview"]?state["preview"]:"unknown")}')
   threads=$(shx cat "/proc/$pid/status" 2>/dev/null | nosr | awk '/^Threads:/ {print $2}')
-  [ -f "$RUN/checkpoints.csv" ] || echo 'seq,label,time,top,gc,pregc_total_pss_kb,java_kb,native_kb,code_kb,stack_kb,graphics_kb,private_other_kb,system_kb,total_pss_kb,allproc_total_pss_kb,views,viewroots,appcontexts,activities,webviews,threads,main_player,kid_player,kid_preview' > "$RUN/checkpoints.csv"
-  local row="${seq},${label},$(date +%H:%M:%S),${top},${gc},${pregc},${java},${nat},${code},${stack},${gfx},${po},${sys},${mtot},${alltot},${views},${vri},${ctx},${act},${wv},${threads},${states}"
+  [ -f "$RUN/checkpoints.csv" ] || echo 'seq,label,time,top,gc,pregc_total_pss_kb,java_kb,native_kb,code_kb,stack_kb,graphics_kb,private_other_kb,system_kb,total_pss_kb,allproc_total_pss_kb,views,viewroots,appcontexts,activities,webviews,threads,main_player,kid_player,kid_preview,pid,idle_seconds' > "$RUN/checkpoints.csv"
+  local row="${seq},${label},$(date +%H:%M:%S),${top},${gc},${pregc},${java},${nat},${code},${stack},${gfx},${po},${sys},${mtot},${alltot},${views},${vri},${ctx},${act},${wv},${threads:-unknown},${states},${pid},${idle_seconds:-}"
   printf '%s\n' "$row" >> "$RUN/checkpoints.csv"
   echo "$row"
 }
@@ -494,7 +496,14 @@ case "$cmd" in
   round)
     case "${1:-}" in 5|10|20) ;; *) die "用法: round 5|10|20 [静置秒数]" ;; esac
     need_current
-    cmd_wait "${2:-30}"
+    idle_seconds=${2:-60}
+    [[ "$idle_seconds" =~ ^[0-9]+$ ]] && [ "$idle_seconds" -le 180 ] || die "静置秒数须在 0–180 之间"
+    ensure_device
+    initial_pid=$(shx pidof "$PKG" | nosr)
+    initial_top=$(get_top)
+    [ -n "$initial_pid" ] && [ -n "$initial_top" ] || die "目标应用不在前台"
+    cmd_wait "$idle_seconds"
+    [ "$(shx pidof "$PKG" | nosr)" = "$initial_pid" ] && [ "$(get_top)" = "$initial_top" ] || die "静置期间页面或进程变化"
     cmd_cp "round_$1" --nogc
     ;;
   k)     cmd_k "$@" ;;

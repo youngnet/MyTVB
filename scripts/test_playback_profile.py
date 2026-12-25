@@ -1,5 +1,5 @@
 import unittest
-from playback_profile import profile
+from playback_profile import compare, profile
 
 
 def event(step, elapsed, trace="private", extra=""):
@@ -38,3 +38,32 @@ class ProfileTest(unittest.TestCase):
         row, = profile(lines, "low")
         self.assertEqual(row["attempts"], 11)
         self.assertEqual(row["milliseconds"]["total"], {"n": 10, "median": 5.5, "p90": 9})
+
+    def test_startup_guard_counts_stop_at_first_frame(self):
+        row, = profile([event("play_confirm", 0), event("player_prepare_called", 1),
+                        event("zero_frame_rescue", 2), event("zero_frame_rescue", 3),
+                        event("quality_stepdown", 4), event("first_frame", 5),
+                        event("quality_stepdown", 6)], "low")
+        self.assertEqual((row["zero_frame_rescue"], row["quality_stepdown"]), (2, 1))
+
+    def test_comparison_requires_enough_matched_samples_and_no_regressions(self):
+        def run(n, slow=1000, fast=500):
+            lines = []
+            for i in range(n):
+                for step, elapsed in [("play_confirm", slow), ("live_switch", fast)]:
+                    trace = f"{step}-{i}"
+                    lines += [event(step, 0, trace), event("player_prepare_called", 1, trace),
+                              event("first_frame", elapsed, trace)]
+            return profile(lines, "low")
+        for n, status in [(9, "insufficient"), (10, "screening"), (30, "threshold_met")]:
+            summary = compare(run(n), run(n, 850, 525))
+            self.assertEqual({r["status"] for r in summary["comparison"]}, {status})
+        self.assertFalse(compare([], [])["thresholds_met"])
+        baseline = run(30)
+        self.assertTrue(compare(baseline, run(30, 850, 525))["thresholds_met"])
+        for candidate in [run(30, 851), run(30, 800, 526), run(31, 800), run(30, 800)[:1]]:
+            self.assertFalse(compare(baseline, candidate)["thresholds_met"])
+        for key in ("failed", "missing", "zero_frame_rescue", "quality_stepdown"):
+            candidate = run(30, 800)
+            candidate[0][key] += 1
+            self.assertFalse(compare(baseline, candidate)["thresholds_met"])

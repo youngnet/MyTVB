@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.common.log.DeviceProfile
 import com.mytvb.core.common.media.VideoCodecSupport
 import com.mytvb.feature.player.settings.AudioBalanceSettings
 import com.mytvb.feature.player.settings.PlayerSettingsStore
@@ -284,6 +285,7 @@ object PlayerInstancePool {
         activeTrackSelector = null
         lastPreferredVideoMime = null
         AppLog.i(TAG, "player_state main=released reason=$reason")
+        DeviceProfile.player(DeviceProfile.Player.MAIN, created = false)
         // player 销毁，挂载状态归零。
         attachedSourceKey = null
     }
@@ -358,7 +360,10 @@ object PlayerInstancePool {
             .setTrackSelector(trackSelector)
             .build()
             .also(PlayerPlaybackPolicy::apply)
-            .also { AppLog.i(TAG, "player_state main=created") }
+            .also {
+                AppLog.i(TAG, "player_state main=created")
+                DeviceProfile.player(DeviceProfile.Player.MAIN, created = true)
+            }
             .also { player ->
                 // 诊断锚点：DefaultTrackSelector 组间选择的最终结果（选中 representation 的
                 // id 含 qn/codec）。route plan 是应用层计划，此处是渲染器层事实，两者不一致

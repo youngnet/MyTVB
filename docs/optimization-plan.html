@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyTVB 综合优化方案 · 2.1.40+</title>
+<style>
+:root{--ink:#152b3b;--muted:#4f6671;--teal:#006a63;--line:#d8e3e4;--base:#f3f6f6;--pale:#eaf6f2;--navy:#102d40;--colors:#337d88;scroll-padding-top:78px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--ink);font:16px/1.85 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main,.wrap{max-width:1088px;padding:0 32px;margin:auto}
+header{color:#f9fdfd;background:var(--navy);border-top:6px solid #54d7b9}
+header .wrap{padding-block:38px 40px}
+.eyebrow{font:600 14px/1.55 Consolas,monospace;letter-spacing:.09em;color:#82e5cc}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,4.4vw,46px);letter-spacing:-.02em;line-height:1.3;margin:14px 0 20px}
+.lede{font-size:18px;max-width:850px;line-height:1.8;color:#e2f0f3}
+.lede strong{color:white}
+header small{display:block;font-size:14px;color:#b7cfd7;line-height:1.8;margin-top:18px}
+header code{background:transparent;color:inherit}
+nav{position:sticky;top:0;border-bottom:1px solid var(--line);background:white;z-index:5}
+nav .wrap{display:flex;align-items:center;gap:24px;overflow-x:auto;white-space:nowrap;min-height:58px}
+a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+nav a{font-size:14px;text-decoration:none;font-weight:600;color:#285062}
+nav a:hover,a:hover{color:#8f4700;text-decoration:underline}
+button{cursor:pointer;font-weight:600;font-family:inherit;font-size:14px;background:var(--teal);color:white;border:none;border-radius:7px;padding:8px 13px;margin-left:auto}
+button:hover{background:#00514c}
+:focus-visible{outline:3px solid #d77d22;outline-offset:3px}
+section{margin-top:24px;background:white;padding:32px 36px;border:1px solid var(--line);border-radius:15px}
+h2{display:flex;align-items:center;gap:14px;font-size:25px;letter-spacing:.01em;line-height:1.45}
+h2 b{color:var(--teal);font:600 20px/1.2 Consolas,monospace;border-right:2px solid #9dd9c5;padding-right:14px}
+h3{margin-top:28px;font-size:19px;line-height:1.6;color:#174959}
+h3:not(:first-of-type){border-top:1px solid var(--line);padding-top:24px}
+p,ul{margin-top:15px}
+ul{padding-left:1.3em}
+li{margin:10px 0}
+li::marker{color:var(--teal)}
+li.task{list-style:none;margin-left:-1.3em;border-bottom:1px dashed var(--line);padding:3px 0 10px}
+li.task:last-child{border:0}
+label{display:flex;align-items:flex-start;gap:12px;cursor:pointer}
+input{flex-shrink:0;margin:6px 0 0;accent-color:var(--teal);width:18px;height:18px;cursor:pointer}
+input:checked+span{color:#466962;background:var(--pale)}
+code{font-family:Consolas,monospace;font-size:.94em;background:#f0f4f6;color:#23465b;border-radius:4px;padding:1px 4px}
+.scroll{margin:20px 0 0;overflow-x:auto;border:1px solid var(--line);border-radius:9px}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.7}
+th,td{text-align:left;vertical-align:top;padding:13px 16px}
+th{background:#e7eff2;color:#304d60;font-size:14px}
+tr+tr{border-top:1px solid var(--line)}
+tbody tr:nth-child(even){background:#f9fbfb}
+td:first-child{font-weight:600;color:#154b53;width:21%}
+#s1 td:nth-child(3){white-space:nowrap;font-weight:600}
+#s1 td:first-child{width:19%}
+#s1 td:nth-child(2){width:32%}
+#s2 td:first-child{width:15%}
+#s2 td:nth-child(2){width:46%}
+#s4 td:first-child,#s5 td:first-child{width:25%}
+#s5 td:nth-child(2){width:38%}
+#s6 td:first-child{width:50%}
+#s7 td:first-child{width:12%}
+.note{padding:15px 18px;border-left:4px solid #2c9486;border-radius:0 8px 8px 0;background:var(--pale);margin-top:20px}
+#s3 .note{background:#fff5e6;border-color:#d2994b}
+.bar{display:flex;margin-top:20px;height:19px;gap:3px;border-radius:5px;overflow:hidden}
+.bar i:nth-child(1),#s6 tbody tr:nth-child(1){--mark:#224760}
+.bar i:nth-child(2),#s6 tbody tr:nth-child(2){--mark:#007970}
+.bar i:nth-child(3),#s6 tbody tr:nth-child(3){--mark:#60baac}
+.bar i:nth-child(4),#s6 tbody tr:nth-child(4){--mark:#df9a37}
+.bar i:nth-child(5),#s6 tbody tr:nth-child(5){--mark:#a8b9c8}
+.bar i,#s6 td:first-child:before{background:var(--mark)}
+#s6 td:first-child:before{content:"";display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:10px}
+.counter{display:flex;align-items:center;gap:15px;padding:13px 0 0;color:var(--muted);font-size:14px}
+progress{height:13px;max-width:155px;accent-color:var(--teal)}
+footer{padding:22px 0 38px;color:var(--muted);font-size:14px}
+footer a{float:right}
+@media(max-width:780px){
+main,.wrap{padding-inline:14px}
+section{padding:21px 16px;border-radius:10px;margin-top:15px}
+header .wrap{padding-block:24px}
+h2{font-size:21px}
+h3,.lede{font-size:17px}
+nav .wrap{gap:19px;min-height:50px}
+.scroll{margin-top:14px}
+table{min-width:670px}
+#s6 table{min-width:0}
+#s6 td:first-child{width:42%}
+th,td{padding:10px}
+.counter{align-items:flex-start;flex-wrap:wrap;gap:7px}
+}
+@page{size:A4;margin:15mm}
+@media print{
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{background:#fff;font-size:10pt;line-height:1.52}
+main,.wrap{padding:0;max-width:none}
+nav,button,footer,.counter{display:none}
+header{background:white;color:var(--ink);border-top:3pt solid var(--teal)}
+header .wrap{padding:12pt 0}
+header small,.eyebrow,.lede,.lede strong{color:var(--ink);font-size:10pt}
+h1{font-size:23pt;margin:6pt 0}
+h2,h3{break-after:avoid;color:var(--ink);margin:11pt 0 5pt}
+h2{font-size:16pt}h3{font-size:12pt}
+section{border:none;padding:0;margin:15pt 0}
+.scroll{overflow:visible;border:0;margin:9pt 0}
+table{font-size:9pt;line-height:1.5;min-width:0}
+td,th{font-size:9pt;padding:6pt}tr,li,.note{break-inside:avoid}
+p,ul,li{margin-top:6pt}li.task{padding:1pt 0 5pt}
+a{text-decoration:none;color:inherit}
+#s3,#s4,#s6{break-before:page}
+}
+</style>
+</head>
+<body id="top">
+<header><div class="wrap">
+<div class="eyebrow">MYTVB &nbsp; / &nbsp; ANDROID TV &nbsp; / &nbsp; v2.1.40+</div>
+<h1>MyTVB 综合优化方案</h1>
+<div class="lede"><strong>建议下一版先守住三件事。</strong> 换机不带走登录态，少儿模式不会误回普通内容，发布前能挡住已知回归。再用一轮真实设备对照，把优化时间投到最慢、最容易出错的观看环节。</div>
+<small>评审基线为 2.1.40 加少儿模式提交 <code>8c74a3dc</code>。综合上一版体验方案和补充审计，复核了关键源码、发布流程和本地构建产物。下文工期按一名熟悉项目的开发者、已有测试设备估算。运行时收益均待验证。</small></div></header>
+<nav aria-label="报告导航"><div class="wrap"><a href="#s1">迭代安排</a><a href="#s2">方案取舍</a><a href="#s3">发布前清单</a><a href="#s4">观看体验</a><a href="#s5">专项试验</a><a href="#s6">后续储备</a><a href="#s7">交付记录</a><button type="button" id="print">打印 / 存为 PDF</button></div></nav>
+<main>
+<section id="s1"><h2><b>01</b>迭代安排</h2>
+<div class="scroll"><table><thead><tr><th>批次</th><th>交付内容</th><th>预计人日</th><th>完成条件</th></tr></thead><tbody><tr><td>P0 · 下次发布前</td><td>A 备份隔离、B 自动检查、C 少儿模式验收</td><td>5–8</td><td>恢复时无旧登录态，故意制造的不一致能拦住发布，少儿关键路径全部通过</td></tr>
+<tr><td>P1 · 随后一轮</td><td>D 播放诊断、E 直播退出与换台、F 遥控器和主题</td><td>6–10</td><td>找到主要等待阶段，旧频道不接管新播放，核心操作可重复完成</td></tr>
+<tr><td>P2 · 按数据选做</td><td>图片、设置写盘、播放配置、常用设置中选两项</td><td>4–8</td><td>同机对照证明收益，关键行为无回退</td></tr>
+<tr><td>后续储备</td><td>配置迁移、休眠恢复、构建与包体优化</td><td>按触发条件评估</td><td>先确认用户需求或量化成本，再单独估时</td></tr></tbody></table></div>
+<p class="note"><strong>只有一周时</strong>，第 1 天核对备份边界并跑通离线测试，第 2–3 天接入发布检查并验证恢复，第 4–5 天走完少儿模式关键路径。若设备差异或恢复测试需要补查，留出最多 3 天机动时间。发现影响账号或播放的异常，单独定位和估时。</p>
+</section>
+<section id="s2"><h2><b>02</b>两份方案的取舍</h2>
+<div class="scroll"><table><thead><tr><th>议题</th><th>源码或产物证据</th><th>综合决策</th></tr></thead><tbody><tr><td>账号备份</td><td>两套规则只排除了旧 Cookie 文件与默认 WebView 目录。实际 Cookie、令牌与普通设置混存，还有独立会话副本</td><td>提至 P0。先缩小备份范围，再有序迁移存储</td></tr>
+<tr><td>少儿旋转</td><td><a href="../app/src/main/java/com/mytvb/core/ui/base/BaseActivity.kt">BaseActivity</a> 默认在横竖屏变化时调用 <code>recreate()</code>。<a href="../app/src/main/java/com/mytvb/feature/kids/KidActivity.kt">少儿页</a> 停止时释放播放，列数和预览与方向有关</td><td>先验收状态恢复。仅补清单中的 <code>configChanges</code> 无法保证连续播放</td></tr>
+<tr><td>直播协程</td><td><a href="../app/src/main/java/com/mytvb/ui/activity/MarmotLiveActivity.kt">MarmotLiveActivity</a> 有 4 处自行创建主线程作用域。其中两处播放解析已保存任务，换台与销毁时会取消</td><td>先处理频道初始化和节目单回写，保留换台主动取消。尚无证据证明 4 处都泄漏</td></tr>
+<tr><td>图片与网络</td><td><a href="../app/src/main/java/com/mytvb/core/ui/image/ImageLoader.kt">ImageLoader</a> 6 个固定池合计容量 28，线程按需创建。主源码有 22 处 OkHttp 构建表达式，实例生命周期不同</td><td>先测空闲线程和排队时间。暂不承诺可释放 30–50 个线程，避免全局合池拖慢首屏</td></tr>
+<tr><td>缓存</td><td><a href="../app/src/main/java/com/mytvb/feature/settings/SettingsFragment.kt">设置页</a> 已调用图片磁盘缓存清理。受管缓存用量刻意排除了图片和更新包</td><td>优先解释清理范围，单列图片占用。验证主进程及网页进程都能在清理后继续加载</td></tr>
+<tr><td>写盘</td><td><a href="../app/src/main/java/com/mytvb/core/common/settings/AppSettingsDataStore.kt">设置存储</a> 同步写是为防止强制停止后设置丢失。<a href="../app/src/main/java/com/mytvb/core/common/content/TeenWatchStateStore.kt">青少年计时</a> 用独立文件，<a href="../app/src/main/java/com/mytvb/feature/player/progress/PlaybackProgressStore.kt">播放进度</a> 用 SharedPreferences</td><td>按真实调用线程和写入频率采样。保留关键写入确认，避免统一延迟 300 毫秒导致已确认的设置回退</td></tr>
+<tr><td>播放器</td><td>找到 10 处 ExoPlayer 构建。多个入口已复用 <a href="../app/src/main/java/com/mytvb/feature/player/PlayerPlaybackPolicy.kt">音频策略</a>。<a href="../app/src/main/java/com/mytvb/feature/kids/KidPlayer.kt">少儿正片</a> 已申请音频焦点，<a href="../app/src/main/java/com/mytvb/feature/kids/KidPreview.kt">预览</a> 静音</td><td>先分别定义正片、预览、直播、广播的需要，共享构建选项。各入口独立管理队列、实例和重试</td></tr>
+<tr><td>测试规模</td><td>JVM 测试目录有 138 个 Kotlin 文件，设备测试目录有 1 个。本地已有的 4 份少儿测试报告合计 28 条通过</td><td>以同一提交的实际测试报告为准。历史测试数、文件数都无法代表当前覆盖率</td></tr></tbody></table></div>
+</section>
+<section id="s3"><h2><b>03</b>P0 发布前清单</h2>
+<div class="counter"><progress id="meter" max="19" value="0" aria-label="验收进度"></progress><output id="done" aria-live="polite">已核对 0 / 19</output><span>含 P0 和 P1，勾选进度仅供本页使用，可打印留存。</span></div>
+<h3>A　让登录态留在原设备 · 1–2 人日</h3>
+<p><a href="../app/src/main/AndroidManifest.xml">应用声明</a> 允许备份。<a href="../app/src/main/java/com/mytvb/network/cookie/CookieManager.kt">CookieManager</a> 会把 Cookie 写入设置，并把部分会话数据另存一份。<a href="../app/src/main/java/com/mytvb/network/NetworkManager.kt">NetworkManager</a> 也用设置保存多类令牌。<a href="../app/src/main/java/com/mytvb/feature/hongguo/net/HongguoSession.kt">红果会话</a> 单独存储。这里确认的是备份范围缺口，尚无数据外泄证据。</p>
+<ul><li class="task"><label><input type="checkbox" id="t1"><span>同步核对 <a href="../app/src/main/res/xml/backup_rules.xml">旧版备份规则</a> 和 <a href="../app/src/main/res/xml/data_extraction_rules.xml">新版云备份与设备迁移规则</a>。第一步排除 <code>sharedpref</code> 下的 <code>network_session_store.xml</code>、<code>hongguo_session.xml</code>，以及 <code>file</code> 下的 <code>datastore/app_settings.preferences_pb</code>。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t2"><span>保留原有排除项。核实 <a href="../app/src/main/java/com/mytvb/MyBLBLApplication.kt">独立网页进程</a> 在目标系统上的实际 WebView 目录，覆盖带后缀的目录。使用测试账号分别验证旧系统、新系统云恢复和设备直迁。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t3"><span>验收同机升级不掉登录、恢复到新设备须重新登录、退出账号后旧会话不会恢复。备份规则不会追溯删除历史备份，单独验证旧版本备份恢复时如何处理旧凭据。</span></label></li></ul>
+<p class="note"><strong>明确代价</strong>　整份设置暂时排除后，换机无法自动带走其中的普通偏好。后续可把 Cookie、访问与刷新令牌、过期时间迁到不可备份的专用存储，验证迁移可重试、注销清理和旧字段删除后，再恢复普通偏好的备份。优先保证原设备上的设置和登录不受影响。</p>
+<h3>B　让自动检查真正约束发布 · 2–3 人日</h3>
+<ul><li class="task"><label><input type="checkbox" id="t4"><span>合并请求与主分支推送执行 <code>./gradlew :app:testDebugUnitTest</code>，保持 <a href="../app/src/test/java/com/mytvb/NetProbeGuard.kt">联网探针</a> 默认关闭。测试任务只读，不接触签名凭据。记录总数、失败、跳过和耗时。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t5"><span><a href="../.github/workflows/build-apk.yml">发布流程</a> 显式依赖同一提交的测试结果，手动触发也走检查。核对版本号、更新日志首条标题、<code>version.json</code> 和实际 APK 文件名。同名发布默认停止，保留已发布附件。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t6"><span>发布后当次执行 <code>bash scripts/verify_release_assets.sh</code>。在<a href="../scripts/verify_release_assets.sh">现有脚本</a>的版本比对外，补 APK 文件名及可下载性校验。镜像滞后时核对直连，失败修复后重跑。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t7"><span>用测试样本分别模拟单测失败、版本错配、缺少 APK、旧镜像和重复发布。确认前三种不能被判为成功，最后一种不会删除既有版本。</span></label></li></ul>
+<h3>C　少儿模式的家庭使用验收 · 2–3 人日</h3>
+<p>进入前展示实际限时状态。现行规则要求观看与休息时长均大于零，静音预览也计时。只填一项时提示「当前不限时」，允许家长补齐。保留原有计时规则。</p>
+<ul><li class="task"><label><input type="checkbox" id="t8"><span>普通视频后台播放或投屏中进入少儿页，旧内容停止出声。退出应用并重新打开、切后台、从系统恢复任务都不会误入普通页面。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t9"><span>取消或未通过家长验证时留在少儿模式。遥控器和触屏均能完成验证。现有<a href="../app/src/main/java/com/mytvb/feature/settings/MinorProtectionDialog.kt">固定操作</a>只作为防误触措施。若要强化限制，另排自设 PIN、恢复和迁移。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t10"><span>预览、全屏、返回原卡片重复 10 次。无双声、串画面、失焦。横竖屏及窗口变化后保留节目、选集、位置和暂停状态，恢复前重新校验当前模式与休息状态。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t11"><span>分别验证不限、只设置一项、双项开启、休息中重启。暂停不重复计时，休息时不能预览或点播。连播只限<a href="../app/src/main/java/com/mytvb/feature/kids/KidPlaybackQueue.kt">已校验的同一剧集</a>。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t12"><span>断网、空片单、账号变化、请求未结束时切换模式。旧页面结果不能覆盖新会话，错误状态能用遥控器重试，不能回落到普通推荐。</span></label></li></ul>
+<p>若发现重建丢状态，优先补状态保存与恢复。若要做到旋转不断播，再同时评估页面清单、基类重建策略、布局刷新和视频画面重新绑定。设备验证通过后再扩大修改范围。</p>
+</section>
+<section id="s4"><h2><b>04</b>P1 观看体验与稳定性</h2>
+<h3>D　把起播慢定位到具体阶段 · 2–4 人日</h3>
+<p>复用 <a href="../app/src/main/java/com/mytvb/feature/player/PlaybackStartupTrace.kt">播放追踪</a> 和 <a href="../app/src/main/java/com/mytvb/ui/activity/PlayerActivity.kt">播放器事件</a>。按一次明确的播放意图关联事件，只计首次有效首帧。进入详情后的阅读时间剔除，手动点播、自动连播、暖启动、直播换台分别统计。分析摘要只保留场景、设备档位、时长和结果，不含片名、账号、请求地址或凭据。</p>
+<div class="scroll"><table><thead><tr><th>等待阶段</th><th>首先核对</th><th>不能牺牲的体验</th></tr></thead><tbody><tr><td>确认播放至 <code>playinfo_ready</code></td><td>详情、选集和地址请求有无重复等待</td><td>搜索、历史、稍后观看都能播对分集</td></tr>
+<tr><td>地址就绪至播放器准备</td><td>新建播放源看 <code>player_prepare_called</code>，复用看 <code>warm_reuse_prepare</code>。缺失事件单列</td><td>换源时旧进度不触发下一集</td></tr>
+<tr><td>开始准备至 <code>first_frame</code></td><td>分开对比网络等待、编码、清晰度和解码初始化</td><td>失败、反复恢复、降画质的比例不增加</td></tr>
+<tr><td>换台至新频道首帧</td><td>区分直连和网页路径，核对时间是否耗在取流或释放旧播放器</td><td>旧台停止出声。起播失败可自动换线，播放中卡顿换线仍需确认</td></tr></tbody></table></div>
+<p class="note"><strong>对照方法</strong>　选一台低配盒子和一台常用 4K 设备。固定网络、片单、画质和缓存状态，每版每场景先测 10 次筛选，重点场景每组至少 30 次。报告成功样本中位数和 P90，同时列出失败、取消和缺记录数。P90 指 90% 成功尝试在该时间内出画面。建议目标为最慢场景 P90 改善 15%，其他场景退化超过 5% 时复测。两轮差异小于自然波动时，保留原策略。</p>
+<h3>E　直播退出与快速换台 · 2–3 人日</h3>
+<ul><li class="task"><label><input type="checkbox" id="t13"><span>分别在频道初始化、节目单读取和起播解析期间退页。优先让页面任务随页面销毁而取消，后台数据更新按实际生命周期独立处理。取消不得触发重试、更新旧界面或拉起旧频道。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t14"><span>快速切台 20 次，最后频道的画面、声音、节目单一致。切台时继续主动取消旧任务，保留现有回退与用户确认逻辑。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t15"><span>挂起请求只在确实需要时采用 <a href="../app/src/main/java/com/mytvb/core/common/coroutine/Catching.kt">catchingRequest</a>。记录异常来源和取消路径，避免批量替换所有异常处理。</span></label></li></ul>
+<h3>F　遥控器和主题 · 2–3 人日</h3>
+<p>切换「焦点自动切换」开关，两种状态下每条路径各跑 10 次。目标是零丢焦点、零误切页，列表返回后保持原卡片与滚动位置。</p>
+<ul><li class="task"><label><input type="checkbox" id="t16"><span>首页滚动多屏 → 详情 → 播放 → 逐级返回。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t17"><span>影视筛选最左项 → 左键回影视侧栏。直播快速换台 → 频道列表 → 返回当前频道。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t18"><span>设置弹窗 → 修改选项 → 关闭并回原位置。验证简中、繁中、英文下的长文本。</span></label></li>
+<li class="task"><label><input type="checkbox" id="t19"><span>覆盖 7 套主题。复用 <a href="../app/src/main/res/values/attrs.xml">已有焦点颜色</a>，对照<a href="../design/design-system/mytvb-m3e.md">设计规范</a>，分别检查普通页面与恒暗播放浮层。透明色先叠加背景再计算，建议普通文字对比度至少 4.5∶1、关键焦点边界至少 3∶1，并在电视上检查可读性。</span></label></li></ul>
+</section>
+<section id="s5"><h2><b>05</b>P2 由测量结果选两项</h2>
+<p>建议每项先做 2–4 人日的小范围试验。没有证据支持时提前结束，把时间留给更影响观看的场景。</p>
+<div class="scroll"><table><thead><tr><th>触发信号</th><th>首个改动</th><th>验收与撤回条件</th></tr></thead><tbody><tr><td>首页快滚后内存或空闲线程持续偏高</td><td>用 <a href="../scripts/memprof/memprof.sh">现有采样工具</a> 分主进程和网页进程观察。优先试图片空闲线程超时，保留可见封面优先级。按策略兼容性复用网络连接</td><td>预热后循环首页、详情、高密度弹幕、返回 20 次，记录第 5、10、20 次同页静置内存与线程。首屏封面变慢、请求失败变多或账号隔离受影响就撤回</td></tr>
+<tr><td>设置操作出现可重复的主线程停顿</td><td>记录写入耗时、调用线程和操作类型，先迁移一个高耗时设置，后台完成持久化后再确认成功或重建页面</td><td>连续修改后立即退出、强制停止、重启均保留最后确认值。丢写、乱序或启动主题错误就撤回</td></tr>
+<tr><td>少儿正片有可复现的兼容性或资源问题</td><td>先比较<a href="../app/src/main/java/com/mytvb/feature/player/PlayerInstancePool.kt">普通点播配置</a>与少儿正片的解码、音频和缓冲策略，再逐项复用。预览单独限制用量，保持静音</td><td>对比出画面、音轨、暂停、耳机断开与返回。96 MiB 是普通点播缓冲目标，不能当成进程内存上限。预览抢焦点或跨模式复用立即撤回</td></tr>
+<tr><td>常用操作步骤偏多</td><td>复用原设置键，试点默认首页、画质、字幕、弹幕、恢复进度、后台播放六项快捷入口</td><td>从进入设置算起，每项用方向和确认键合计最多 6 次打开。原分类仍可达，两处显示一致</td></tr></tbody></table></div>
+<p class="note"><strong>实施顺序</strong>　图片请求含同步网络调用，单改网络调度器并发数不足以限制实际任务。按进程、登录态、拦截器、缓存和超时分组。只在普通封面上小范围评估硬件位图，保留软件绘制与旧设备回退。先记录同一图片控件重复绑定时的监听器与回调次数，确认累积再改。</p>
+</section>
+<section id="s6"><h2><b>06</b>延后事项与重新评估条件</h2>
+<h3>包体到底能省多少</h3>
+<p>本地已有 <code>com.mytvb.kidsdemo</code> 2.1.40 Release 样本共 10,607,075 字节（10.12 MiB）。以下取自 APK 压缩目录，供评估量级。正式发行包需独立复测。</p>
+<div class="bar" role="img" aria-label="包内占比，详见下表"><i style="flex:47.37"></i><i style="flex:13.18"></i><i style="flex:13.28"></i><i style="flex:5.16"></i><i style="flex:21.02"></i></div><div class="scroll"><table><thead><tr><th>组成</th><th>压缩后大小</th><th>占样本</th></tr></thead><tbody><tr><td>DEX 代码</td><td>4.79 MiB</td><td>47.37%</td></tr>
+<tr><td>ARM64 原生库</td><td>1.33 MiB</td><td>13.18%</td></tr>
+<tr><td>ARM 32 位原生库</td><td>1.34 MiB</td><td>13.28%</td></tr>
+<tr><td>h5e_bundle.js</td><td>0.52 MiB</td><td>5.16%</td></tr>
+<tr><td>其他资源与包结构</td><td>2.13 MiB</td><td>21.02%</td></tr></tbody></table></div>
+<p>按只移除另一组架构库粗估，下载量约少 <strong>13%</strong>，未计重新打包差异。若升级下载耗时持续影响成功率，再做分包对照，保留旧客户端使用的通用 APK。脚本原文件约 3.06 MiB，压缩后约 0.52 MiB，单为包体收益不足以调整媒体兼容路径。</p>
+<h3>后续项目按这些条件启动</h3>
+<ul><li><strong>代码维护</strong>　近 100 次非合并提交中，PlayerActivity 改动 10 次、SettingsFragment 9 次、MyPlayerView 和 MarmotLiveActivity 各 8 次。优先抽离设置分组、直播节目单和换线提示。播放状态保留单一写入位置。按行为测试验收，不设单文件行数指标。</li>
+<li><strong>测试与构建</strong>　先补账号切换、投屏停止、推荐去重、设置默认值和三语映射测试。逐步恢复关键静态检查，只拦截新增问题。记录增量构建耗时，确认原生构建或模块依赖占主要时间后再拆模块。缩减 R8 保留范围时单独验证正式构建的登录、列表、投屏、直播与更新。</li>
+<li><strong>设置迁移</strong>　有多设备需求时先做普通偏好白名单导入导出，再评估手机扫码编辑。排除账号、凭据、设备身份、观看记录和家长保护项。写入前在电视端展示差异并确认，可撤销。日志查看权限与设置修改权限分开。</li>
+<li><strong>休眠与系统集成</strong>　车机和电视先验证熄屏、断网、唤醒后能否保持之前的播放或暂停意图。尊重音频焦点、后台开关和少儿休息状态。系统「接下来观看」单独征得用户选择，避免向公共桌面暴露观看历史。</li></ul>
+</section>
+<section id="s7"><h2><b>07</b>交付记录</h2>
+<p>每项改动独立验证。保留同版本、同设备的前后对照结果和脱敏日志编号。若发生误播、跨模式显示、退出后出声、设置丢失或无法返回，暂停相关改动发布，记录复现条件再定位。</p>
+<div class="scroll"><table><thead><tr><th>比较项</th><th>版本、设备、网络、场景</th><th>成功 / 失败 / 取消 / 缺记录</th><th>中位数 / P90</th><th>结论与日志编号</th></tr></thead><tbody><tr><td>基线</td><td>待测</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>候选</td><td>同一条件</td><td>—</td><td>—</td><td>保留、复测或撤回</td></tr></tbody></table></div>
+<p>本方案仅做静态核查与本地产物分析，未操作设备、重跑测试、验证线上发布或修改应用。已有测试报告和演示包均不能替代候选版本的验收。</p>
+</section>
+<footer><a href="#top">回到顶部 ↑</a>MyTVB　·　v2.1.40+　·　8c74a3dc</footer>
+</main>
+<script>
+const items = Array.from(document.querySelectorAll('input[type=checkbox]'));
+const meter = document.getElementById('meter');
+const done = document.getElementById('done');
+function recount() {
+  meter.value = items.filter(item => item.checked).length;
+  done.textContent = '已核对 ' + meter.value + ' / ' + items.length;
+}
+document.addEventListener('change', recount);
+window.addEventListener('pageshow',recount);
+document.getElementById('print').addEventListener('click', () => window.print());
+recount();
+</script>
+</body>
+</html>

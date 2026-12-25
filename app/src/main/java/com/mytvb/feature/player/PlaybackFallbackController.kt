@@ -474,6 +474,9 @@ internal class PlaybackFallbackController(
                 break
             }
             if (preparedPlayback != null) {
+                PlaybackStartupTrace.log(
+                    preparedPlayback.startupTraceId, preparedPlayback.startupTraceStartElapsedMs, "quality_stepdown"
+                )
                 context.applyPreparedPlayback(
                     preparedPlayback = preparedPlayback,
                     resetFallbackAttempts = true,

@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.mytvb.core.common.content.TeenModeTimer
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.common.log.DeviceProfile
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.databinding.ActivityKidBinding
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,7 @@ internal class KidPreview(
                 if (!canPreview(card)) return@launch
                 val exo = createKidPlayer(views.root.context)
                 AppLog.i("KidPreview", "player_state preview=created")
+                DeviceProfile.player(DeviceProfile.Player.PREVIEW, created = true)
                 player = exo
                 views.preview.player = exo
                 exo.volume = 0f
@@ -84,5 +86,6 @@ internal class KidPreview(
         views.preview.player = null
         old.release()
         AppLog.i("KidPreview", "player_state preview=released")
+        DeviceProfile.player(DeviceProfile.Player.PREVIEW, created = false)
     }
 }

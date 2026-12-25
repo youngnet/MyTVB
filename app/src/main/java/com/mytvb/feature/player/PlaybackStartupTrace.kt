@@ -2,6 +2,7 @@ package com.mytvb.feature.player
 
 import android.os.SystemClock
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.common.log.DeviceProfile
 import java.util.concurrent.atomic.AtomicLong
 
 object PlaybackStartupTrace {
@@ -21,6 +22,9 @@ object PlaybackStartupTrace {
     ) {
         if (traceId.isNullOrBlank() || startElapsedMs <= 0L) return
         val elapsed = nowMs() - startElapsedMs
+        if (com.mytvb.BuildConfig.DEVICE_PROFILE) {
+            DeviceProfile.trace(traceId, step, elapsed, message == "source=CONTINUATION")
+        }
         val suffix = if (message.isBlank()) "" else " $message"
         AppLog.i(TAG, "PLAYBACK_TRACE trace=$traceId step=$step +${elapsed}ms$suffix")
     }

@@ -12,8 +12,6 @@ import android.view.LayoutInflater
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -764,7 +762,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         })
 
         root.addView(View(context).apply {
-            setBackgroundColor(0x1FFFFFFF)
+            setBackgroundColor(resolveThemedTextColor(context, R.attr.dividerColor, textColor))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 resources.getDimensionPixelSize(R.dimen.px2)
@@ -890,7 +888,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         }
         root.addView(titleView)
         root.addView(android.view.View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
+            setBackgroundColor(resolveThemedTextColor(context, R.attr.dividerColor, textColor))
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 resources.getDimensionPixelSize(R.dimen.px2)
@@ -1951,7 +1949,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         })
 
         root.addView(View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
+            setBackgroundColor(resolveThemedTextColor(context, R.attr.dividerColor, textColor))
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
             lp.setMargins(px18, 0, px18, 0)
             layoutParams = lp
@@ -2052,131 +2050,19 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
     /** 投屏设备名输入弹窗：保存后立即重播 SSDP 通知，手机投屏列表无需重启即更新。 */
     private fun showCastDeviceNameDialog() {
-        val px40 = resources.getDimensionPixelSize(R.dimen.px40)
-        val px35 = resources.getDimensionPixelSize(R.dimen.px35)
-        val px20 = resources.getDimensionPixelSize(R.dimen.px20)
-        val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
-        val px14 = resources.getDimensionPixelSize(R.dimen.px14)
-        val px10 = resources.getDimensionPixelSize(R.dimen.px10)
-        val textColor = resolveThemedTextColor(requireContext(), android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-
-        val dialog = AppCompatDialog(requireContext(), R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-
-        val root = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
-        }
-
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.cast_device_name)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px35, px40, px20)
-            layoutParams = lp
-        })
-
-        root.addView(View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-            lp.setMargins(px18, 0, px18, 0)
-            layoutParams = lp
-        })
-
-        // 手机端对设备名有前缀校验（必须「我的小电视」开头），本模块自动补前缀，
-        // 用户只填区分名（如「客厅」），提示里说明最终显示形态。
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.cast_device_name_hint)
-            setTextColor(0x99FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px26))
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        })
-
-        val editTextId = View.generateViewId()
-        val firstActionId = View.generateViewId()
-        val editText = EditText(requireContext()).apply {
-            id = editTextId
-            hint = getString(R.string.cast_device_name_hint_example)
-            inputType = EditorInfo.TYPE_CLASS_TEXT
-            setText(NvaDevice.savedName(requireContext()))
-            setTextColor(textColor)
-            setHintTextColor(0x80FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
-            setPadding(px16, px16, px16, px16)
-            setBackgroundResource(R.drawable.bg_search_input)
-            nextFocusDownId = firstActionId
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px150))
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        }
-        root.addView(editText)
-
-        val actionContainer = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px18, px20, px18, px18)
-            layoutParams = lp
-        }
-
-        fun saveDeviceName() {
-            val raw = editText.text?.toString()?.trim().orEmpty()
-            if (raw.isEmpty()) {
-                AppToast.show(requireContext(), getString(R.string.cast_device_name_empty))
-                return
-            }
-            applyCastDeviceName(raw)
-            dialog.dismiss()
-        }
-
-        listOf(getString(R.string.cast_device_name_reset) to {
+        showSettingInput(
+            tag = "castDeviceName",
+            title = R.string.cast_device_name,
+            description = R.string.cast_device_name_hint,
+            hint = R.string.cast_device_name_hint_example,
+            reset = R.string.cast_device_name_reset,
+            initial = NvaDevice.savedName(requireContext()),
+            onReset = {
                 NvaDevice.setFriendlyName(requireContext(), NvaDevice.DEFAULT_FRIENDLY_NAME)
                 applyCastDeviceChanged()
-                dialog.dismiss()
             },
-               getString(R.string.cancel) to { dialog.dismiss() },
-               getString(R.string.confirm_save) to { saveDeviceName() }).forEachIndexed { index, (text, action) ->
-            actionContainer.addView(ScaledTextView(requireContext()).apply {
-                this.text = text
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-                setPadding(px16, px14, px16, px14)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { action() }
-                setBackgroundResource(R.drawable.bg_dialog_button)
-                if (index == 0) {
-                    id = firstActionId
-                    nextFocusUpId = editTextId
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(px10, 0, px10, 0)
-            })
-        }
-
-        editText.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) {
-                actionContainer.getChildAt(0)?.requestFocus()
-                true
-            } else {
-                false
-            }
-        }
-
-        root.addView(actionContainer)
-        DialogWindowFit.overlay(
-            dialog,
-            DialogWindowFit.wrapContentInScroll(requireContext(), root),
-            resources.getDimensionPixelSize(R.dimen.px800),
-            tag = "castDeviceName"
+            onSave = ::applyCastDeviceName
         )
-        dialog.setOnShowListener { editText.requestFocus() }
-        dialog.show()
     }
 
     /**
@@ -2186,14 +2072,15 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
      * → 重播 SSDP 通知（新名字不必等下一轮 3 秒）。注意**不重建 socket**，
      * 否则 1900 端口没及时释放会导致这台电视直接搜不到。
      */
-    private fun applyCastDeviceName(rawName: String) {
+    private fun applyCastDeviceName(rawName: String): Boolean {
         val name = NvaDevice.normalizeFriendlyName(rawName).take(NvaDevice.MAX_FRIENDLY_NAME_LENGTH)
         if (name.isBlank()) {
             AppToast.show(requireContext(), getString(R.string.cast_device_name_empty))
-            return
+            return false
         }
         NvaDevice.setFriendlyName(requireContext(), name)
         applyCastDeviceChanged()
+        return true
     }
 
     /** 名称已写入后的共同收尾：重播广播 + 更新设置条目显示 + Toast 告知最终显示名。 */
@@ -2210,84 +2097,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     /** 扫码配置弹窗持有服务实例：弹窗显示期间启动、dismiss 即停（同 LanLog 生命周期）。 */
     private var sponsorConfigServer: SponsorConfigServer? = null
 
-    /** 空降助手服务器地址手动输入弹窗（仿投屏设备名弹窗）。 */
     private fun showSponsorServerDialog() {
-        val px40 = resources.getDimensionPixelSize(R.dimen.px40)
-        val px35 = resources.getDimensionPixelSize(R.dimen.px35)
-        val px20 = resources.getDimensionPixelSize(R.dimen.px20)
-        val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
-        val px14 = resources.getDimensionPixelSize(R.dimen.px14)
-        val px10 = resources.getDimensionPixelSize(R.dimen.px10)
-        val textColor = resolveThemedTextColor(requireContext(), android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-
-        val dialog = AppCompatDialog(requireContext(), R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-
-        val root = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
-        }
-
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.sponsor_custom_server)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px35, px40, px20)
-            layoutParams = lp
-        })
-
-        root.addView(View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-            lp.setMargins(px18, 0, px18, 0)
-            layoutParams = lp
-        })
-
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.sponsor_custom_server_hint)
-            setTextColor(0x99FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px26))
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        })
-
-        val editTextId = View.generateViewId()
-        val firstActionId = View.generateViewId()
-        val editText = EditText(requireContext()).apply {
-            id = editTextId
-            hint = getString(R.string.sponsor_custom_server_hint_example)
-            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI
-            setText(SponsorBlockRepository.customBaseUrl())
-            setTextColor(textColor)
-            setHintTextColor(0x80FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
-            setPadding(px16, px16, px16, px16)
-            setBackgroundResource(R.drawable.bg_search_input)
-            nextFocusDownId = firstActionId
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px150))
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        }
-        root.addView(editText)
-
-        val actionContainer = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px18, px20, px18, px18)
-            layoutParams = lp
-        }
-
-        fun saveServer() {
-            val raw = editText.text?.toString().orEmpty().trim()
-            // 空=清除恢复内置；非空须过基础校验（至少以 http(s) 开头，规范化在 Repository 内做）
+        fun save(raw: String): Boolean {
             if (raw.isNotEmpty() && !raw.startsWith("http://") && !raw.startsWith("https://")) {
                 AppToast.show(requireContext(), getString(R.string.sponsor_server_invalid))
-                return
+                return false
             }
             SponsorBlockRepository.setCustomBaseUrl(raw)
             refreshSponsorServerInfo()
@@ -2296,53 +2110,19 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
                 if (raw.isEmpty()) getString(R.string.sponsor_server_cleared)
                 else getString(R.string.sponsor_server_saved, raw)
             )
-            dialog.dismiss()
+            return true
         }
-
-        listOf(getString(R.string.sponsor_server_reset) to {
-                SponsorBlockRepository.setCustomBaseUrl("")
-                refreshSponsorServerInfo()
-                AppToast.show(requireContext(), getString(R.string.sponsor_server_cleared))
-                dialog.dismiss()
-            },
-               getString(R.string.cancel) to { dialog.dismiss() },
-               getString(R.string.confirm_save) to { saveServer() }).forEachIndexed { index, (text, action) ->
-            actionContainer.addView(ScaledTextView(requireContext()).apply {
-                this.text = text
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-                setPadding(px16, px14, px16, px14)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { action() }
-                setBackgroundResource(R.drawable.bg_dialog_button)
-                if (index == 0) {
-                    id = firstActionId
-                    nextFocusUpId = editTextId
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(px10, 0, px10, 0)
-            })
-        }
-
-        editText.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) {
-                actionContainer.getChildAt(0)?.requestFocus()
-                true
-            } else {
-                false
-            }
-        }
-
-        root.addView(actionContainer)
-        DialogWindowFit.overlay(
-            dialog,
-            DialogWindowFit.wrapContentInScroll(requireContext(), root),
-            resources.getDimensionPixelSize(R.dimen.px800),
-            tag = "sponsorServer"
+        showSettingInput(
+            tag = "sponsorServer",
+            title = R.string.sponsor_custom_server,
+            description = R.string.sponsor_custom_server_hint,
+            hint = R.string.sponsor_custom_server_hint_example,
+            reset = R.string.sponsor_server_reset,
+            initial = SponsorBlockRepository.customBaseUrl(),
+            uri = true,
+            onReset = { save("") },
+            onSave = ::save
         )
-        dialog.setOnShowListener { editText.requestFocus() }
-        dialog.show()
     }
 
     /** 回填自定义地址条目显示（默认/截断地址）。 */
@@ -2402,7 +2182,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         })
 
         root.addView(View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
+            setBackgroundColor(resolveThemedTextColor(context, R.attr.dividerColor, textColor))
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
             lp.setMargins(px18, 0, px18, 0)
             layoutParams = lp
@@ -2410,7 +2190,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
         root.addView(ScaledTextView(requireContext()).apply {
             text = getString(R.string.sponsor_qr_hint)
-            setTextColor(0x99FFFFFF.toInt())
+            setTextColor(resolveThemedTextColor(context, android.R.attr.textColorSecondary, textColor))
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px26))
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.setMargins(px40, px20, px40, px20)
@@ -2434,7 +2214,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
         root.addView(ScaledTextView(requireContext()).apply {
             text = url
-            setTextColor(0x99FFFFFF.toInt())
+            setTextColor(resolveThemedTextColor(context, android.R.attr.textColorSecondary, textColor))
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px22))
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.setMargins(px40, 0, px40, px18)
@@ -2451,130 +2231,26 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     private fun showGaiaVgateVoucherDialog() {
-        val initial = appSettings.getCachedString(KEY_GAIA_VGATE_V_VOUCHER).orEmpty()
-
-        val px40 = resources.getDimensionPixelSize(R.dimen.px40)
-        val px35 = resources.getDimensionPixelSize(R.dimen.px35)
-        val px20 = resources.getDimensionPixelSize(R.dimen.px20)
-        val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
-        val px14 = resources.getDimensionPixelSize(R.dimen.px14)
-        val px10 = resources.getDimensionPixelSize(R.dimen.px10)
-        val textColor = resolveThemedTextColor(requireContext(), android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-
-        val dialog = AppCompatDialog(requireContext(), R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-
-        val root = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
-        }
-
-        root.addView(ScaledTextView(requireContext()).apply {
-            text = getString(R.string.edit_voucher_title)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px40, px35, px40, px20)
-            layoutParams = lp
-        })
-
-        root.addView(View(requireContext()).apply {
-            setBackgroundColor(0x1FFFFFFF)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-            lp.setMargins(px18, 0, px18, 0)
-            layoutParams = lp
-        })
-
-        val editTextId = View.generateViewId()
-        val firstActionId = View.generateViewId()
-        val editText = EditText(requireContext()).apply {
-            id = editTextId
-            hint = getString(R.string.voucher_hint)
-            inputType = EditorInfo.TYPE_CLASS_TEXT
-            setText(initial)
-            setTextColor(textColor)
-            setHintTextColor(0x80FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
-            setPadding(px16, px16, px16, px16)
-            setBackgroundResource(R.drawable.bg_search_input)
-            nextFocusDownId = firstActionId
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px150))
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        }
-        root.addView(editText)
-
-        val actionContainer = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px18, px20, px18, px18)
-            layoutParams = lp
-        }
-
-        fun clearVoucher() {
-            appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER, null)
-            appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS, null)
+        fun save(value: String?) {
+            val timestamp = if (value == null) null else System.currentTimeMillis().toString()
+            appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER, value)
+            appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS, timestamp)
             updateRiskControlStatus()
-            AppToast.show(requireContext(), getString(R.string.voucher_cleared))
+            val message = if (value == null) R.string.voucher_cleared else R.string.voucher_saved_toast
+            AppToast.show(requireContext(), getString(message))
         }
-
-        fun saveVoucher() {
-            val v = editText.text?.toString()?.trim().orEmpty()
-            if (v.isNotBlank()) {
-                appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER, v)
-                appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS, System.currentTimeMillis().toString())
-                updateRiskControlStatus()
-                AppToast.show(requireContext(), getString(R.string.voucher_saved_toast))
-            } else {
-                clearVoucher()
-            }
-            dialog.dismiss()
+        showSettingInput(
+            tag = "gaiaVoucher",
+            title = R.string.edit_voucher_title,
+            hint = R.string.voucher_hint,
+            reset = R.string.clear,
+            initial = appSettings.getCachedString(KEY_GAIA_VGATE_V_VOUCHER).orEmpty(),
+            onReset = { save(null) }
+        ) { value ->
+            save(value.ifBlank { null })
+            true
         }
-
-        listOf(getString(R.string.clear) to { clearVoucher(); dialog.dismiss() },
-               getString(R.string.cancel) to { dialog.dismiss() },
-               getString(R.string.confirm_save) to { saveVoucher() }).forEachIndexed { index, (text, action) ->
-            actionContainer.addView(ScaledTextView(requireContext()).apply {
-                this.text = text
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-                setPadding(px16, px14, px16, px14)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { action() }
-                setBackgroundResource(R.drawable.bg_dialog_button)
-                if (index == 0) {
-                    id = firstActionId
-                    nextFocusUpId = editTextId
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(px10, 0, px10, 0)
-            })
-        }
-
-        editText.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) {
-                actionContainer.getChildAt(0)?.requestFocus()
-                true
-            } else {
-                false
-            }
-        }
-
-        root.addView(actionContainer)
-        DialogWindowFit.overlay(
-            dialog,
-            DialogWindowFit.wrapContentInScroll(requireContext(), root),
-            resources.getDimensionPixelSize(R.dimen.px800),
-            tag = "gaiaVoucher"
-        )
-        dialog.setOnShowListener { editText.requestFocus() }
-        dialog.show()
     }
-
 
     private fun buildCodecSupportText(): String {
         return VideoCodecSupport.buildSupportSummary(

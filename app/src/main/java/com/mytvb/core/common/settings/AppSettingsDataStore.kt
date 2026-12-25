@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import android.os.SystemClock
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.common.log.DeviceProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -194,9 +195,11 @@ class AppSettingsDataStore(private val context: Context) {
 
     fun putStringSetBlocking(key: String, value: Set<String>) {
         cache[key] = value
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { prefs ->
-                prefs[stringSetPreferencesKey(key)] = value
+        DeviceProfile.measureWrite(DeviceProfile.Write.SET) {
+            runBlocking(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    prefs[stringSetPreferencesKey(key)] = value
+                }
             }
         }
     }
@@ -210,50 +213,60 @@ class AppSettingsDataStore(private val context: Context) {
 
     fun putStringBlocking(key: String, value: String?) {
         if (value != null) cache[key] = value else cache.remove(key)
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { prefs ->
-                if (value != null) prefs[stringPreferencesKey(key)] = value
-                else prefs.remove(stringPreferencesKey(key))
+        DeviceProfile.measureWrite(DeviceProfile.Write.STRING) {
+            runBlocking(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    if (value != null) prefs[stringPreferencesKey(key)] = value
+                    else prefs.remove(stringPreferencesKey(key))
+                }
             }
         }
     }
 
     fun putIntBlocking(key: String, value: Int) {
         cache[key] = value
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { prefs ->
-                prefs[intPreferencesKey(key)] = value
+        DeviceProfile.measureWrite(DeviceProfile.Write.INT) {
+            runBlocking(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    prefs[intPreferencesKey(key)] = value
+                }
             }
         }
     }
 
     fun putLongBlocking(key: String, value: Long) {
         cache[key] = value
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { prefs ->
-                prefs[longPreferencesKey(key)] = value
+        DeviceProfile.measureWrite(DeviceProfile.Write.LONG) {
+            runBlocking(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    prefs[longPreferencesKey(key)] = value
+                }
             }
         }
     }
 
     fun removeBlocking(key: String) {
         cache.remove(key)
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { prefs ->
-                prefs.remove(stringPreferencesKey(key))
-                prefs.remove(intPreferencesKey(key))
-                prefs.remove(longPreferencesKey(key))
-                prefs.remove(booleanPreferencesKey(key))
-                prefs.remove(stringSetPreferencesKey(key))
+        DeviceProfile.measureWrite(DeviceProfile.Write.REMOVE) {
+            runBlocking(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    prefs.remove(stringPreferencesKey(key))
+                    prefs.remove(intPreferencesKey(key))
+                    prefs.remove(longPreferencesKey(key))
+                    prefs.remove(booleanPreferencesKey(key))
+                    prefs.remove(stringSetPreferencesKey(key))
+                }
             }
         }
     }
 
     fun putBooleanBlocking(key: String, value: Boolean) {
         cache[key] = value
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { prefs ->
-                prefs[booleanPreferencesKey(key)] = value
+        DeviceProfile.measureWrite(DeviceProfile.Write.BOOLEAN) {
+            runBlocking(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    prefs[booleanPreferencesKey(key)] = value
+                }
             }
         }
     }

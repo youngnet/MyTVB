@@ -79,6 +79,9 @@ android {
     defaultConfig {
         // 默认包名；可通过 -PapplicationId=xxx 覆盖，用于 fork 版与原版共存安装
         applicationId = (project.findProperty("applicationId") as? String) ?: "com.mytvb"
+        val deviceProfile = providers.gradleProperty("deviceProfile").orNull == "true"
+        require(!deviceProfile || applicationId != "com.mytvb") { "设备采样须指定独立的 applicationId" }
+        buildConfigField("boolean", "DEVICE_PROFILE", deviceProfile.toString())
         minSdk = 23
         targetSdk = 35
         versionCode = 135

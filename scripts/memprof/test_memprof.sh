@@ -23,7 +23,7 @@ case "$*" in
     ;;
   'shell pidof com.test') echo 123 ;;
   'shell cat /proc/123/status') echo 'Threads: 45' ;;
-  'shell dumpsys activity activities') echo 'topResumedActivity= u0 com.test/.Main }' ;;
+  'shell dumpsys activity activities') echo 'mResumedActivity: ActivityRecord{123 u0 com.test/.Main }' ;;
   'shell dumpsys meminfo com.test')
     echo '** MEMINFO in pid 124 [com.test:web] **'
     echo ' TOTAL: 400'
@@ -40,4 +40,4 @@ esac
 STUB
 chmod +x "$tmp/fake"
 ADB="$tmp/fake" SER=sample bash memprof.sh round 5 0
-awk -F, 'NR==2 {ok=($2=="round_5" && $7==200 && $8==250 && $11==300 && $14==900 && $15==1300 && $16==10 && $19==1 && $21==45 && $22=="released" && $23=="unknown" && $24=="created")} END {exit !ok}' "$run/checkpoints.csv"
+awk -F, 'NR==2 {ok=($2=="round_5" && $7==200 && $8==250 && $11==300 && $14==900 && $15==1300 && $16==10 && $19==1 && $21==45 && $22=="released" && $23=="unknown" && $24=="created" && $25==123 && $26=="0" && $4=="com.test/.Main" && $9=="unknown" && $20=="0")} END {exit !ok}' "$run/checkpoints.csv"

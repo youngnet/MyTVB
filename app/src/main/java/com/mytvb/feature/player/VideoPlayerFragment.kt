@@ -1540,6 +1540,7 @@ class VideoPlayerFragment : Fragment() {
         }
         if (trigger.attempt <= 0) {
             if (zeroFrameSinceStart && viewModel.handleZeroFrameAfterRebuild(trigger.positionMs)) {
+                PlaybackStartupTrace.log(activeStartupTraceId, activeStartupTraceStartElapsedMs, "zero_frame_rescue")
                 AppLog.w(
                     "PlaybackPerf",
                     "zero_frame_codec_fallback pos=${trigger.positionMs}ms " +
@@ -1555,6 +1556,7 @@ class VideoPlayerFragment : Fragment() {
         }
         if (playerView.recoverVideoDecoderStall(reason = "frame_stall_${trigger.attempt}")) {
             if (zeroFrameSinceStart) {
+                PlaybackStartupTrace.log(activeStartupTraceId, activeStartupTraceStartElapsedMs, "zero_frame_rescue")
                 AppLog.w(
                     "PlaybackPerf",
                     "zero_frame_rebuild pos=${trigger.positionMs}ms stalledMs=${trigger.stalledMs} " +
