@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 object ApkUpdater {
 
-    private const val GITHUB_OWNER = "qianxuntudou-ops"
+    private const val GITHUB_OWNER = "youngnet"
     private const val GITHUB_REPO = "MyTVB"
     private const val RELEASE_API_URL =
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"

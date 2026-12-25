@@ -14,7 +14,7 @@ if [[ -z $python_bin ]]; then echo "需要 Python 3.8 或更高版本" >&2; exit
 export PYTHONUTF8=1
 expected=$("$python_bin" scripts/release_checks.py) || exit 1
 read -r version apk <<< "${expected%$'\r'}"
-base="https://github.com/${GITHUB_REPOSITORY:-qianxuntudou-ops/MyTVB}/releases/latest/download"
+base="https://github.com/${GITHUB_REPOSITORY:-youngnet/MyTVB}/releases/latest/download"
 candidates=("https://ghfast.top/$base" "https://gh.ddlc.top/$base" "https://ghproxy.net/$base" "$base")
 # 发布任务必须查源站，禁止缓存命中掩盖本次上传失败。
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then candidates=("$base"); fi
