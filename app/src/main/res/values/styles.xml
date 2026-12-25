@@ -158,6 +158,7 @@
     <style name="LightTheme" parent="@style/WhiteTheme">
     </style>
     <style name="PinkTheme" parent="@style/LightTheme">
+        <item name="android:textColorSecondary">@color/subTextColorPink</item>
         <item name="backgroundColor">@color/systemBackgroundColorPink</item>
         <item name="buttonBackgroundColor">@color/buttonBackgroundPink</item>
         <item name="dividerColor">@color/divideColorPink</item>
@@ -315,7 +316,7 @@
         <!-- 焦点块方案B（issue#179）：浅底用黑6% tint + 粉条（PinkTheme 继承 LightTheme 一并生效） -->
         <item name="focusFillColor">@color/focusFillLight</item>
         <item name="focusFillPressedColor">@color/focusFillLightPressed</item>
-        <item name="focusEdgeColor">@color/biliPink</item>
+        <item name="focusEdgeColor">@color/focusEdgeLight</item>
         <!-- 页签焦点底：colorControlHighlight=biliPink 实粉与选中页签 biliPink 完全同色，改黑6%雾 -->
         <item name="tabFocusHighlight">@color/focusFillLight</item>
         <item name="buttonStrokeColor">@color/divideColorLight</item>

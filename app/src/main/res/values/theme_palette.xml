@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 跟随页面主题的底色、正文、次要文字和焦点。styles.xml 负责主题继承。 -->
+    <color name="focusEdgeLight">#B63261</color>
+    <color name="subTextColorPink">#44323B</color>
+    <color name="focusFillDark">#1AFFFFFF</color>
+    <color name="focusFillLight">#0F000000</color>
+    <color name="focusFillBlue">#507F97D2</color>
+    <color name="focusFillClassic">#5CFB7299</color>
+    <color name="focusFillPurple">#42A78BB8</color>
+    <color name="focusFillRed">#66C4526E</color>
+    <color name="focusFillPink">#2E000000</color>
+    <color name="focusEdgePink">#95224E</color>
+    <color name="focusFillDarkPressed">#38FFFFFF</color>
+    <color name="focusFillLightPressed">#24000000</color>
+    <color name="focusFillBluePressed">#8C7F97D2</color>
+    <color name="focusFillClassicPressed">#7DFB7299</color>
+    <color name="focusFillPurplePressed">#8CA78BB8</color>
+    <color name="focusFillRedPressed">#8CC4526E</color>
+    <color name="focusFillPinkPressed">#40000000</color>
+    <color name="focusEdgeBlue">#A3BCE8</color>
+    <color name="focusEdgeDark">#BB86FC</color>
+    <color name="focusEdgePurple">#D0ABDF</color>
+    <color name="focusEdgeRed">#FF92AC</color>
+    <color name="subTextColor">#cccccc</color>
+    <color name="subTextColorLight">#61666d</color>
+    <color name="systemBackgroundColor">#303030</color>
+    <color name="systemBackgroundColorBlue">#002fa7</color>
+    <color name="systemBackgroundColorLight">#f6f7f8</color>
+    <color name="systemBackgroundColorPink">#f9d2e4</color>
+    <color name="systemBackgroundColorPurple">#4d3a59</color>
+    <color name="systemBackgroundColorRed">#800020</color>
+    <color name="textColor">#eeeeee</color>
+    <color name="textColorLight">#18191c</color>
+    <color name="thirdBackgroundColor">#454545</color>
+    <color name="thirdBackgroundColorBlue">#00288e</color>
+    <!-- 经典主题第三层（弹窗壳/用户卡片/设置行焦点底）：原为 #00000000 全透明，
+         issue#144(ccbbd12c) 把 dialog_background 等从静态色改成 ?attr/thirdBackgroundColor 后，
+         经典主题弹窗整块隐形、文字直接压在壁纸和列表上（issue#156 反馈「弹窗背景框呢」）。
+         其余六套主题此值均为不透明实色，此处补同语义暗紫黑，文字对比与主题色调兼顾 -->
+    <color name="thirdBackgroundColorClassic">#2E1A24</color>
+    <color name="thirdBackgroundColorPink">#c4a6b4</color>
+    <color name="thirdBackgroundColorPurple">#3c2d45</color>
+    <color name="thirdBackgroundColorRed">#640019</color>
+
+    <!-- 恒暗浮层不继承浅色主题的深色前景。 -->
+    <color name="overlaySurface">#000000</color>
+    <color name="overlayText">#FFFFFF</color>
+</resources>
