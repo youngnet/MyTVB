@@ -1,5 +1,6 @@
 package com.mytvb.feature.marmot
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.json.GsonHolder
 import android.content.Context
 import android.os.Handler
@@ -49,7 +50,7 @@ class MarmotJsBridge(
     private val gson = GsonHolder.DEFAULT
     /** 独立 client：读 tv-web 本地资源无需网络；http 请求不注入 B 站 header。 */
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()

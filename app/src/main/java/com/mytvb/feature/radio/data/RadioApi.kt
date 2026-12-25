@@ -1,5 +1,6 @@
 package com.mytvb.feature.radio.data
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.feature.radio.model.CnrChannel
 import com.mytvb.feature.radio.model.RadioCategory
@@ -291,7 +292,7 @@ class RadioApi(private val client: OkHttpClient = defaultClient()) : RadioApiSou
             "经济之声" to "https://ngcdn002.cnr.cn/live/jjzs/index.m3u8",
         )
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(): OkHttpClient = SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)

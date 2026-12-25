@@ -2,6 +2,7 @@
 
 package com.mytvb.feature.player
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.json.GsonHolder
 import android.content.Context
@@ -262,21 +263,10 @@ class VideoPlayerViewModel(
                 ?.getCachedString("ipv4_only") != "关"
         }
         private val playerOkHttpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            SharedHttpClientPool.newBuilder()
                 .connectTimeout(5, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
-                .connectionPool(okhttp3.ConnectionPool(5, 30, TimeUnit.SECONDS))
-                .dns(object : okhttp3.Dns {
-                    override fun lookup(hostname: String): List<java.net.InetAddress> {
-                        val host = hostname.trim()
-                        if (host.isBlank()) throw java.net.UnknownHostException("hostname is blank")
-                        val addresses = okhttp3.Dns.SYSTEM.lookup(host)
-                        if (!ipv4OnlyEnabled()) return addresses
-                        val ipv4 = addresses.filterIsInstance<java.net.Inet4Address>()
-                        if (ipv4.isNotEmpty()) return ipv4
-                        throw java.net.UnknownHostException("No IPv4 address for $host")
-                    }
-                })
+                .dns(SharedHttpClientPool.ipv4OnlyDns(ipv4OnlyEnabled))
                 .build()
         }
     }

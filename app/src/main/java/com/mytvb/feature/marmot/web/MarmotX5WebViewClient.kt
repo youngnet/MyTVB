@@ -1,5 +1,6 @@
 package com.mytvb.feature.marmot.web
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
@@ -40,7 +41,7 @@ class MarmotX5WebViewClient(
     }
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()

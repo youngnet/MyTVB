@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo.net
 
+import com.mytvb.network.http.SharedHttpClientPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,7 +31,7 @@ class HongguoClient(
     private val altBase = "https://api5-normal-sinfonlinea.fqnovel.com"
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             // 字节系风控对 h2 指纹敏感，对齐 Go http.Client 行为走 HTTP/1.1

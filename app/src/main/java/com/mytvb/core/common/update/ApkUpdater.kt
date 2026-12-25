@@ -2,6 +2,7 @@
 
 package com.mytvb.core.common.update
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.format.NumberUtils
 import android.app.PendingIntent
 import android.content.Context
@@ -23,16 +24,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
-import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.Inet4Address
-import java.net.InetAddress
-import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -147,8 +144,8 @@ object ApkUpdater {
     private var lastStartedAtMs: Long = 0L
 
     private val okHttpLazy: Lazy<OkHttpClient> = lazy {
-        OkHttpClient.Builder()
-            .dns(IPv4OnlyDns)
+        SharedHttpClientPool.newBuilder()
+            .dns(SharedHttpClientPool.ipv4Only)
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
@@ -157,20 +154,11 @@ object ApkUpdater {
 
     /** 版本元数据（version.json）专用：小文件，紧超时让失败的镜像快速让位换源 */
     private val metaOkHttpLazy: Lazy<OkHttpClient> = lazy {
-        OkHttpClient.Builder()
-            .dns(IPv4OnlyDns)
+        SharedHttpClientPool.newBuilder()
+            .dns(SharedHttpClientPool.ipv4Only)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .build()
-    }
-
-    private object IPv4OnlyDns : Dns {
-        override fun lookup(hostname: String): List<InetAddress> {
-            val addresses = Dns.SYSTEM.lookup(hostname)
-            val ipv4 = addresses.filterIsInstance<Inet4Address>()
-            if (ipv4.isNotEmpty()) return ipv4
-            throw UnknownHostException("No IPv4 address for $hostname")
-        }
     }
 
     private val okHttp: OkHttpClient

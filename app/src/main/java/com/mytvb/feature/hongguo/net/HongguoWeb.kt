@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo.net
 
+import com.mytvb.network.http.SharedHttpClientPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -28,7 +29,7 @@ class HongguoWeb(
     }
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))

@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.content.Context
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.feature.hongguo.net.HongguoAccount
@@ -843,7 +844,7 @@ class HongguoRepository private constructor(context: Context) {
 
     /** CENC 片源下载客户端（复用连接池；此前 Activity 每次下载新建 OkHttpClient）。 */
     private val cencHttpClient by lazy {
-        okhttp3.OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
             .build()

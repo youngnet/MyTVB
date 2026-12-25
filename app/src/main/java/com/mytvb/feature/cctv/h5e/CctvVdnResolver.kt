@@ -1,5 +1,6 @@
 package com.mytvb.feature.cctv.h5e
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.log.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +47,7 @@ object CctvVdnResolver {
     )
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build()

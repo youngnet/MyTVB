@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
@@ -38,7 +39,7 @@ internal class HongguoThumbProvider(
         }
     }
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()

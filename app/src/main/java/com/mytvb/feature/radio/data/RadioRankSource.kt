@@ -1,5 +1,6 @@
 package com.mytvb.feature.radio.data
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.content.Context
 import com.mytvb.core.common.log.AppLog
 import kotlinx.coroutines.CancellationException
@@ -50,7 +51,7 @@ class RadioRankSource(
             RadioRankSource(appContext.applicationContext)
         }
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(): OkHttpClient = SharedHttpClientPool.newBuilder()
             .connectTimeout(MIRROR_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .build()

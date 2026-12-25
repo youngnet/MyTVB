@@ -1,5 +1,6 @@
 package com.mytvb.feature.marmot
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.json.GsonHolder
 import android.content.Context
 import android.util.Log
@@ -40,7 +41,7 @@ object MarmotCloudUpdate {
 
     /** 独立 client：不带 B 站 cookie/buvid，纯净请求 vonchange。 */
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

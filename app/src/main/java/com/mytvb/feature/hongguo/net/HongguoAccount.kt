@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo.net
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -50,7 +51,7 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
     fun isSessionExpired(): Boolean = session.loggedIn && session.sessionExpired
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(false)
@@ -625,7 +626,7 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
      * 没有 jar 时服务端票据全丢，收口必然读不到 sessionid（issue#139）。
      */
     private val http2: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .cookieJar(cookieJar)

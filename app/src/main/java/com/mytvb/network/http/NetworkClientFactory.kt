@@ -12,13 +12,8 @@ import com.mytvb.network.interceptor.TvLoginInterceptor
 import com.mytvb.network.interceptor.HeaderInterceptor
 import com.mytvb.network.cookie.CookieManager
 import java.io.File
-import java.net.Inet4Address
-import java.net.InetAddress
-import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
-import okhttp3.ConnectionPool
-import okhttp3.Dns
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -35,9 +30,9 @@ object NetworkClientFactory {
         ipv4OnlyEnabled: () -> Boolean = { true },
         deviceBuvidProvider: () -> String = { "" }
     ): OkHttpClient {
-        val builder = OkHttpClient.Builder()
+        val builder = SharedHttpClientPool.newBuilder()
             .cookieJar(cookieManager)
-            .dns(ipv4OnlyDns(ipv4OnlyEnabled))
+            .dns(SharedHttpClientPool.ipv4OnlyDns(ipv4OnlyEnabled))
             .addInterceptor(com.mytvb.network.interceptor.NetworkDiagnosticsInterceptor())
             .addInterceptor(com.mytvb.network.interceptor.SessionScopeInterceptor())
             .addNetworkInterceptor(com.mytvb.network.interceptor.SessionScopeResponseInterceptor())
@@ -49,7 +44,6 @@ object NetworkClientFactory {
             )
             .addInterceptor(TvLoginInterceptor(deviceBuvidProvider))
             .addInterceptor(DeflateInterceptor())
-            .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
             .retryOnConnectionFailure(true)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -97,19 +91,6 @@ object NetworkClientFactory {
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
     }
-
-    private fun ipv4OnlyDns(ipv4OnlyEnabled: () -> Boolean): Dns =
-        object : Dns {
-            override fun lookup(hostname: String): List<InetAddress> {
-                val host = hostname.trim()
-                if (host.isBlank()) throw UnknownHostException("hostname is blank")
-                val addresses = Dns.SYSTEM.lookup(host)
-                if (!ipv4OnlyEnabled()) return addresses
-                val ipv4 = addresses.filterIsInstance<Inet4Address>()
-                if (ipv4.isNotEmpty()) return ipv4
-                throw UnknownHostException("No IPv4 address for $host")
-            }
-        }
 
     private object LazyExclusionStrategy : ExclusionStrategy {
         override fun shouldSkipField(f: FieldAttributes): Boolean {

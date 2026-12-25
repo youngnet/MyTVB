@@ -1,5 +1,6 @@
 package com.mytvb.feature.cctv.h5e
 
+import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.log.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ object CctvLivePrefetcher {
     private var prefetchJob: Job? = null
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build()

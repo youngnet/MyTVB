@@ -1,5 +1,6 @@
 package com.mytvb.feature.player.sponsor
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.content.Context
 import com.mytvb.R
 import com.mytvb.core.common.json.GsonHolder
@@ -194,7 +195,7 @@ object SponsorBlockRepository {
     }
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)

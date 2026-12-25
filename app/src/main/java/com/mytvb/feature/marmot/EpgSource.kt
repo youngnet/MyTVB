@@ -1,5 +1,6 @@
 package com.mytvb.feature.marmot
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.content.Context
 import android.util.Xml
 import com.mytvb.core.common.log.AppLog
@@ -68,7 +69,7 @@ object EpgSource {
 
     /** OkHttp 简单 client（6.4MB 大文件流式落盘，HttpURLConnection 的 readBytes 不合适）。 */
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClientPool.newBuilder()
             .connectTimeout(HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .build()
