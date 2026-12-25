@@ -6,23 +6,24 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import com.mytvb.feature.marmot.LiveKeyRouter
+import com.mytvb.feature.marmot.LiveKeyRouter.Action as LiveAction
+import com.mytvb.feature.marmot.buildStallSwitchLineDialog
+import com.mytvb.feature.player.PlaybackStartupTrace
+import com.mytvb.core.common.coroutine.catchingRequest
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.util.TypedValue
 import android.view.KeyEvent
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.webkit.WebChromeClient
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -30,7 +31,6 @@ import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatDialog
 import androidx.lifecycle.Lifecycle
-import com.google.gson.Gson
 import com.mytvb.feature.marmot.quality.CctvQualityProvider
 import com.mytvb.feature.marmot.quality.LiveQualityProvider
 import com.mytvb.feature.marmot.quality.MarmotQualityProvider
@@ -40,11 +40,8 @@ import com.mytvb.core.common.ext.toast
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.BaseActivity
 import com.mytvb.core.ui.base.ChoiceDialog
-import com.mytvb.core.ui.base.DialogWindowFit
-import com.mytvb.core.ui.base.ScaledTextView
 import com.mytvb.core.ui.base.UiScale
 import com.mytvb.core.ui.system.ViewUtils
-import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.databinding.ActivityMarmotLiveBinding
 import com.mytvb.feature.cctv.CctvLiveQuality
 import com.mytvb.feature.cctv.CctvPlayerPrefs
@@ -65,10 +62,9 @@ import com.mytvb.feature.marmot.MarmotCloudUpdate
 import com.mytvb.feature.marmot.MarmotJsBridge
 import com.mytvb.feature.marmot.MarmotLiveData
 import com.mytvb.feature.marmot.Programme
-import com.mytvb.feature.marmot.domain.HzItem
 import com.mytvb.feature.marmot.domain.MarmotModels.Live
 import com.mytvb.feature.marmot.domain.MarmotModels.Vod
-import kotlinx.coroutines.CoroutineScope
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,10 +205,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
     private var isControllerShowing = false
     /** 「时间常驻显示」开关：开时右上角常驻时钟（顶栏呼出时避让）。 */
     private var alwaysOnClockEnabled = false
-    /** 播放UI按钮的 OK 已在 DOWN 消费，对应 UP 直接吞掉（防误触 performClick）。 */
-    private var consumeNextOkUp = false
-    /** 无浮层时 LEFT 已在 DOWN 弹出频道列表，对应 UP 直接吞掉（防泄漏到浮层）。 */
-    private var consumeNextLeftUp = false
+    private val keys = LiveKeyRouter()
     /** 播放UI无操作 5s 自动收起（焦点在按钮上时不计时）。 */
     private val hideControllerRunnable = Runnable { hideController() }
 
@@ -435,7 +428,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
         // 恢复上次用户手选的 CCTV 直播画质（无记录时 Provider 默认最高档 1080P）
         cctvQualityProvider.restore(CctvPlayerPrefs.getCctvLiveQuality(this))
         // 协程：加载频道 + 播放首个频道；云端更新在首播发起后转后台执行
-        CoroutineScope(Dispatchers.Main).launch {
+        lifecycleScope.launch(Dispatchers.Main) {
             // 云端更新 tv-web 不在首播路径上串行等待：频道表有 assets 内置种子兜底，
             // 而 MarmotCloudUpdate 的独立 client connectTimeout 有 30s——api.vonchange.com
             // 慢/不可达时会把「点进直播到出画面」拖到半分钟。也不能与 load 并行：
@@ -581,7 +574,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
             // 2. 首播已发起：后台更新 tv-web（版本变化下次进入生效，不打断当前播放）
             launch {
                 val updated = withContext(Dispatchers.IO) {
-                    runCatching { MarmotCloudUpdate.checkAndUpdateRes(this@MarmotLiveActivity) }
+                    catchingRequest { MarmotCloudUpdate.checkAndUpdateRes(this@MarmotLiveActivity) }
                         .onFailure { AppLog.e(TAG, "云端更新异常: ${it.javaClass.simpleName}: ${it.message}", it) }
                         .getOrDefault(false)
                 }
@@ -590,7 +583,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
             // 3. 后台刷新云端精选源（带镜像轮换；拉到新版立即生效，见 applyCloudUpdate）
             launch {
                 val fresh = withContext(Dispatchers.IO) {
-                    runCatching { CloudChannelSource.fetchAndCache(this@MarmotLiveActivity) }
+                    catchingRequest { CloudChannelSource.fetchAndCache(this@MarmotLiveActivity) }
                         .onFailure { AppLog.e(TAG, "云端源刷新异常: ${it.javaClass.simpleName}: ${it.message}", it) }
                         .getOrDefault(emptyList())
                 }
@@ -606,7 +599,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
             launch {
                 val channelNames = provinces.flatMap { it.vods }.mapTo(HashSet()) { it.name }
                 val epgReady = withContext(Dispatchers.IO) {
-                    runCatching { EpgSource.ensureLoaded(this@MarmotLiveActivity, channelNames) }
+                    catchingRequest { EpgSource.ensureLoaded(this@MarmotLiveActivity, channelNames) }
                         .onFailure {
                             AppLog.w(TAG, "initData: EPG 加载异常 ${it.javaClass.simpleName}: ${it.message}")
                         }
@@ -784,7 +777,26 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
     }
 
     /** 播放当前频道，并记录 URL 以便下次恢复（对标参考 `HistoryDaoX.updateChannel`）。 */
-    private fun playCurrent() {        val vod = currentVod ?: return
+    private var liveTraceId = ""
+    private var liveTraceStart = 0L
+    private var traceWeb = false
+    private var tracePrepared = false
+
+    private fun traceLive(step: String) {
+        if (step == "player_prepare_called") tracePrepared = true
+        if (step == "first_frame" && !traceWeb && !tracePrepared) return
+        PlaybackStartupTrace.log(liveTraceId, liveTraceStart, step)
+        if (step == "first_frame" || step == "startup_failed" || step == "startup_cancelled") liveTraceId = ""
+    }
+
+    private fun playCurrent() {
+        val vod = currentVod ?: return
+        traceLive("startup_cancelled")
+        liveTraceId = PlaybackStartupTrace.newTraceId()
+        liveTraceStart = PlaybackStartupTrace.nowMs()
+        traceWeb = false
+        tracePrepared = false
+        traceLive("live_switch")
         // 任何换台/重播入口先收掉卡顿换线确认弹窗（弹窗开着时用户换台=已自行处置）
         dismissStallSwitchLineDialog()
         mainHandler.removeCallbacks(switchChannelRunnable)
@@ -1023,6 +1035,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
                     .build()
             )
             player.playWhenReady = true
+            traceLive("player_prepare_called")
             player.prepare()
             // 本线路起播判定计时：首帧出即撤；12s 无首帧视为本线路起播失败→沿链降级
             directHlsFirstFrame = false
@@ -1058,6 +1071,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
         }
 
         override fun onRenderedFirstFrame() {
+            if (!traceWeb) traceLive("first_frame")
             // 本线路起播成功：撤起播超时、立起播成功标记（之后的 error/断流归播放中失败，
             // 走现有限次重播而非线路降级）
             directHlsFirstFrame = true
@@ -1104,6 +1118,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
      * 调用方走现有放弃提示、不再循环。
      */
     private fun fallbackToNextLine(reason: String): Boolean {
+        traceLive("startup_failed")
         val vod = currentVod ?: return false
         val next = LineSelector.nextLineAfter(vod, deviceSupportsHevc, vod.line)
         if (next == null) {
@@ -1149,7 +1164,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
         // 延迟释放后须显式取消，防两轮解析并发以后完成者播错频道
         nativeLiveJob?.cancel()
         showVideoCover(pollWeb = false) {
-            nativeLiveJob = CoroutineScope(Dispatchers.Main).launch {
+            nativeLiveJob = lifecycleScope.launch(Dispatchers.Main) {
                 val stream = try {
                     com.mytvb.feature.cctv.h5e.CctvVdnResolver.resolveLive(channelId, quality.bRange)
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1236,6 +1251,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
                     .build()
                 player.setMediaItem(mediaItem)
                 player.playWhenReady = true
+                traceLive("player_prepare_called")
                 player.prepare()
                 mainHandler.postDelayed(nativeStartupTimeoutRunnable, NATIVE_STARTUP_TIMEOUT_MS)
                 AppLog.i(TAG, "原生直拉已起播请求 url=${stream.hlsUrl.take(80)}")
@@ -1258,7 +1274,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
         // 同 CCTV 原生路径：旧播放器延迟到三步签名链解析成功后释放（issue#106 换台提速）
         nativeLiveJob?.cancel()
         showVideoCover(pollWeb = false) {
-            nativeLiveJob = CoroutineScope(Dispatchers.Main).launch {
+            nativeLiveJob = lifecycleScope.launch(Dispatchers.Main) {
                 val stream = try {
                     com.mytvb.feature.cctv.cmg.CmgLiveStreamResolver.resolveLive(
                         this@MarmotLiveActivity, pid, cnlid
@@ -1320,6 +1336,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
                     .build()
                 player.setMediaItem(mediaItem)
                 player.playWhenReady = true
+                traceLive("player_prepare_called")
                 player.prepare()
                 mainHandler.postDelayed(nativeStartupTimeoutRunnable, NATIVE_STARTUP_TIMEOUT_MS)
                 AppLog.i(TAG, "央视频原生直拉已起播请求 url=${stream.hlsUrl.take(90)} tag=${stream.playerTag}")
@@ -1424,6 +1441,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
         }
 
         override fun onRenderedFirstFrame() {
+            if (!traceWeb) traceLive("first_frame")
             mainHandler.removeCallbacks(nativeStartupTimeoutRunnable)
             enterCardPlaying()
             if (binding.videoCover.visibility == View.VISIBLE) {
@@ -1554,122 +1572,19 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
             return
         }
         AppLog.w(TAG, "directStall: 重播超限，提示手动换线 line=${currentVod?.line} -> $target")
-        stallSwitchLineDialog = buildStallSwitchLineDialog(lineLabel(target)).also { dialog ->
-            try {
-                dialog.show()
-            } catch (t: Throwable) {
-                // Activity 恰在销毁等极端场景 show 抛 BadToken：复位引用退回放弃态
-                AppLog.w(TAG, "stallSwitchLine dialog show failed: ${t.message}")
-                stallSwitchLineDialog = null
-                AppToast.show(this, R.string.marmot_stall_give_up)
-            }
-        }
-    }
-
-    /** 构建换线确认弹窗（双按钮确认弹窗，与更新确认弹窗同款纯代码结构 + 窗口适配）。 */
-    private fun buildStallSwitchLineDialog(targetLabel: String): AppCompatDialog {
-        UiScale.ensureApplied(resources)
-        val px40 = resources.getDimensionPixelSize(R.dimen.px40)
-        val px35 = resources.getDimensionPixelSize(R.dimen.px35)
-        val px20 = resources.getDimensionPixelSize(R.dimen.px20)
-        val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
-        val px14 = resources.getDimensionPixelSize(R.dimen.px14)
-        val px10 = resources.getDimensionPixelSize(R.dimen.px10)
-        val textColor = resolveThemedTextColor(this, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-        val dialog = AppCompatDialog(this, R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.setOnDismissListener { stallSwitchLineDialog = null }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
-            isClickable = true
-            setOnClickListener { dialog.dismiss() }
-        }
-        root.addView(ScaledTextView(this).apply {
-            text = getString(R.string.marmot_stall_switch_line_title)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.setMargins(px40, px35, px40, px20)
-            layoutParams = lp
-        })
-        root.addView(View(this).apply {
-            setBackgroundColor(0x1FFFFFFF)
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                resources.getDimensionPixelSize(R.dimen.px2)
-            )
-            lp.setMargins(px18, 0, px18, 0)
-            layoutParams = lp
-        })
-        root.addView(ScaledTextView(this).apply {
-            text = getString(R.string.marmot_stall_switch_line_prompt, targetLabel)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
-            setLineSpacing(resources.getDimension(R.dimen.px6), 1f)
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.setMargins(px40, px20, px40, 0)
-            layoutParams = lp
-        })
-        val actionContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.setMargins(px18, px20, px18, px18)
-            layoutParams = lp
-        }
-        // 「取消」安全侧 + 「切换线路」主操作；确认走 fallbackToNextLine（含链尾回 hd 兜底）
-        listOf(
-            getString(R.string.cancel) to { dialog.dismiss() },
-            getString(R.string.marmot_stall_switch_line_confirm) to {
-                dialog.dismiss()
-                fallbackToNextLine("卡顿确认换线")
-            }
-        ).forEach { (text, action) ->
-            val button = ScaledTextView(this).apply {
-                this.text = text
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-                setPadding(px16, px14, px16, px14)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { action() }
-                setBackgroundResource(R.drawable.bg_dialog_button)
-            }
-            actionContainer.addView(
-                button,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(px10, 0, px10, 0) }
-            )
-        }
-        root.addView(actionContainer)
-        DialogWindowFit.overlay(
-            dialog,
-            DialogWindowFit.wrapContentInScroll(this, root),
-            resources.getDimensionPixelSize(R.dimen.px800),
-            tag = "stallSwitchLine"
+        val dialog = buildStallSwitchLineDialog(
+            lineLabel(target),
+            onDismiss = { stallSwitchLineDialog = null },
+            onConfirm = { fallbackToNextLine("卡顿确认换线") }
         )
-        // TV 弹窗惯例显式落焦点（UpdateFlowDialog 同款 post 等首次布局）：
-        // 默认落「切换线路」主操作，OK 键一下即换；取消是退路
-        dialog.setOnShowListener {
-            root.post {
-                (actionContainer.getChildAt(1) as? View)?.requestFocus()
-            }
+        stallSwitchLineDialog = dialog
+        try {
+            dialog.show()
+        } catch (t: Throwable) {
+            AppLog.w(TAG, "stallSwitchLine dialog show failed: ${t.message}")
+            stallSwitchLineDialog = null
+            AppToast.show(this, R.string.marmot_stall_give_up)
         }
-        return dialog
     }
 
     /** 关闭换线确认弹窗（换台/退出直播页清理；幂等，未显示时为空操作）。 */
@@ -2186,12 +2101,12 @@ $scriptTags
             .filter { EpgSource.normEpgKey(it) !in EpgSource.loadedTable.keys }
             .toSet()
         if (missing.isEmpty()) return
-        CoroutineScope(Dispatchers.Main).launch {
+        lifecycleScope.launch(Dispatchers.Main) {
             val parsed = withContext(Dispatchers.IO) {
-                runCatching {
+                catchingRequest {
                     val cache = File(filesDir, "cloud_epg.xml")
                     if (!cache.isFile || cache.length() == 0L) {
-                        return@runCatching emptyMap<String, List<Programme>>()
+                        return@catchingRequest emptyMap<String, List<Programme>>()
                     }
                     EpgSource.parse(cache.readText(), missing)
                 }.onFailure {
@@ -2222,6 +2137,8 @@ $scriptTags
      * 视频就绪（[hideVideoCover] 由轮询检测到播放触发）或超时后自动移除。
      */
     private fun showVideoCover(pollWeb: Boolean = true, afterShown: (() -> Unit)? = null) {
+        traceWeb = pollWeb
+        if (pollWeb) traceLive("live_webview")
         mainHandler.removeCallbacks(hideVideoCoverRunnable)
         // 盖回遮罩（切台/刷新/自动重载）即停停滞监测，避免与新一轮起播轮询并发误判
         stopStallWatch()
@@ -2266,7 +2183,10 @@ $scriptTags
         else startStallWatch()
     }
 
-    private val hideVideoCoverRunnable = Runnable { hideVideoCover() }
+    private val hideVideoCoverRunnable = Runnable {
+        traceLive("startup_failed")
+        hideVideoCover()
+    }
 
     // ==================== 掀盖后播放停滞监测（自动重载） ====================
 
@@ -2377,6 +2297,7 @@ $scriptTags
         override fun run() {
             // 遮罩已移除则停止轮询
             if (binding.videoCover.visibility == View.GONE) return
+            val polledTrace = liveTraceId
             webEngine?.evaluateJavascriptWithResult(
                 // 返回 <video> 的 currentTime：-1=无 video；0=有 video 未播（含尚未
                 // 拿到画面数据：readyState<2 或无 videoWidth 或 totalVideoFrames=0——
@@ -2408,6 +2329,7 @@ $scriptTags
                     else -> {
                         videoCoverLastTime = time
                         if (++videoCoverPlayingCount >= 2) {
+                            if (traceWeb && polledTrace == liveTraceId) traceLive("first_frame")
                             AppLog.i(TAG, "视频时间轴持续增长，移除遮罩")
                             hideVideoCover()
                             return@evaluateJavascriptWithResult
@@ -3098,132 +3020,79 @@ $scriptTags
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP) {
-            // MENU 键 UP 同样消费：防止透传给 super/系统 fallback 导致部分电视（如 TCL）弹出电视自身菜单
-            if (event.keyCode == KeyEvent.KEYCODE_MENU) {
-                return true
-            }
-            // 无浮层 LEFT 打开频道列表后，吞掉对应的 UP，避免泄漏给新弹出的浮层
-            if (consumeNextLeftUp && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                consumeNextLeftUp = false
-                return true
-            }
-            // 播放UI按钮的 OK 已在 ACTION_DOWN 消费（聚焦/激活），吞掉对应 UP
-            // 防止 UP 落到刚获焦的按钮上触发默认 performClick（如聚焦即弹出画质菜单）
-            if (consumeNextOkUp && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
-                consumeNextOkUp = false
-                return true
-            }
-            return super.dispatchKeyEvent(event)
-        }
         val keyCode = event.keyCode
-
-        // —— 频道列表浮层（双排：FocusLockRecyclerView 在 focusSearch 层防溢出）——
-        // BACK 不在此处理：统一走 OnBackPressedCallback → handleBackKey，避免
-        // DOWN（本方法）与 UP（系统 OnBackInvoked）各触发一次形成「伪双击」秒退
-        if (isChannelMenuShowing) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_MENU -> {
-                    if (event.repeatCount == 0) hideChannelMenu()
-                    return true
-                }
+        val action = if (event.action == KeyEvent.ACTION_UP) keys.up(keyCode)
+            else keys.down(keyCode, event.repeatCount != 0, isChannelMenuShowing, isControllerShowing)
+        when (action) {
+            LiveAction.PASS -> return super.dispatchKeyEvent(event)
+            LiveAction.CONSUME -> Unit
+            LiveAction.OPEN_LIST -> {
+                if (isControllerShowing) hideController()
+                showChannelMenu()
             }
-            return super.dispatchKeyEvent(event)
-        }
-
-        // —— 播放UI显示时：方向键在 返回↔底部按钮行 间导航 ——
-        if (isControllerShowing) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (isBottomControllerButtonFocused()) {
-                        // 底部按钮行上移到右上角返回按钮
-                        binding.buttonBack.requestFocus()
-                    } else {
-                        // 已在返回按钮或无焦点：收起播放UI回到切台模式
-                        hideController()
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    // 进入底部按钮行（已在内则不重复聚焦；从返回按钮下来同样入行，默认聚焦频道）
-                    if (!isBottomControllerButtonFocused()) binding.buttonChannel.requestFocus()
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    // 左右按直觉移动、不循环；最左（频道）/最右（画质）边界原地不动。
-                    // 返回按钮在左上角：LEFT 不动，RIGHT 进入按钮行
-                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                        when {
-                            binding.buttonQuality.isFocused -> binding.buttonLine.requestFocus()
-                            binding.buttonLine.isFocused -> binding.buttonChannel.requestFocus()
-                            binding.buttonChannel.isFocused -> Unit
-                            binding.buttonBack.isFocused -> Unit
-                            else -> binding.buttonChannel.requestFocus()
-                        }
-                    } else {
-                        when {
-                            binding.buttonBack.isFocused -> binding.buttonChannel.requestFocus()
-                            binding.buttonChannel.isFocused -> binding.buttonLine.requestFocus()
-                            binding.buttonLine.isFocused -> binding.buttonQuality.requestFocus()
-                            binding.buttonQuality.isFocused -> Unit
-                            else -> binding.buttonChannel.requestFocus()
-                        }
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                    consumeNextOkUp = true
-                    when {
-                        binding.buttonBack.isFocused -> binding.buttonBack.performClick()
-                        binding.buttonChannel.isFocused -> binding.buttonChannel.performClick()
-                        binding.buttonLine.isFocused -> binding.buttonLine.performClick()
-                        binding.buttonQuality.isFocused -> binding.buttonQuality.performClick()
-                        else -> {
-                            val ok = binding.buttonChannel.requestFocus()
-                            AppLog.i(TAG, "controller OK 聚焦频道按钮: requestFocus=$ok focused=${binding.buttonChannel.isFocused} rootFocused=${binding.marmotRoot.isFocused}")
-                        }
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_MENU -> {
-                    if (event.repeatCount == 0) {
-                        hideController()
-                        showChannelMenu()
-                    }
-                    return true
-                }
-                else -> return super.dispatchKeyEvent(event)
+            LiveAction.CLOSE_LIST -> hideChannelMenu()
+            LiveAction.OPEN_CONTROLS -> showController()
+            LiveAction.CHANNEL -> {
+                val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_UP) "up" else "down"
+                forwardKeyToPage(direction)
+                goNext(direction)
             }
+            LiveAction.NAVIGATE -> navigateController(keyCode)
+            LiveAction.CLICK -> clickController()
         }
+        return true
+    }
 
-        // —— 无浮层时 ——
+    private fun navigateController(keyCode: Int) {
         when (keyCode) {
-            // 确认键 → 呼出播放UI并默认聚焦频道按钮（对齐普通播放器确定键行为）；
-            // OK 的 UP 吞掉：防止 UP 落到刚聚焦的频道按钮上触发 performClick 秒开频道菜单
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                consumeNextOkUp = true
-                showController()
-                return true
-            }
-            // 菜单键 / 左键 → 直接打开频道列表（兼容无菜单键的遥控器，issue#173）
-            KeyEvent.KEYCODE_MENU -> {
-                if (event.repeatCount == 0) showChannelMenu()
-                return true
-            }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (event.repeatCount == 0) {
-                    consumeNextLeftUp = true
-                    showChannelMenu()
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (isBottomControllerButtonFocused()) {
+                    // 底部按钮行上移到右上角返回按钮
+                    binding.buttonBack.requestFocus()
+                } else {
+                    // 已在返回按钮或无焦点：收起播放UI回到切台模式
+                    hideController()
                 }
-                return true
             }
-            // 右键 → 取消跨分组切台，消费掉防透传底层 WebView（issue#173）
-            KeyEvent.KEYCODE_DPAD_RIGHT -> return true
-            // 上下键 → 严格在当前选台列表内环形切台 + 转发页面脚本；单台列表不切台也消费按键
-            KeyEvent.KEYCODE_DPAD_UP -> { forwardKeyToPage("up"); goNext("up"); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { forwardKeyToPage("down"); goNext("down"); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // 进入底部按钮行（已在内则不重复聚焦；从返回按钮下来同样入行，默认聚焦频道）
+                if (!isBottomControllerButtonFocused()) binding.buttonChannel.requestFocus()
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                // 左右按直觉移动、不循环；最左（频道）/最右（画质）边界原地不动。
+                // 返回按钮在左上角：LEFT 不动，RIGHT 进入按钮行
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    when {
+                        binding.buttonQuality.isFocused -> binding.buttonLine.requestFocus()
+                        binding.buttonLine.isFocused -> binding.buttonChannel.requestFocus()
+                        binding.buttonChannel.isFocused -> Unit
+                        binding.buttonBack.isFocused -> Unit
+                        else -> binding.buttonChannel.requestFocus()
+                    }
+                } else {
+                    when {
+                        binding.buttonBack.isFocused -> binding.buttonChannel.requestFocus()
+                        binding.buttonChannel.isFocused -> binding.buttonLine.requestFocus()
+                        binding.buttonLine.isFocused -> binding.buttonQuality.requestFocus()
+                        binding.buttonQuality.isFocused -> Unit
+                        else -> binding.buttonChannel.requestFocus()
+                    }
+                }
+            }
         }
-        return super.dispatchKeyEvent(event)
+    }
+
+    private fun clickController() {
+        when {
+            binding.buttonBack.isFocused -> binding.buttonBack.performClick()
+            binding.buttonChannel.isFocused -> binding.buttonChannel.performClick()
+            binding.buttonLine.isFocused -> binding.buttonLine.performClick()
+            binding.buttonQuality.isFocused -> binding.buttonQuality.performClick()
+            else -> {
+                val ok = binding.buttonChannel.requestFocus()
+                AppLog.i(TAG, "controller OK 聚焦频道按钮: requestFocus=$ok focused=${binding.buttonChannel.isFocused} rootFocused=${binding.marmotRoot.isFocused}")
+            }
+        }
     }
 
     /** 把原生直播 player 挂进媒体会话（后台播放/媒体通知用）。幂等：player 未变只刷新频道名。 */
@@ -3274,6 +3143,7 @@ $scriptTags
     }
 
     override fun onDestroy() {
+        traceLive("startup_cancelled")
         mainHandler.removeCallbacks(switchChannelRunnable)
         mainHandler.removeCallbacks(teenModeTicker)
         mainHandler.removeCallbacks(hideControllerRunnable)
