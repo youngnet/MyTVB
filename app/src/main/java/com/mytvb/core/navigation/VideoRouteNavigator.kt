@@ -37,8 +37,7 @@ object VideoRouteNavigator {
         PlaybackStartupTrace.log(
             traceId = traceId,
             startElapsedMs = traceStartElapsedMs,
-            step = "card_click",
-            message = "aid=${video.aid} bvid=${video.bvid} cid=${video.cid} title=${video.title.take(32)}"
+            step = "card_click"
         )
         AppLog.d(TAG, "openVideo: bvid=${video.bvid}, aid=${video.aid}, title=${video.title}, forcePlayer=$forcePlayer")
         // 青少年模式：休息期间拦截视频入口

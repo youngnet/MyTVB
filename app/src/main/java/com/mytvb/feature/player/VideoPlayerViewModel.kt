@@ -886,6 +886,7 @@ class VideoPlayerViewModel(
         }
 
         override fun reportError(message: String) {
+            traceStartupFailure()
             _error.value = message
         }
 
@@ -958,6 +959,21 @@ class VideoPlayerViewModel(
     private var activePlaybackIntentId: String = ""
     private var pendingContinuationIntentId: String? = null
     private var hasReachedFirstFrame: Boolean = false
+    // 仅给同步连播入口做来源标注，不参与播放意图或选集判定。
+    private var tracingContinuation = false
+
+    private fun traceStartupFailure() {
+        PlaybackStartupTrace.log(currentStartupTraceId, currentStartupTraceStartElapsedMs, "startup_failed")
+    }
+
+    private fun startTrace(id: String = "", start: Long = 0L) {
+        PlaybackStartupTrace.log(currentStartupTraceId, currentStartupTraceStartElapsedMs, "startup_cancelled")
+        currentStartupTraceId = id.ifBlank { PlaybackStartupTrace.newTraceId() }
+        currentStartupTraceStartElapsedMs = start.takeIf { it > 0L } ?: PlaybackStartupTrace.nowMs()
+        val source = if (tracingContinuation) "CONTINUATION" else "NORMAL"
+        PlaybackStartupTrace.log(currentStartupTraceId, currentStartupTraceStartElapsedMs, "play_confirm", "source=$source")
+    }
+
     private var currentStartupTraceId: String = PlaybackStartupTrace.NO_TRACE
     private var currentStartupTraceStartElapsedMs: Long = 0L
     private var pendingPlayerExtrasCid: Long = 0L
@@ -1142,8 +1158,7 @@ class VideoPlayerViewModel(
         val preferLastPlayTime = startIntent.preferLastPlayTime
 
         activePlaybackIntentId = startIntent.id
-        currentStartupTraceId = startupTraceId
-        currentStartupTraceStartElapsedMs = startupTraceStartElapsedMs
+        startTrace(startupTraceId, startupTraceStartElapsedMs)
         danmakuController.resetStartupTraceState()
         PlaybackStartupTrace.log(
             traceId = currentStartupTraceId,
@@ -1255,6 +1270,7 @@ class VideoPlayerViewModel(
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                traceStartupFailure()
                 AppLog.e(TAG, "loadVideoInfo exception: ${e.message}", e)
                 _error.value = e.message ?: appContext.getString(R.string.player_error_init_failed)
             } finally {
@@ -1352,6 +1368,7 @@ class VideoPlayerViewModel(
             )
             return episode
         }
+        startTrace()
         _selectedEpisodeIndex.value = index
         pendingSeekPositionMs = 0L
         pendingPlayWhenReady = true
@@ -1763,7 +1780,12 @@ class VideoPlayerViewModel(
             step = "continuation_play",
             message = "id=${intent.id} cid=${identity.cid} readyPreload=$hasReadyPreload runningPreload=$hasRunningPreload"
         )
-        playContinuationIntent(intent, identity)
+        tracingContinuation = true
+        try {
+            playContinuationIntent(intent, identity)
+        } finally {
+            tracingContinuation = false
+        }
         return intent.video
     }
 
@@ -2106,10 +2128,12 @@ class VideoPlayerViewModel(
     ) {
         val identity = currentPlayRequestIdentity()
         if (identity == null) {
+            traceStartupFailure()
             _error.value = appContext.getString(R.string.player_error_cid_invalid)
             return
         }
         if (!isPgcPlayback() && identity.bvid.isNullOrBlank()) {
+            traceStartupFailure()
             _error.value = appContext.getString(R.string.player_error_bvid_invalid)
             return
         }
@@ -2131,6 +2155,7 @@ class VideoPlayerViewModel(
                     return@launch
                 }
                 if (resolvedPlayback == null) {
+                    traceStartupFailure()
                     _error.value = appContext.getString(R.string.player_error_play_url_request_failed)
                     return@launch
                 }
@@ -2138,6 +2163,7 @@ class VideoPlayerViewModel(
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLog.e(TAG, "loadPlayUrl exception: ${e.message}", e)
+                traceStartupFailure()
                 _error.value = e.message ?: appContext.getString(R.string.player_error_play_url_load_failed)
             } finally {
                 _isLoading.value = false
@@ -2191,6 +2217,7 @@ class VideoPlayerViewModel(
                 TAG,
                 "loadPgcVideoInfo failure: code=${detailResponse.code}, message=${detailResponse.errorMessage}, seasonId=${seasonId ?: 0L}, epId=${epId ?: 0L}"
             )
+            traceStartupFailure()
             _error.value = detailResponse.message.ifBlank { appContext.getString(R.string.player_error_bangumi_detail_failed) }
             return@coroutineScope
         }
@@ -2255,6 +2282,7 @@ class VideoPlayerViewModel(
 
 
         if (currentCid <= 0L) {
+            traceStartupFailure()
             _error.value = appContext.getString(R.string.player_error_no_playable_episode)
             return@coroutineScope
         }
@@ -2598,6 +2626,7 @@ class VideoPlayerViewModel(
                 TAG,
                 "loadUgcVideoInfo detail failure: code=${detailResponse.code}, message=${detailResponse.errorMessage}"
             )
+            traceStartupFailure()
             _error.value = detailResponse.message.ifBlank { appContext.getString(R.string.player_error_video_detail_failed) }
             return@coroutineScope
         }
@@ -2725,6 +2754,7 @@ class VideoPlayerViewModel(
         )
 
         if (currentCid <= 0L) {
+            traceStartupFailure()
             _error.value = appContext.getString(R.string.player_error_no_playable_page)
             return@coroutineScope
         }
@@ -3027,7 +3057,7 @@ class VideoPlayerViewModel(
 
         applyOfficialClips(identity.cid, initialPlayInfo)
 
-        PlaybackStartupTrace.log(
+        if (!suppressUiSignals) PlaybackStartupTrace.log(
             traceId = currentStartupTraceId,
             startElapsedMs = currentStartupTraceStartElapsedMs,
             step = "playinfo_ready",
@@ -3791,6 +3821,8 @@ class VideoPlayerViewModel(
                 "codec=${preloaded.preparedPlayback.selectionSnapshot.selectedCodec}"
         )
         return preloaded.preparedPlayback.copy(
+            startupTraceId = currentStartupTraceId,
+            startupTraceStartElapsedMs = currentStartupTraceStartElapsedMs,
             playWhenReady = effectivePlayWhenReady,
             replaceInPlace = false
         )
@@ -4223,6 +4255,7 @@ class VideoPlayerViewModel(
      * cachedPlaybacks 本身是 companion 静态缓存（退出 2 分钟内重进秒开），有意跨实例保留，不在此清理。
      */
     override fun onCleared() {
+        PlaybackStartupTrace.log(currentStartupTraceId, currentStartupTraceStartElapsedMs, "startup_cancelled")
         livePlaybackDiagProvider = null
         danmakuController.onDmMaskReady = null
         super.onCleared()
