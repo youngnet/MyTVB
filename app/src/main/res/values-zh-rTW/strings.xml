@@ -801,4 +801,5 @@
     <string name="player_portrait_tab_intro">簡介</string>
     <string name="player_portrait_tab_comment">評論</string>
     <string name="player_portrait_tab_related">推薦</string>
+    <string name="quick_settings">常用</string>
 </resources>

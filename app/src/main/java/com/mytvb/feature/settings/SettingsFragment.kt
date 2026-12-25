@@ -5,7 +5,6 @@ import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.core.common.format.NumberUtils
 import android.app.Activity
 import android.content.Intent
-import android.os.Build
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
@@ -28,7 +27,6 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.mytvb.BuildConfig
 import com.mytvb.R
 import com.mytvb.core.common.media.VideoCodecSupport
 import com.mytvb.core.common.update.ApkUpdater
@@ -41,8 +39,6 @@ import com.mytvb.feature.category.CategoryTabsDialog
 import com.mytvb.feature.home.FeedSourceSetting
 import com.mytvb.feature.home.HomeTabPrefs
 import com.mytvb.feature.home.HomeTabsDialog
-import com.mytvb.feature.hongguo.net.HongguoNetProfiles
-import com.mytvb.feature.hongguo.net.HongguoVersionProfiles
 import com.mytvb.model.SettingModel
 import com.mytvb.ui.adapter.SettingAdapter
 import com.mytvb.ui.adapter.SettingRow
@@ -58,25 +54,20 @@ import com.mytvb.core.ui.base.UiScale
 import com.mytvb.core.ui.base.isPortraitScreen
 import com.mytvb.core.ui.decoration.LinearSpacingItemDecoration
 import com.mytvb.core.ui.decoration.SettingGroupSpacingDecoration
-import com.mytvb.core.ui.focus.EdgeTabSwitch
 import com.mytvb.core.ui.focus.FocusAutoSwitch
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.cache.FileCacheManager
 import com.mytvb.core.common.settings.AppSettingsDataStore
-import com.mytvb.core.common.settings.ExitDoubleConfirm
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.ui.navigation.navigateBackFromUi
-import com.mytvb.core.ui.system.ScreenUtils
 import com.mytvb.feature.player.PlayerInstancePool
 import com.mytvb.feature.player.VideoPlayerViewModel
 import com.mytvb.feature.player.cache.PlayerMediaCache
-import com.mytvb.feature.player.comment.CommentSplitscreenStore
 import com.mytvb.feature.player.controlbar.ControlBarButton
 import com.mytvb.feature.player.controlbar.ControlBarOrderManageDialog
 import com.mytvb.feature.player.controlbar.ControlBarOrderStore
 import com.mytvb.feature.player.controlbar.PlayerWakeFocusStore
 import com.mytvb.feature.player.settings.AudioBalanceSettings
-import com.mytvb.feature.player.settings.PlayerSettingsStore
 import com.mytvb.feature.player.shortcut.PlayerShortcutStore
 import com.mytvb.feature.player.shortcut.ShortcutManageDialog
 import com.mytvb.feature.player.speed.PlaybackSpeedPolicy
@@ -99,7 +90,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
-import java.util.Locale
 import com.mytvb.core.ui.base.DialogWindowFit
 
 @Suppress("SpellCheckingInspection")
@@ -108,167 +98,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     companion object {
         fun newInstance() = SettingsFragment()
 
-        // 分类 tab（与左侧按钮自上而下一一对应）
-        private const val CATEGORY_COMMON = 0
-        private const val CATEGORY_DISPLAY = 1
-        private const val CATEGORY_PLAY = 2
-        private const val CATEGORY_PLAYER_UI = 3
-        private const val CATEGORY_DM = 4
-        private const val CATEGORY_TV = 5
-        private const val CATEGORY_TEEN = 6
-        private const val CATEGORY_ABOUT = 7
-
-        private const val KEY_CACHE_LIMIT = "cache_limit"
-        private const val KEY_MEDIA_CACHE_WRITE = "media_cache_write"
-        private const val KEY_DEFAULT_START_PAGE = "default_start_page"
-        // 动态页 UP 主列表排序（issue#142）：存储值「默认」=关注顺序，「最常访问」=order_type=attention
-        // 与 DynamicViewModel.KEY_DYNAMIC_UP_SORT 同键
-        private const val KEY_DYNAMIC_UP_SORT = "dynamic_up_sort"
-        // 与 FeedSourceSetting 同键（存储值「APP端/网页端」），首页推荐/热门数据来源
-        private const val KEY_HOME_FEED_SOURCE = FeedSourceSetting.KEY_HOME_FEED_SOURCE
-        private const val KEY_HOT_FEED_SOURCE = FeedSourceSetting.KEY_HOT_FEED_SOURCE
-        private const val KEY_IMAGE_QUALITY = "image_quality"
-        private const val KEY_THEME = "theme"
-        private const val KEY_LIVE_ENTRY = "live_entry"
-        // 首页页签（动作型条目）：弹窗里调整显示/隐藏与顺序，落 HomeTabPrefs.KEY
-        private const val KEY_HOME_TABS = "action_home_tabs"
-        // 与 EdgeTabSwitch 同键（存储值"开/关"），默认开：卡片左右移到列表边缘切换顶部 tab
-        private const val KEY_EDGE_TAB_SWITCH = EdgeTabSwitch.KEY
-        // 与 FocusAutoSwitch 同键（存储值"开/关"），默认关：焦点移到侧栏/页签/设置分类上停留即切换（issue#161）
-        private const val KEY_FOCUS_AUTO_SWITCH = FocusAutoSwitch.KEY
-        // 与 ExitDoubleConfirm.KEY 同键（存储值"开/关"），默认开：双击 BACK 才退出播放/应用。
-        private const val KEY_EXIT_DOUBLE_CONFIRM = ExitDoubleConfirm.KEY
-        // 自定义播放快捷键（issue#116）：动作型条目（非 DataStore 开关），显示值=已绑定数
-        private const val KEY_PLAYER_SHORTCUTS = "action_player_shortcuts"
-        // 控制条按钮排序（issue#144 建议）：动作型条目，显示值=默认/自定义
-        private const val KEY_CONTROL_BAR_ORDER = "action_control_bar_order"
-        // 控制条唤醒焦点落点（issue#150 建议）：存储值=ControlBarButton 显示名，
-        // 与 PlayerWakeFocusStore.STORE_KEY 同键；空=默认落播放/暂停
-        private const val KEY_PLAYER_WAKE_FOCUS = PlayerWakeFocusStore.STORE_KEY
-        private const val KEY_CCTV_LIVE_ENTRY = "cctv_live_entry"
-        // 广播入口开关（存储值"开/关"，默认关）：开启后侧栏出现广播按钮，进入网络收音机页
-        private const val KEY_RADIO_ENTRY = "radio_entry"
-        private const val KEY_CCTV_VOD_ENTRY = "cctv_vod_entry"
-        // 红果短剧入口开关（存储值"开/关"，默认关）：开启后侧栏功能区出现红果按钮；
-        // 红果账号/设备身份与 B 站完全隔离（独立 DataStore + 独立网络栈）
-        private const val KEY_HONGGUO_ENTRY = "hongguo_entry"
-        // 侧栏「我的」入口开关（issue#147 后续，存储值"开/关"，默认关；与 MainActivity
-        // applyMeEntryVisibility 同键）：历史/稍后观看/收藏已固定并入首页页签，本开关供需要「我的」页的用户
-        private const val KEY_ME_ENTRY = "me_entry_visible"
-        // 红果推荐受众（存储值"不限/男频/女频"，默认不限；对照 HGTV recommendGender）：
-        // 推荐流首拉注入 gender 筛选面板，设置后下次进推荐生效
-        private const val KEY_HONGGUO_RECOMMEND_GENDER = "hongguo_recommend_gender"
-        // 红果搜索源（存储值"App/官网"，默认 App）：官网=hongguoduanju.com 免登录接口；
-        // App 源三次失败自动回退官网（HGTV 同款兜底）
-        private const val KEY_HONGGUO_SEARCH_SOURCE = "hongguo_search_source"
-        // 红果默认画质（存储值"默认/1080P/720P/540P/480P"，默认"默认"= 最高档；
-        // 数字档位就近匹配，播放 UI 可按集临时切换不受此默认限制）
-        private const val KEY_HONGGUO_QUALITY = "hongguo_quality"
-        // CCTV直播极速模式开关（issue#106 阶段二，显示名「直播极速模式」）：
-        // vdn 直调+H5e 原生解密+ExoPlayer，关闭后回退 WebView 自构 HTML 老路径（X5 内核即在该路径生效）。默认开。
-        private const val KEY_CCTV_NATIVE_LIVE = "cctv_native_live"
-        // CCTV影视极速模式开关（显示名「影视极速模式」）：getHttpVideoInfo h5e 流直连+
-        // H5e 原生解密（同 wasm 的 jsdecVOD 入口系列），关闭后回退官方页 WebView。默认开。
-        private const val KEY_CCTV_NATIVE_VOD = "cctv_native_vod"
-        private const val KEY_CAST_RECEIVE = "cast_receive"
-        private const val KEY_CAST_DEVICE_NAME = "cast_device_name"
-        private const val KEY_KID_FEED = "kid_feed"
-        private const val KEY_MINOR_PROTECTION = "minor_protection"
-        private const val KEY_WATCH_TIME_LIMIT = "teen_watch_limit_min"
-        private const val KEY_REST_TIME_LIMIT = "teen_rest_limit_min"
-        private const val KEY_PSAS_ENABLED = "teen_psas_enabled"
-        private const val KEY_PSAS_INTERVAL = "teen_psas_interval_min"
-        private const val KEY_DEFAULT_VIDEO_QUALITY = "default_video_quality"
-        private const val KEY_DEFAULT_AUDIO_TRACK = "default_audio_track"
-        private const val KEY_DEFAULT_PLAY_SPEED = "default_play_speed"
-        private const val KEY_AFTER_PLAY = "after_play"
-        // 连播提醒卡（issue#149）：与 PlayerSettingsStore.KEY_AUTO_NEXT_REMINDER 同键
-        private const val KEY_AUTO_NEXT_REMINDER = "auto_next_reminder"
-        private const val KEY_PLAY_FINISH_EXIT_PLAYER = "play_finish_exit_player"
-        private const val KEY_VIDEO_CODEC = "video_codec"
-        // 与 PlayerSettingsStore.KEY_SOFTWARE_VIDEO_DECODER 同键（存储值"开/关"）。
-        private const val KEY_SOFTWARE_VIDEO_DECODER = "software_video_decoder"
-        // 与 PlayerSettingsStore.KEY_SHOW_ONLINE_WATCHING 同键（存储值"开/关"），默认开。
-        private const val KEY_SHOW_ONLINE_WATCHING = "show_online_watching"
-        // 与 PlayerSettingsStore.KEY_SHOW_CHAPTER_BAR 同键（存储值"开/关"），默认关。
-        private const val KEY_SHOW_CHAPTER_BAR = "show_chapter_bar"
-        // 与 PlayerSettingsStore.KEY_SHOW_LIVE_SUPER_CHAT 同键（存储值"开/关"），默认开。
-        private const val KEY_SHOW_LIVE_SUPER_CHAT = "show_live_super_chat"
-        // 与 PlayerSettingsStore.KEY_SHOW_ALWAYS_ON_CLOCK 同键（存储值"开/关"），默认关。
-        private const val KEY_SHOW_ALWAYS_ON_CLOCK = "show_always_on_clock"
-        // 与 PlayerSettingsStore.KEY_BACKGROUND_PLAYBACK 同键（存储值"开/关"），默认关。
-        private const val KEY_BACKGROUND_PLAYBACK = "background_playback"
-        private const val KEY_SUBTITLE_DEFAULT_MODE = "subtitle_default_mode"
-        private const val KEY_SUBTITLE_TEXT_SIZE = "subtitle_text_size"
-        private const val KEY_SHOW_VIDEO_DETAIL = "show_video_detail"
-        private const val KEY_SHOW_BOTTOM_PROGRESS_BAR = "show_bottom_progress_bar"
-        private const val KEY_GIVE_COIN_NUMBER = "give_coin_number"
-        private const val KEY_COIN_ALSO_LIKE = "coin_also_like"
-        private const val KEY_SHOW_NEXT_PREVIOUS = "show_next_previous"
-        private const val KEY_SHOW_DM_SWITCH = "show_dm_switch"
-        private const val KEY_SHOW_PLAY_SPEED_BUTTON = "show_play_speed_button"
-        private const val KEY_SHOW_PLAYBACK_RATE = "show_playback_rate"
-        private const val KEY_MUSIC_ZONE_NORMAL_SPEED = "music_zone_normal_speed"
-        private const val KEY_DM_SWITCH = "dm_enable"
-        private const val KEY_DM_ALPHA = "dm_alpha"
-        private const val KEY_DM_TEXT_SIZE = "dm_text_size"
-        private const val KEY_DM_SCREEN_AREA = "dm_area"
-        private const val KEY_DM_SPEED = "dm_speed"
-        private const val KEY_DM_TRACK_SPACING = "dm_track_spacing"
-        private const val KEY_DM_ALLOW_TOP = "dm_allow_top"
-        private const val KEY_DM_ALLOW_BOTTOM = "dm_allow_bottom"
-        private const val KEY_DM_FILTER_WEIGHT = "dm_filter_weight"
-        private const val KEY_DM_ALLOW_VIP_COLORFUL_DM = "dm_allow_vip_colorful_dm"
-        private const val KEY_DM_MERGE_DUPLICATE = "dm_merge_duplicate"
-        private const val KEY_DM_SMART_SHIELD = "dm_smart_shield"
-        // 直播抽奖口令屏蔽（issue#122）：只管直播弹幕，键与读取逻辑在 PlayerSettingsStore
-        private const val KEY_DM_BLOCK_LOTTERY = PlayerSettingsStore.KEY_BLOCK_LOTTERY_DANMAKU
-        private const val KEY_GAIA_VGATE_V_VOUCHER = "gaia_vgate_v_voucher"
-        private const val KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS = "gaia_vgate_v_voucher_saved_at_ms"
-        private const val KEY_IPV4_ONLY = "ipv4_only"
-        private const val KEY_CDN_HEALTH_ROUTING = "cdn_health_routing"
-        private const val KEY_DOUYIN_MODE = "douyin_mode"
-        // 评论面板分屏（issue#150 建议，存储值"开/关"，默认关）：开启后播放页打开评论面板时
-        // 视频缩小到左侧居中（16:9 小窗+动画），评论从右缘划入；与 CommentSplitscreenStore.STORE_KEY 同键
-        private const val KEY_COMMENT_SPLITSCREEN = CommentSplitscreenStore.STORE_KEY
-        private const val KEY_RESUME_PLAYBACK = "resume_playback"
-        private const val KEY_SPONSOR_BLOCK_ENABLED = "sponsor_block_enabled"
-        // 空降助手自定义服务器地址（issue#193）：值存 Repository 自有 prefs，不走 appSettings
-        private const val KEY_SPONSOR_CUSTOM_SERVER = "sponsor_custom_server"
-        private const val KEY_SPONSOR_QR_CONFIG = "sponsor_qr_config"
-        private const val KEY_SKIP_OFFICIAL_OP_ED = "skip_official_op_ed"
-        private const val KEY_AUDIO_NORMALIZE_LEGACY = "audio_normalize"
-        private const val KEY_AUDIO_BALANCE = "audio_balance"
         private val AUDIO_BALANCE_OPTIONS = arrayOf("关", "低", "中", "高")
-        private const val KEY_SEAMLESS_QUALITY_SWITCH = "seamless_quality_switch"
-
-        // —— 动作/信息型伪 key（无落盘值，仅作点击分发与条目刷新寻址）——
-        private const val KEY_CLEAR_CACHE = "action_clear_cache"
-        // 分类页分区显示多选弹窗（issue#117）：勾选落 StringSet（CategoryTabPrefs.KEY），
-        // 空=默认全部分区显示；条目 info 动态生成「全部/N/总数」
-        private const val KEY_CATEGORY_TABS = "action_category_tabs"
-        private const val KEY_UI_LANGUAGE = "ui_language"
-        private const val KEY_RISK_CONTROL = "action_risk_control"
-        private const val KEY_APP_VERSION = "info_app_version"
-        private const val KEY_CHECK_UPDATE = "action_check_update"
-        // 「启动检测更新」开关（issue#133，默认关）：关=启动只捎带红果热更配置，不弹更新提醒。
-        // MainActivity.checkUpdateOnStartup 按字面量读，两端改 key 必须同步
-        private const val KEY_STARTUP_UPDATE_CHECK = "startup_update_check"
-        // 「更新包保存位置」（issue#129）：内部存储 / U盘。键与读写逻辑在 UpdateStorage，
-        // 更新确认弹窗内也有同一项的快捷切换，两处同源
-        private const val KEY_UPDATE_SAVE_LOCATION = UpdateStorage.KEY_SAVE_LOCATION
-        private const val KEY_USAGE_TIPS = "action_usage_tips"
-        private const val KEY_X5_CORE = "action_x5_core"
-        private const val KEY_LOG_RECORD = "action_log_record"
-        private const val KEY_LAN_LOG = "action_lan_log"
-        private const val KEY_DEVICE_MODEL = "info_device_model"
-        private const val KEY_SYSTEM_VERSION = "info_system_version"
-        private const val KEY_SDK_VERSION = "info_sdk_version"
-        private const val KEY_CPU_ABI = "info_cpu_abi"
-        private const val KEY_SCREEN_RESOLUTION = "info_screen_resolution"
-        private const val KEY_WINDOW_METRICS = "info_window_metrics"
-        private const val KEY_CODEC = "info_codec"
-        private const val KEY_CODEC_INFO = "info_codec_detail"
 
         /**
          * 主题存储值数组（历史落盘格式为中文字面量，toLegacyTheme/toThemeName 依赖）。
@@ -297,14 +127,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         private val UI_LANGUAGE_NAMES = arrayOf("简体中文", "繁體中文（台灣）", "English")
     }
 
-    private lateinit var commonGroups: List<SettingGroup>
-    private lateinit var displayGroups: List<SettingGroup>
-    private lateinit var playerGroups: List<SettingGroup>
-    private lateinit var playerUiGroups: List<SettingGroup>
-    private lateinit var dmGroups: List<SettingGroup>
-    private lateinit var tvGroups: List<SettingGroup>
-    private lateinit var teenGroups: List<SettingGroup>
-    private lateinit var aboutGroups: List<SettingGroup>
+    private lateinit var catalog: SettingsCatalog
     private val appSettings: AppSettingsDataStore by inject()
     private val cookieManager: CookieManager by inject()
     private val appEventHub: com.mytvb.event.AppEventHub by inject()
@@ -356,8 +179,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     override fun initData() {
+        currentCategory = -1
         shouldRequestInitialCategoryFocus = true
-        showCategory(CATEGORY_COMMON)
+        showCategory(CATEGORY_QUICK)
         requestInitialCategoryFocus()
     }
 
@@ -370,271 +194,15 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         refreshItem(KEY_UPDATE_SAVE_LOCATION)
     }
 
-    /** 构造存储型条目：value=稳定存储值，info=本地化显示文案；descRes 可选说明小字。 */
-    private fun stored(key: String, titleRes: Int, defaultStored: String, descRes: Int = 0): SettingModel =
-        SettingModel(key, getString(titleRes), labelOf(defaultStored), value = defaultStored).also {
-            if (descRes != 0) it.description = getString(descRes)
-        }
-
-    /** 构造动作/信息型条目：无存储值，info 直接展示；descRes 可选说明小字。 */
-    private fun plain(key: String, titleRes: Int, info: String = "", descRes: Int = 0): SettingModel =
-        SettingModel(key, getString(titleRes), info).also {
-            if (descRes != 0) it.description = getString(descRes)
-        }
-
     /** Fragment 内便捷入口：localizedSettingLabel 是 Context 扩展。 */
     private fun labelOf(stored: String): String =
         requireContext().localizedSettingLabel(stored)
 
     private fun initSettings() {
-        // 通用：浏览与投屏 / 交互 / 网络与账号 / 存储
-        commonGroups = listOf(
-            SettingGroup(R.string.setting_group_browse, listOf(
-                stored(KEY_HOME_FEED_SOURCE, R.string.home_feed_source, FeedSourceSetting.DEFAULT),
-                stored(KEY_HOT_FEED_SOURCE, R.string.hot_feed_source, FeedSourceSetting.DEFAULT),
-                // CCTV 相关条目已归入「电视直播」分类（tvGroups）
-                // 投屏开关默认值直接读 cast 自有存储（不进 appSettings，冷启动即可读），
-                // 因此无需在 applyStored 段恢复
-                stored(KEY_CAST_RECEIVE, R.string.cast_receive, NvaDevice.receiveEnabledStored(requireContext())),
-                plain(KEY_CAST_DEVICE_NAME, R.string.cast_device_name, NvaDevice.displayName(requireContext()))
-            )),
-            SettingGroup(R.string.setting_group_interact, listOf(
-                stored(KEY_EDGE_TAB_SWITCH, R.string.edge_tab_switch, "关"),
-                // 焦点自动切换（issue#161）：开=焦点移到侧栏/首页页签/设置分类上停留即切页（默认关）
-                stored(KEY_FOCUS_AUTO_SWITCH, R.string.focus_auto_switch, "关", R.string.focus_auto_switch_desc),
-                // 退出二次确认（issue#118）：开=双击 BACK 才退出播放页/应用（默认）；关=单次直接退
-                stored(KEY_EXIT_DOUBLE_CONFIRM, R.string.exit_double_confirm, "开"),
-                stored(KEY_GIVE_COIN_NUMBER, R.string.give_coin_number, "2"),
-                // 投币同时点赞（issue#140）：开=投币成功且未点赞时顺手点赞（官方默认行为）
-                stored(KEY_COIN_ALSO_LIKE, R.string.coin_also_like, "开"),
-                // 自定义播放快捷键（issue#116）：数字键等绑定点赞/三连/各类开关，点击管理绑定
-                plain(KEY_PLAYER_SHORTCUTS, R.string.shortcut_setting, shortcutCountLabel())
-            )),
-            SettingGroup(R.string.setting_group_network, listOf(
-                stored(KEY_IPV4_ONLY, R.string.ipv4_only, "开"),
-                stored(KEY_CDN_HEALTH_ROUTING, R.string.cdn_health_routing, "开"),
-                plain(KEY_RISK_CONTROL, R.string.risk_control_verify, getString(R.string.risk_status_none))
-            )),
-            SettingGroup(R.string.setting_group_storage, listOf(
-                plain(KEY_CLEAR_CACHE, R.string.clear_cache, "0.0kb"),
-                stored(KEY_CACHE_LIMIT, R.string.cache_limit, "200 MB"),
-                stored(KEY_MEDIA_CACHE_WRITE, R.string.media_cache_write, "关", R.string.media_cache_write_desc)
-            ))
+        catalog = SettingsCatalog(
+            requireContext(), shortcutCountLabel(), currentLanguageDisplay(),
+            controlBarOrderLabel(), wakeFocusLabel(), buildWindowMetricsValue()
         )
-
-        // 显示：外观 / 页面显示 / 缩放与图片
-        displayGroups = listOf(
-            SettingGroup(R.string.setting_group_appearance, listOf(
-                stored(KEY_THEME, R.string.theme, "黑色"),
-                plain(KEY_UI_LANGUAGE, R.string.ui_language, currentLanguageDisplay()),
-                stored(UiOrientation.KEY_SCREEN_ORIENTATION, R.string.screen_orientation, UiOrientation.VALUE_LANDSCAPE)
-            )),
-            // 页面级显示开关（原通用·浏览与入口组迁入：除来源/投屏外均属「显示什么」）
-            SettingGroup(R.string.setting_group_pages, listOf(
-                stored(KEY_DEFAULT_START_PAGE, R.string.default_start_page, "热门"),
-                // 动态页左栏 UP 主排序（issue#142）：默认=关注顺序，最常访问=按访问频次
-                stored(KEY_DYNAMIC_UP_SORT, R.string.dynamic_up_sort, "默认"),
-                // 首页页签：显示哪些、什么顺序（历史/稍后观看/收藏固定为候选页签）
-                // issue#159：加小字说明引导发现——隐藏后仍可在「我的」页打开
-                plain(
-                    KEY_HOME_TABS,
-                    R.string.home_tabs_display,
-                    HomeTabPrefs.summaryText(requireContext()),
-                    descRes = R.string.home_tabs_desc
-                ),
-                // 侧栏「我的」入口开关（issue#147 后续，默认关，保持「我的」入口常隐现状）
-                // issue#159：加小字说明与「首页页签」的关系（隐藏页签从「我的」页可达）
-                stored(KEY_ME_ENTRY, R.string.me_entry_visible, "关", descRes = R.string.me_entry_desc),
-                // 打开方式：点卡片直接播放 / 先进详情页
-                stored(KEY_SHOW_VIDEO_DETAIL, R.string.show_video_detail_page, "关"),
-                // 分类页顶部分区 tab 按需显示（issue#117），默认全部
-                plain(
-                    KEY_CATEGORY_TABS,
-                    R.string.category_tabs_display,
-                    CategoryTabPrefs.summaryText(requireContext(), CategoryTabPrefs.allCategories(requireContext()))
-                )
-            )),
-            SettingGroup(R.string.setting_group_scale, listOf(
-                stored(UiScale.KEY_UI_SCALE, R.string.ui_scale, "100"),
-                stored(UiTextScale.KEY_UI_TEXT_SCALE, R.string.ui_text_size, "标准"),
-                stored(UiCardSize.KEY_UI_CARD_SIZE, R.string.ui_card_size, "标准"),
-                // 未手动设置过时实际生效档位由设备内存决定（ImageLoader.deviceDefaultImageQualityLevel），
-                // 默认显示必须与之一致，否则出现「显示中尺寸、实际低尺寸」的错位
-                stored(
-                    KEY_IMAGE_QUALITY,
-                    R.string.image_quality,
-                    if (ImageLoader.deviceDefaultImageQualityLevel() == 0) "低尺寸" else "中尺寸"
-                )
-            ))
-        )
-
-        // 播放：画质与解码 / 音质与倍速 / 播放行为
-        playerGroups = listOf(
-            SettingGroup(R.string.setting_group_quality, listOf(
-                stored(KEY_DEFAULT_VIDEO_QUALITY, R.string.default_video_quality, "1080P"),
-                stored(KEY_SEAMLESS_QUALITY_SWITCH, R.string.seamless_quality_switch, "开"),
-                stored(KEY_VIDEO_CODEC, R.string.video_codec, VideoCodecSupport.defaultPreferredCodec(requireContext()).name),
-                stored(KEY_SOFTWARE_VIDEO_DECODER, R.string.software_video_decoder, "关")
-            )),
-            SettingGroup(R.string.setting_group_audio, listOf(
-                stored(KEY_DEFAULT_AUDIO_TRACK, R.string.default_audio_track, "192kbps"),
-                stored(KEY_AUDIO_BALANCE, R.string.audio_balance, "中"),
-                stored(KEY_DEFAULT_PLAY_SPEED, R.string.default_play_speed, "1.0"),
-                stored(KEY_MUSIC_ZONE_NORMAL_SPEED, R.string.music_zone_normal_speed, "关")
-            )),
-            SettingGroup(R.string.setting_group_play_behavior, listOf(
-                stored(KEY_RESUME_PLAYBACK, R.string.resume_playback, "开启"),
-                stored(KEY_SKIP_OFFICIAL_OP_ED, R.string.skip_official_op_ed, "开"),
-                stored(KEY_AFTER_PLAY, R.string.after_play, "播推荐视频"),
-                // 连播提醒卡（issue#149）：关闭后片尾不弹「即将播放」提醒，播完直接连播下一集
-                stored(KEY_AUTO_NEXT_REMINDER, R.string.auto_next_reminder, "开", R.string.auto_next_reminder_desc),
-                stored(KEY_PLAY_FINISH_EXIT_PLAYER, R.string.play_finish_exit_player, "开"),
-                // 后台播放：开=切后台继续出声（媒体会话前台服务托管），关=切后台暂停
-                stored(KEY_BACKGROUND_PLAYBACK, R.string.background_playback, "关", R.string.background_playback_desc),
-                // 抖音模式是播放器内遥控上下切视频，从「通用·交互」归入播放行为
-                stored(KEY_DOUYIN_MODE, R.string.douyin_mode, "关"),
-                // 评论面板分屏（issue#150 建议）：打开评论面板时视频缩小到左侧，边看边读评论
-                stored(KEY_COMMENT_SPLITSCREEN, R.string.comment_splitscreen_title, "关")
-            )),
-            // 空降助手：总开关 + 逐类跳过开关（默认总开关开，跳过类型只开赞助/恰饭，其余默认关）
-            SettingGroup(R.string.setting_group_sponsor_skip, listOf(
-                stored(KEY_SPONSOR_BLOCK_ENABLED, R.string.sponsor_block, "开"),
-                *SponsorCategoryPrefs.OPTIONS.map { option ->
-                    stored(option.key, option.titleRes, SponsorCategoryPrefs.defaultStored(option))
-                }.toTypedArray(),
-                // 自定义服务器地址 + 手机扫码配置（issue#193）：内置主备全挂时有处可去
-                plain(KEY_SPONSOR_CUSTOM_SERVER, R.string.sponsor_custom_server,
-                    descRes = R.string.sponsor_custom_server_desc),
-                plain(KEY_SPONSOR_QR_CONFIG, R.string.sponsor_qr_config,
-                    descRes = R.string.sponsor_qr_config_desc)
-            ))
-        )
-
-        // 播放界面：字幕 / 进度与信息 / 控制栏按钮
-        playerUiGroups = listOf(
-            SettingGroup(R.string.setting_group_subtitle, listOf(
-                stored(KEY_SUBTITLE_DEFAULT_MODE, R.string.show_subtitle_default, "自动字幕"),
-                stored(KEY_SUBTITLE_TEXT_SIZE, R.string.subtitle_text_size, "45")
-            )),
-            SettingGroup(R.string.setting_group_progress, listOf(
-                stored(KEY_SHOW_BOTTOM_PROGRESS_BAR, R.string.show_bottom_progress_bar, "关"),
-                stored(KEY_SHOW_CHAPTER_BAR, R.string.show_chapter_bar, "关"),
-                stored(KEY_SHOW_ONLINE_WATCHING, R.string.show_online_watching, "开"),
-                stored(KEY_SHOW_LIVE_SUPER_CHAT, R.string.show_live_super_chat, "开"),
-                stored(KEY_SHOW_ALWAYS_ON_CLOCK, R.string.show_always_on_clock, "关")
-            )),
-            SettingGroup(R.string.setting_group_controls, listOf(
-                stored(KEY_SHOW_NEXT_PREVIOUS, R.string.show_next_previous, "关"),
-                stored(KEY_SHOW_PLAY_SPEED_BUTTON, R.string.show_play_speed_button, "关"),
-                stored(KEY_SHOW_PLAYBACK_RATE, R.string.show_playback_rate, "关"),
-                // 控制条按钮排序（issue#144 建议）：点击进管理弹窗调整按钮相对顺序
-                plain(KEY_CONTROL_BAR_ORDER, R.string.control_bar_order_title, controlBarOrderLabel()),
-                // 控制条唤醒焦点落点（issue#150 建议）：控制栏隐藏时按键唤醒的初始焦点按钮
-                stored(KEY_PLAYER_WAKE_FOCUS, R.string.player_wake_focus_title, wakeFocusLabel())
-            ))
-        )
-
-        // 弹幕：开关 / 样式 / 显示区域 / 过滤
-        dmGroups = listOf(
-            SettingGroup(R.string.setting_group_dm_switch, listOf(
-                stored(KEY_DM_SWITCH, R.string.dm_switch, "开"),
-                stored(KEY_SHOW_DM_SWITCH, R.string.show_dm_switch, "关")
-            )),
-            SettingGroup(R.string.setting_group_dm_style, listOf(
-                stored(KEY_DM_TEXT_SIZE, R.string.dm_text_size, "40"),
-                stored(KEY_DM_ALPHA, R.string.dm_alpha, "1.0"),
-                stored(KEY_DM_TRACK_SPACING, R.string.dm_track_spacing, "标准"),
-                stored(KEY_DM_SPEED, R.string.dm_speed, "4"),
-                stored(KEY_DM_ALLOW_VIP_COLORFUL_DM, R.string.allow_vip_colorful_dm, "开")
-            )),
-            SettingGroup(R.string.setting_group_dm_area, listOf(
-                stored(KEY_DM_SCREEN_AREA, R.string.dm_screen_area, "1/2"),
-                stored(KEY_DM_ALLOW_TOP, R.string.dm_allow_top, "关"),
-                stored(KEY_DM_ALLOW_BOTTOM, R.string.dm_allow_bottom, "关")
-            )),
-            SettingGroup(R.string.setting_group_dm_filter, listOf(
-                stored(KEY_DM_SMART_SHIELD, R.string.dm_smart_shield, "关"),
-                stored(KEY_DM_FILTER_WEIGHT, R.string.dm_filter_weight, "关"),
-                stored(KEY_DM_MERGE_DUPLICATE, R.string.dm_merge_duplicate, "开"),
-                stored(KEY_DM_BLOCK_LOTTERY, R.string.dm_block_lottery, "关")
-            ))
-        )
-
-        // 电视直播：CCTV 直播（入口/极速模式/X5 内核）/ B站直播入口 / CCTV 影视
-        // X5 内核只服务于直播 WebView 路径（极速模式关闭时的兜底，以及央视频超清组整页播放），
-        // 因此从「关于·组件与诊断」归入本分类，与极速模式放一组形成语义衔接。
-        // B站「直播入口」从「显示·页面显示」归入本组（2026-11-24），排在 CCTV 三项之后，
-        // 不隔断 CCTV 主开关与极速模式/X5 的从属关系。
-        tvGroups = listOf(
-            SettingGroup(R.string.setting_group_tv_live, listOf(
-                stored(KEY_CCTV_LIVE_ENTRY, R.string.cctv_live, "关"),
-                stored(KEY_CCTV_NATIVE_LIVE, R.string.cctv_native_live, "开"),
-                plain(KEY_X5_CORE, R.string.x5_core_replace, getString(R.string.x5_status_not_installed)),
-                stored(KEY_LIVE_ENTRY, R.string.live_entry, "关")
-            )),
-            SettingGroup(R.string.setting_group_radio, listOf(
-                stored(KEY_RADIO_ENTRY, R.string.radio_entry, "关", R.string.radio_entry_desc)
-            )),
-            SettingGroup(R.string.setting_group_tv_vod, listOf(
-                stored(KEY_CCTV_VOD_ENTRY, R.string.cctv_vod, "关"),
-                stored(KEY_CCTV_NATIVE_VOD, R.string.cctv_native_vod, "开")
-            )),
-            SettingGroup(R.string.setting_group_hongguo, listOf(
-                stored(KEY_HONGGUO_ENTRY, R.string.hongguo_entry, "关"),
-                stored(KEY_HONGGUO_RECOMMEND_GENDER, R.string.hongguo_recommend_gender, "不限"),
-                stored(KEY_HONGGUO_SEARCH_SOURCE, R.string.hongguo_search_source, "App"),
-                stored(KEY_HONGGUO_QUALITY, R.string.default_video_quality, "默认")
-            ))
-        )
-
-        // 青少年模式：时间限制 / 公益广告
-        teenGroups = listOf(
-            SettingGroup(R.string.kid_mode, listOf(
-                plain(KEY_KID_FEED, R.string.kid_enter, descRes = R.string.kid_explanation)
-            )),
-            SettingGroup(R.string.setting_group_teen_time, listOf(
-                stored(KEY_MINOR_PROTECTION, R.string.minor_protection, "开"),
-                plain(KEY_WATCH_TIME_LIMIT, R.string.watch_time_limit, getString(R.string.setting_value_unlimited)),
-                plain(KEY_REST_TIME_LIMIT, R.string.rest_time_limit, getString(R.string.setting_value_unlimited))
-            )),
-            SettingGroup(R.string.setting_group_teen_psas, listOf(
-                stored(KEY_PSAS_ENABLED, R.string.psas_enabled, "关"),
-                plain(KEY_PSAS_INTERVAL, R.string.psas_interval, getString(R.string.setting_minutes_format, 20))
-            ))
-        )
-
-        // 关于：应用 / 组件与诊断 / 设备信息
-        aboutGroups = listOf(
-            SettingGroup(R.string.setting_group_about_app, listOf(
-                plain(KEY_APP_VERSION, R.string.app_version, BuildConfig.VERSION_NAME),
-                plain(KEY_CHECK_UPDATE, R.string.check_update, getString(R.string.update_click_to_check)),
-                stored(KEY_STARTUP_UPDATE_CHECK, R.string.startup_update_check, "关"),
-                // 更新包保存位置（issue#129）：/data 被厂商加密或余量不足的电视可改存 U 盘
-                stored(
-                    KEY_UPDATE_SAVE_LOCATION,
-                    R.string.update_save_location,
-                    UpdateStorage.currentChoice(requireContext())
-                )
-                // 使用技巧入口暂时屏蔽,弹窗实现保留(showUsageTipsDialog),放开加回:
-                // plain(KEY_USAGE_TIPS, R.string.usage_tips)
-            )),
-            SettingGroup(R.string.setting_group_diagnostics, listOf(
-                // X5 内核已归入「电视直播」分类（只服务于直播 WebView 路径）
-                plain(KEY_LOG_RECORD, R.string.log_record, getString(if (AppLog.isEnabled) R.string.on else R.string.off)),
-                plain(KEY_LAN_LOG, R.string.lan_log)
-            )),
-            SettingGroup(R.string.device_info, listOf(
-                plain(KEY_DEVICE_MODEL, R.string.device_model, Build.MODEL),
-                plain(KEY_SYSTEM_VERSION, R.string.system_version, "Android ${Build.VERSION.RELEASE}"),
-                plain(KEY_SDK_VERSION, R.string.sdk_version, Build.VERSION.SDK_INT.toString()),
-                plain(KEY_CPU_ABI, R.string.cpu_arch, Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"),
-                plain(KEY_SCREEN_RESOLUTION, R.string.screen_resolution, ScreenUtils.getRealScreenInfo(requireContext()).toString()),
-                plain(KEY_WINDOW_METRICS, R.string.window_metrics, buildWindowMetricsValue()),
-                plain(KEY_CODEC, R.string.hardware_decode, ""),
-                plain(KEY_CODEC_INFO, R.string.codec_info, "")
-            ))
-        )
-
         restoreSavedSettings()
         updateCacheSizeAsync()
         updateCodecSupportAsync()
@@ -656,17 +224,6 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         )
     }
 
-    private fun groupsOf(category: Int): List<SettingGroup> = when (category) {
-        CATEGORY_COMMON -> commonGroups
-        CATEGORY_DISPLAY -> displayGroups
-        CATEGORY_PLAY -> playerGroups
-        CATEGORY_PLAYER_UI -> playerUiGroups
-        CATEGORY_DM -> dmGroups
-        CATEGORY_TV -> tvGroups
-        CATEGORY_TEEN -> teenGroups
-        else -> aboutGroups
-    }
-
     /** 分组数据平铺为列表行：每组先出组头，再按组内位置标记条目的框内拼接 slot。 */
     private fun buildRows(groups: List<SettingGroup>): List<SettingRow> {
         val rows = mutableListOf<SettingRow>()
@@ -685,17 +242,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         return rows
     }
 
-    /** 全部分类中按 key 找条目（key 全局唯一，调换分组/顺序不影响寻址）。 */
-    private fun itemOf(key: String): SettingModel? {
-        sequenceOf(
-            commonGroups, displayGroups, playerGroups, playerUiGroups, dmGroups, tvGroups, teenGroups, aboutGroups
-        ).forEach { groups ->
-            groups.forEach { group ->
-                group.items.forEach { if (it.key == key) return it }
-            }
-        }
-        return null
-    }
+    private fun itemOf(key: String): SettingModel? = catalog.items[key]
 
     /** 当前展示列表中该条目的平铺下标（组头占位），仅当条目属于当前分类时有值。 */
     private fun currentRowIndexOf(key: String): Int {
@@ -796,6 +343,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     private fun setupCategoryButtons() {
+        binding.buttonSettingQuick.setOnClickListener { showCategory(CATEGORY_QUICK) }
         binding.buttonSettingCommon.setOnClickListener { showCategory(CATEGORY_COMMON) }
         binding.buttonSettingDisplay.setOnClickListener { showCategory(CATEGORY_DISPLAY) }
         binding.buttonSettingPlay.setOnClickListener { showCategory(CATEGORY_PLAY) }
@@ -806,7 +354,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         binding.buttonSettingAbout.setOnClickListener { showCategory(CATEGORY_ABOUT) }
         // 左列分类按钮按右键（竖屏顶栏横排时按↓）：焦点进入设置列表首条
         val isPortrait = resources.isPortraitScreen()
-        (CATEGORY_COMMON..CATEGORY_ABOUT).forEach { category ->
+        (CATEGORY_QUICK..CATEGORY_ABOUT).forEach { category ->
             categoryButtonOf(category).setOnKeyListener { _, keyCode, event ->
                 val triggerKey = if (isPortrait) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_RIGHT
                 keyCode == triggerKey &&
@@ -841,6 +389,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
     /** 分类下标 → 左侧分类按钮（列表只有这一组按钮，顺序与分类一一对应）。 */
     private fun categoryButtonOf(category: Int): View = when (category) {
+        CATEGORY_QUICK -> binding.buttonSettingQuick
         CATEGORY_COMMON -> binding.buttonSettingCommon
         CATEGORY_DISPLAY -> binding.buttonSettingDisplay
         CATEGORY_PLAY -> binding.buttonSettingPlay
@@ -909,7 +458,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
      * 再按一次返回才关闭设置页；焦点不在右侧时放行给宿主关闭。
      */
     override fun onBackPressed(): Boolean {
-        if (currentCategory !in CATEGORY_COMMON..CATEGORY_ABOUT) {
+        if (currentCategory !in CATEGORY_QUICK..CATEGORY_ABOUT) {
             return false
         }
         val focused = activity?.currentFocus ?: return false
@@ -937,10 +486,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         val animate = currentCategory != -1
         currentCategory = category
         updateCategorySelection(category)
-        showListCategory(groupsOf(category), animate)
+        showListCategory(catalog.groupsOf(category), animate)
     }
 
     private fun updateCategorySelection(category: Int) {
+        binding.buttonSettingQuick.isSelected = category == CATEGORY_QUICK
         binding.buttonSettingCommon.isSelected = category == CATEGORY_COMMON
         binding.buttonSettingDisplay.isSelected = category == CATEGORY_DISPLAY
         binding.buttonSettingPlay.isSelected = category == CATEGORY_PLAY
@@ -950,6 +500,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         binding.buttonSettingTeen.isSelected = category == CATEGORY_TEEN
         binding.buttonSettingAbout.isSelected = category == CATEGORY_ABOUT
         val buttons = listOf(
+            binding.buttonSettingQuick,
             binding.buttonSettingCommon,
             binding.buttonSettingDisplay,
             binding.buttonSettingPlay,
@@ -1552,6 +1103,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
                     updateCheckState.value = UpdateCheckState.Latest(releaseInfo.versionName)
                     updateUpdateEntry()
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 AppLog.e("SettingsFragment", "check update failed", e)
                 // 同上：catch 块的 getString/requireContext 也会在 detach 后闪退，只留日志
@@ -2175,58 +1728,6 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             ?: getString(R.string.play_pause)
 
 
-    private fun showChoiceDialog(
-        title: String,
-        currentValue: String,
-        options: Array<String>,
-        onSelected: (String) -> Unit
-    ) {
-        val dialog = AppCompatDialog(requireContext(), R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-        // 固定尺寸卡片（布局根 match_parent 依赖窗口定尺寸），fill 载体下显式传高
-        DialogWindowFit.overlay(
-            dialog,
-            layoutInflater.inflate(R.layout.dialog_setting_choice, null),
-            resources.getDimensionPixelSize(R.dimen.px800),
-            heightPx = resources.getDimensionPixelSize(R.dimen.px615),
-            tag = "settingChoice"
-        )
-        dialog.findViewById<View>(R.id.dialog_root)?.setOnClickListener { dialog.dismiss() }
-
-        val titleView = dialog.findViewById<TextView>(R.id.top_title)
-        val recyclerView = dialog.findViewById<RecyclerView>(R.id.recyclerView)
-        titleView?.text = title
-
-        val choiceAdapter = SettingSelectionDialogAdapter(
-            options = options.toList(),
-            selectedIndex = options.indexOf(currentValue).coerceAtLeast(0)
-        ) { selectedIndex ->
-            options.getOrNull(selectedIndex)?.let(onSelected)
-            dialog.dismiss()
-        }
-
-        val dialogLayoutManager = createExtraSpaceLayoutManager(
-            resources.getDimensionPixelSize(R.dimen.px100)
-        )
-        recyclerView?.layoutManager = dialogLayoutManager
-        recyclerView?.adapter = choiceAdapter
-        if (recyclerView != null && recyclerView.itemDecorationCount == 0) {
-            recyclerView.addItemDecoration(
-                LinearSpacingItemDecoration(
-                    resources.getDimensionPixelSize(R.dimen.px2),
-                    includeBottom = true
-                )
-            )
-        }
-
-        dialog.setOnShowListener {
-            recyclerView?.post {
-                choiceAdapter.requestInitialFocus(recyclerView)
-            }
-        }
-        dialog.show()
-    }
-
     private fun showListCategory(groups: List<SettingGroup>, animate: Boolean) {
         swapPanels(animate = animate)
         updateSettingsList(buildRows(groups), animate)
@@ -2317,11 +1818,14 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         if (!shouldRequestInitialCategoryFocus) {
             return
         }
-        binding.buttonSettingCommon.post {
+        binding.buttonSettingQuick.post {
             if (!isAdded || !shouldRequestInitialCategoryFocus) {
                 return@post
             }
-            binding.buttonSettingCommon.requestFocus()
+            // 从常用首项起步，第六项只需五次下键加确认。
+            if (currentCategory == CATEGORY_QUICK && !focusFirstSettingItem()) {
+                binding.buttonSettingQuick.requestFocus()
+            }
             shouldRequestInitialCategoryFocus = false
         }
     }
@@ -3078,7 +2582,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         )
     }
 
-    private fun createExtraSpaceLayoutManager(
+    internal fun createExtraSpaceLayoutManager(
         extraLayoutSpacePx: Int,
         leftFocusTarget: (() -> View?)? = null
     ): LinearLayoutManager {

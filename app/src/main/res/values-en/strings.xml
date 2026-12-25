@@ -799,4 +799,5 @@
     <string name="player_portrait_tab_intro">Details</string>
     <string name="player_portrait_tab_comment">Comments</string>
     <string name="player_portrait_tab_related">Related</string>
+    <string name="quick_settings">Quick settings</string>
 </resources>

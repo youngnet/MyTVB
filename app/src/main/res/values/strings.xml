@@ -945,4 +945,5 @@
     <string name="control_bar_order_custom">自定义</string>
     <string name="control_bar_move_up">上移</string>
     <string name="control_bar_move_down">下移</string>
+    <string name="quick_settings">常用</string>
 </resources>
