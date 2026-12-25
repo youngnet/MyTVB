@@ -1,6 +1,9 @@
 package com.mytvb.core.common.settings
 
 import android.content.Context
+import com.mytvb.MyBLBLApplication
+import com.mytvb.network.security.BiliTokenMigration
+import com.mytvb.network.security.BiliTokens
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -23,7 +26,13 @@ import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val Context.appDataStore by preferencesDataStore(name = "app_settings")
+private val Context.appDataStore by preferencesDataStore(
+    name = "app_settings",
+    produceMigrations = { context ->
+        if (MyBLBLApplication.isWebProcess()) emptyList()
+        else listOf(BiliTokenMigration(BiliTokens.open(context)))
+    }
+)
 
 class AppSettingsDataStore(private val context: Context) {
 

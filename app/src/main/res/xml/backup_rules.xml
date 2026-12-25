@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="CookiePersistence.xml" />
+    <exclude domain="sharedpref" path="network_session_store.xml" />
+    <exclude domain="sharedpref" path="hongguo_session.xml" />
+    <exclude domain="sharedpref" path="bili_tokens.xml" />
     <exclude domain="root" path="app_webview/" />
+    <exclude domain="root" path="app_webview_web/" />
 </full-backup-content>

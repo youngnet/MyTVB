@@ -22,6 +22,11 @@ import com.mytvb.network.cookie.CookieManager
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
+import com.mytvb.network.security.BiliTokens.KEY_REFRESH_TOKEN
+import com.mytvb.network.security.BiliTokens.KEY_APP_ACCESS_TOKEN
+import com.mytvb.network.security.BiliTokens.KEY_APP_REFRESH_TOKEN
+import com.mytvb.network.security.BiliTokens.KEY_APP_TOKEN_EXPIRES_AT
+import com.mytvb.network.security.BiliTokens
 import org.koin.mp.KoinPlatform
 import retrofit2.Retrofit
 
@@ -33,10 +38,7 @@ object NetworkManager {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
     private const val KEY_CURRENT_UA = "currentUA"
     private const val AUTH_INVALID_CODE = -101
-    private const val KEY_REFRESH_TOKEN = "bili_refresh_token"
-    private const val KEY_APP_ACCESS_TOKEN = "app_access_token"
-    private const val KEY_APP_REFRESH_TOKEN = "app_refresh_token"
-    private const val KEY_APP_TOKEN_EXPIRES_AT = "app_token_expires_at"
+    private lateinit var tokens: android.content.SharedPreferences
     private const val KEY_HTTP_CACHE_SCHEMA = "http_cache_schema"
     private const val KEY_SESSION_HEALTH_CHECK_TS = "session_health_check_ts"
     /** -101 软清后的恢复调度节流，防止并行请求同时失效触发恢复风暴 */
@@ -183,6 +185,7 @@ object NetworkManager {
             val startMs = android.os.SystemClock.elapsedRealtime()
             val applicationContext = context.applicationContext
             appContext = applicationContext
+            tokens = BiliTokens.open(applicationContext)
             internalCookieManager.init(applicationContext, syncWebViewCookies)
             userAgentStore.init(applicationContext)
             sessionStore.initPersistence(
@@ -193,7 +196,7 @@ object NetworkManager {
                 listOf(
                     internalCookieManager.getCookieValue("SESSDATA").orEmpty(),
                     internalCookieManager.getCookieValue("DedeUserID").orEmpty(),
-                    KoinPlatform.getKoin().get<AppSettingsDataStore>().getCachedString(KEY_APP_ACCESS_TOKEN).orEmpty(),
+                    tokens.getString(KEY_APP_ACCESS_TOKEN, null).orEmpty(),
                     info?.mid.toString(),
                     info?.vipStatus.toString(), info?.vipType.toString(), info?.vipDueDate.toString()
                 )
@@ -402,7 +405,7 @@ object NetworkManager {
 
     private fun getRefreshToken(): String? {
         return runCatching {
-            KoinPlatform.getKoin().get<AppSettingsDataStore>().getCachedString(KEY_REFRESH_TOKEN)
+            tokens.getString(KEY_REFRESH_TOKEN, null)
                 ?.let(com.mytvb.network.security.SessionStorageCipher::decrypt)
                 ?.takeIf { it.isNotBlank() }
         }.getOrNull()
@@ -411,7 +414,7 @@ object NetworkManager {
     private fun saveRefreshToken(token: String) {
         runCatching {
             val stored = com.mytvb.network.security.SessionStorageCipher.encrypt(token) ?: token
-            KoinPlatform.getKoin().get<AppSettingsDataStore>().putStringBlocking(KEY_REFRESH_TOKEN, stored)
+            tokens.edit().putString(KEY_REFRESH_TOKEN, stored).apply()
         }.onFailure {
             AppLog.e(TAG, "saveRefreshToken failed: ${it.message}")
         }
@@ -419,7 +422,7 @@ object NetworkManager {
 
     private fun clearRefreshToken() {
         runCatching {
-            KoinPlatform.getKoin().get<AppSettingsDataStore>().putStringBlocking(KEY_REFRESH_TOKEN, null)
+            tokens.edit().remove(KEY_REFRESH_TOKEN).apply()
         }
     }
 
@@ -433,13 +436,12 @@ object NetworkManager {
      */
     fun getAppAccessToken(): String {
         return runCatching {
-            val store = KoinPlatform.getKoin().get<AppSettingsDataStore>()
-            val expiresAt = store.getCachedLong(KEY_APP_TOKEN_EXPIRES_AT)
+            val expiresAt = tokens.getLong(KEY_APP_TOKEN_EXPIRES_AT, 0L)
             if (expiresAt in 1 until System.currentTimeMillis()) {
                 AppLog.i(TAG, "app access_token expired at $expiresAt, ignore")
                 ""
             } else {
-                store.getCachedString(KEY_APP_ACCESS_TOKEN)
+                tokens.getString(KEY_APP_ACCESS_TOKEN, null)
                     ?.let(com.mytvb.network.security.SessionStorageCipher::decrypt)
                     .orEmpty()
             }
@@ -448,21 +450,18 @@ object NetworkManager {
 
     fun saveAppToken(accessToken: String, refreshToken: String, expiresInSec: Long) {
         runCatching {
-            val store = KoinPlatform.getKoin().get<AppSettingsDataStore>()
             // 留 1 天提前量，避免拿临界有效 token 打请求
             val usableMs = (expiresInSec - 24L * 60 * 60) * 1000
-            store.putStringBlocking(
+            tokens.edit().putString(
                 KEY_APP_ACCESS_TOKEN,
                 com.mytvb.network.security.SessionStorageCipher.encrypt(accessToken) ?: accessToken
-            )
-            store.putStringBlocking(
+            ).putString(
                 KEY_APP_REFRESH_TOKEN,
                 com.mytvb.network.security.SessionStorageCipher.encrypt(refreshToken) ?: refreshToken
-            )
-            store.putLongBlocking(
+            ).putLong(
                 KEY_APP_TOKEN_EXPIRES_AT,
                 if (usableMs > 0) System.currentTimeMillis() + usableMs else 0L
-            )
+            ).apply()
         }.onFailure {
             AppLog.e(TAG, "saveAppToken failed: ${it.message}")
         }
@@ -470,10 +469,8 @@ object NetworkManager {
 
     private fun clearAppToken() {
         runCatching {
-            val store = KoinPlatform.getKoin().get<AppSettingsDataStore>()
-            store.putStringBlocking(KEY_APP_ACCESS_TOKEN, null)
-            store.putStringBlocking(KEY_APP_REFRESH_TOKEN, null)
-            store.putLongBlocking(KEY_APP_TOKEN_EXPIRES_AT, 0L)
+            tokens.edit().remove(KEY_APP_ACCESS_TOKEN).remove(KEY_APP_REFRESH_TOKEN)
+                .remove(KEY_APP_TOKEN_EXPIRES_AT).apply()
         }
     }
 
