@@ -54,6 +54,7 @@
 
         <activity
             android:name=".feature.kids.KidActivity"
+            android:configChanges="screenSize|orientation|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.MyBLBL.Main" />
 

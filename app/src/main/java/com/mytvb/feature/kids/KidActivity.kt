@@ -1,5 +1,7 @@
 package com.mytvb.feature.kids
 
+import android.content.res.Configuration
+import androidx.recyclerview.widget.DiffUtil
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.util.TypedValue
@@ -36,6 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+private val KidCard.listKey get() = "$seasonId/${if (playlistEpisode > 0) playlistEpisode else startEpisode}/$aid/$cid"
 
 @OptIn(UnstableApi::class)
 class KidActivity : BaseActivity<ActivityKidBinding>() {
@@ -292,8 +296,35 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         binding.status.isVisible = binding.status.text.isNotEmpty()
     }
 
+    override fun recreateOnOrientationChange() = false
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (modeRedirected || !::preview.isInitialized) return
+        val grid = binding.grid
+        val manager = grid.layoutManager as? GridLayoutManager ?: return
+        manager.spanCount = columns()
+        if (binding.previewBox.isVisible == showPreview) return
+        binding.previewBox.isVisible = showPreview
+        if (!showPreview) {
+            preview.stop()
+        } else if (player == null && playJob?.isActive != true) {
+            val focused = grid.focusedChild?.let(grid::getChildAdapterPosition)
+                ?.let(adapter.items::getOrNull)
+            (focused ?: adapter.items.firstOrNull())?.let { preview.show(it, focused != null) }
+        }
+    }
+
+    private val showPreview get() = current?.source == KidSource.DISCOVER && !resources.isPortraitScreen()
+
+    private fun columns() = when {
+        showPreview -> 1
+        current?.source == KidSource.PLAYLIST -> if (resources.isPortraitScreen()) 2 else 4
+        else -> resources.adaptiveSpanCount()
+    }
+
     private fun bindPage() {
-        val discover = current?.source == KidSource.DISCOVER && !resources.isPortraitScreen()
+        val discover = showPreview
         val playlist = current?.source == KidSource.PLAYLIST
         val link = repository.link
         binding.actions.isVisible = playlist || link != null
@@ -309,12 +340,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
             binding.grid.adapter = rows
             return
         }
-        val columns = when {
-            discover -> 1
-            playlist -> if (resources.isPortraitScreen()) 2 else 4
-            else -> resources.adaptiveSpanCount()
-        }
-        binding.grid.layoutManager = GridLayoutManager(this, columns)
+        binding.grid.layoutManager = GridLayoutManager(this, columns())
         binding.grid.adapter = adapter
         if (discover) repository.cards.firstOrNull()?.let { preview.show(it, false) }
     }
@@ -379,7 +405,6 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
 
     private val paged get() = current?.paged == true || repository.link?.target == KidTarget.INDEX
     private val playlistKey get() = NetworkManager.currentMid()?.let { "kid_hidden_playlist_$it" }
-    private val KidCard.listKey get() = "$seasonId/${if (playlistEpisode > 0) playlistEpisode else startEpisode}/$aid/$cid"
 
     private fun visibleCards(): List<KidCard> {
         if (current?.source != KidSource.PLAYLIST) return repository.cards
@@ -401,7 +426,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
                     moduleAdapter = KidModuleAdapter(repository.sections, ::openEntry)
                     bindPage()
                 } else {
-                    adapter.replace(visibleCards(), append = !replace)
+                    adapter.replace(visibleCards())
                     if (replace && binding.previewBox.isVisible) {
                         repository.cards.firstOrNull()?.let { preview.show(it, false) }
                     }
@@ -419,6 +444,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
                     focusCard(if (replace) 0 else start)
                 }
             }.onFailure {
+                if (replace && binding.browse.isVisible) binding.refresh.requestFocus()
                 AppLog.w("KidFeed", "region=${tab.id} failed: ${it.javaClass.simpleName}")
                 status(when {
                     it is KidFeedRepository.LoginRequired -> R.string.kid_playlist_login
@@ -493,12 +519,17 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         var items = emptyList<KidCard>()
             private set
 
-        fun replace(cards: List<KidCard>, append: Boolean = false) {
-            val old = items.size
-            items = cards.toList()
-            if (append && items.size >= old) {
-                if (items.size > old) notifyItemRangeInserted(old, items.size - old)
-            } else notifyDataSetChanged()
+        fun replace(cards: List<KidCard>) {
+            val before = items
+            val after = cards.toList()
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize() = before.size
+                override fun getNewListSize() = after.size
+                override fun areItemsTheSame(old: Int, new: Int) = before[old].listKey == after[new].listKey
+                override fun areContentsTheSame(old: Int, new: Int) = before[old] == after[new]
+            }, false)
+            items = after
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun getItemCount() = items.size

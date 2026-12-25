@@ -25,4 +25,8 @@
     <string name="kid_edit_list">Local playlist</string>
     <string name="kid_choose_list">Select titles for this device. Your cloud playlist stays unchanged.</string>
     <string name="kid_empty_recent">No recent videos this session.</string>
+    <string name="kid_time_off">No time limit</string>
+    <string name="kid_time_on">Watch for %1$d min, then rest for %2$d min. Muted previews count too.</string>
+    <string name="kid_time_partial">No time limit. Set the missing option (%1$s) to enable it.</string>
+    <string name="kid_time_complete">Set %1$s</string>
 </resources>

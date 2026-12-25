@@ -41,7 +41,8 @@ internal class KidPreview(
             catchingRequest {
                 val source = repository.mediaSource(card, null)
                 if (!canPreview(card)) return@launch
-                val exo = ExoPlayer.Builder(views.root.context).build()
+                val exo = createKidPlayer(views.root.context)
+                AppLog.i("KidPreview", "player_state preview=created")
                 player = exo
                 views.preview.player = exo
                 exo.volume = 0f
@@ -82,5 +83,6 @@ internal class KidPreview(
         TeenModeTimer.onPlayStop()
         views.preview.player = null
         old.release()
+        AppLog.i("KidPreview", "player_state preview=released")
     }
 }

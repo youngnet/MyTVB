@@ -25,4 +25,8 @@
     <string name="kid_edit_list">本機片單管理</string>
     <string name="kid_choose_list">勾選本機要顯示的節目，不修改雲端片單</string>
     <string name="kid_empty_recent">本次還沒有觀看記錄</string>
+    <string name="kid_time_off">目前不限時</string>
+    <string name="kid_time_on">觀看 %1$d 分鐘後休息 %2$d 分鐘，靜音預覽也計時。</string>
+    <string name="kid_time_partial">目前不限時，請補設%1$s。</string>
+    <string name="kid_time_complete">設定%1$s</string>
 </resources>

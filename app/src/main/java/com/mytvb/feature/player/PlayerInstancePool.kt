@@ -131,7 +131,7 @@ object PlayerInstancePool {
         if (cachedPlayer != null) return
         mainHandler.post {
             synchronized(this) {
-                if (cachedPlayer != null) return@synchronized
+                if (cachedPlayer != null || com.mytvb.feature.kids.KidMode.active(context)) return@synchronized
                 cachedPlayer = buildPlayer(context.applicationContext)
             }
         }
@@ -281,6 +281,9 @@ object PlayerInstancePool {
         isAttached = false
         cachedPlayer?.release()
         cachedPlayer = null
+        activeTrackSelector = null
+        lastPreferredVideoMime = null
+        AppLog.i(TAG, "player_state main=released reason=$reason")
         // player 销毁，挂载状态归零。
         attachedSourceKey = null
     }
@@ -291,11 +294,7 @@ object PlayerInstancePool {
         val releaseRunnable = Runnable {
             synchronized(this) {
                 if (isAttached) return@synchronized
-                cachedPlayer?.release()
-                cachedPlayer = null
-                // player 销毁，挂载状态归零。
-                attachedSourceKey = null
-                pendingReleaseRunnable = null
+                releaseNow("idle")
             }
         }
         pendingReleaseRunnable = releaseRunnable
@@ -308,19 +307,9 @@ object PlayerInstancePool {
         pendingReleaseRunnable = null
     }
 
-    private fun buildPlayer(context: Context): ExoPlayer {
-        // 音量均衡档位在构建 sink 前同步到全局 store：AudioProcessor 创建后每次取块
-        // 都读全局档位，设置页切换即时生效，无需重建播放器。
-        AudioBalanceSettings.level = PlayerSettingsStore.load(context).audioBalance
-        // 视口压制失能（issue#101）：media3 默认用物理屏幕尺寸推算"值得下载的最大像素数"，
-        // 组内存在 ≤ 屏幕的轨时更大的 4K/HDR 轨会被判超约束（SELECTION_ELIGIBILITY_FIXED），
-        // 组间比较里 isWithinMaxConstraints 的优先级高于 preferredVideoMimeType——
-        // 锁定 125/126 档时 TrackSelector 会转而选择 1080p 自适应组，锁定被架空
-        // （电视实测 route plan 125-HEVC 实际 init AV1 解码器）。
-        // 全屏播放场景视频轨本就不该被屏幕尺寸截断，设 MAX_VALUE 让全部轨进自适应候选。
-        // 注入时机与编码偏好同步（setPreferredVideoCodec 同一 selector），每次构建必达。
+    internal fun createLoadControl(context: Context): DefaultLoadControl {
         val isFastNetwork = isOnFastNetwork(context)
-        val loadControl = DefaultLoadControl.Builder()
+        return DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 if (isFastNetwork) WIFI_MIN_BUFFER_MS else CELLULAR_MIN_BUFFER_MS,
                 if (isFastNetwork) WIFI_MAX_BUFFER_MS else CELLULAR_MAX_BUFFER_MS,
@@ -337,6 +326,20 @@ object PlayerInstancePool {
             // "单击后退/来回扫"的常见回看距离，命中内存缓冲的收益保留。
             .setBackBuffer(12_000, true)
             .build()
+    }
+
+    private fun buildPlayer(context: Context): ExoPlayer {
+        // 音量均衡档位在构建 sink 前同步到全局 store：AudioProcessor 创建后每次取块
+        // 都读全局档位，设置页切换即时生效，无需重建播放器。
+        AudioBalanceSettings.level = PlayerSettingsStore.load(context).audioBalance
+        // 视口压制失能（issue#101）：media3 默认用物理屏幕尺寸推算"值得下载的最大像素数"，
+        // 组内存在 ≤ 屏幕的轨时更大的 4K/HDR 轨会被判超约束（SELECTION_ELIGIBILITY_FIXED），
+        // 组间比较里 isWithinMaxConstraints 的优先级高于 preferredVideoMimeType——
+        // 锁定 125/126 档时 TrackSelector 会转而选择 1080p 自适应组，锁定被架空
+        // （电视实测 route plan 125-HEVC 实际 init AV1 解码器）。
+        // 全屏播放场景视频轨本就不该被屏幕尺寸截断，设 MAX_VALUE 让全部轨进自适应候选。
+        // 注入时机与编码偏好同步（setPreferredVideoCodec 同一 selector），每次构建必达。
+        val loadControl = createLoadControl(context)
         // 无缝清晰度的组间钦点（锁定 qn/codec 直接选对应编码组，绕开 media3 组间比较的
         // 不可控行为——issue#101 实测偏好注入方向正确仍被 AV1 组反超，见该类注释）。
         val trackSelector = SeamlessQualityTrackSelector(context, SeamlessQualityTrackSelectionFactory())
@@ -355,6 +358,7 @@ object PlayerInstancePool {
             .setTrackSelector(trackSelector)
             .build()
             .also(PlayerPlaybackPolicy::apply)
+            .also { AppLog.i(TAG, "player_state main=created") }
             .also { player ->
                 // 诊断锚点：DefaultTrackSelector 组间选择的最终结果（选中 representation 的
                 // id 含 qn/codec）。route plan 是应用层计划，此处是渲染器层事实，两者不一致

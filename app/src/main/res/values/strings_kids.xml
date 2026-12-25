@@ -25,4 +25,8 @@
     <string name="kid_edit_list">本机片单管理</string>
     <string name="kid_choose_list">勾选本机要显示的节目，不修改云端片单</string>
     <string name="kid_empty_recent">本次还没有观看记录</string>
+    <string name="kid_time_off">当前不限时</string>
+    <string name="kid_time_on">观看 %1$d 分钟后休息 %2$d 分钟，静音预览也计时。</string>
+    <string name="kid_time_partial">当前不限时，请补设%1$s。</string>
+    <string name="kid_time_complete">设置%1$s</string>
 </resources>

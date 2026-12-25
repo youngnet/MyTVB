@@ -1117,7 +1117,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             KEY_DM_MERGE_DUPLICATE -> toggle(key)
             KEY_DM_BLOCK_LOTTERY -> toggle(key)
             // —— 青少年·时间限制 ——
-            KEY_KID_FEED -> com.mytvb.feature.kids.KidMode.switch(requireActivity(), enabled = true)
+            KEY_KID_FEED -> confirmKidMode()
             KEY_MINOR_PROTECTION -> toggle(key) {
                 appSettings.putStringBlocking(key, it)
                 (activity as? MainActivity)?.applyCategoryEntryVisibility()
@@ -1457,7 +1457,19 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         }
     }
 
-    private fun showTeenTimeChoiceDialog(key: String) {
+    private fun confirmKidMode() {
+        KidTimeRule.current().confirm(requireContext(), complete = { title ->
+            val key = if (title == R.string.watch_time_limit) KEY_WATCH_TIME_LIMIT else KEY_REST_TIME_LIMIT
+            showTeenTimeChoiceDialog(key, ::confirmKidMode)
+        }) { com.mytvb.feature.kids.KidMode.switch(requireActivity(), enabled = true) }
+    }
+
+    private fun refreshKidRule() {
+        itemOf(KEY_KID_FEED)?.description = KidTimeRule.current().description(requireContext())
+        refreshItem(KEY_KID_FEED)
+    }
+
+    private fun showTeenTimeChoiceDialog(key: String, afterChange: (() -> Unit)? = null) {
         val item = itemOf(key) ?: return
         val displayOptions = teenTimeDisplayOptions()
         showChoiceDialog(
@@ -1472,14 +1484,17 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             item.info = selected
             refreshItem(key)
             appSettings.putStringBlocking(key, rawValue)
+            refreshKidRule()
             // 改时长设置：清掉累计观看时长与休息戳，避免脏状态
             com.mytvb.core.common.content.TeenModeTimer.resetForLimitChange()
             AppToast.show(requireContext(), getString(R.string.toast_setting_value_format, item.title, selected))
+            afterChange?.invoke()
         }
     }
 
     /** 恢复青少年模式时长选项显示（数字 → "不限制"/"X 分钟"）。 */
     private fun restoreTeenTimeLimits() {
+        refreshKidRule()
         applyTeenTimeDisplay(KEY_WATCH_TIME_LIMIT, appSettings.getCachedString(KEY_WATCH_TIME_LIMIT))
         applyTeenTimeDisplay(KEY_REST_TIME_LIMIT, appSettings.getCachedString(KEY_REST_TIME_LIMIT))
         // 公益广告开关 + 间隔

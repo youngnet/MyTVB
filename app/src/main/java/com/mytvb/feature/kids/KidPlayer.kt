@@ -1,6 +1,8 @@
 package com.mytvb.feature.kids
 
+import android.content.Context
 import android.view.ViewGroup
+import com.mytvb.feature.player.PlayerInstancePool
 import androidx.annotation.OptIn
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -43,7 +45,7 @@ internal class KidPlayer(
 ) {
     private val binding = FragmentVideoPlayerBinding.inflate(host.layoutInflater, container, false)
     private val view = binding.playerView
-    private val exo = ExoPlayer.Builder(host).build()
+    private val exo = createKidPlayer(host)
     private var index = queue.start
     val currentCard get() = queue.items[index].card
     val isPlaying get() = exo.isPlaying
@@ -69,6 +71,7 @@ internal class KidPlayer(
     )
 
     fun start() {
+        AppLog.i("KidPlayer", "player_state kids=created")
         container.addView(binding.root)
         container.isVisible = true
         val settings = PlayerSettingsStore.load(host)
@@ -304,7 +307,16 @@ internal class KidPlayer(
         view.setPlayer(null)
         view.destroy()
         exo.release()
+        AppLog.i("KidPlayer", "player_state kids=released")
         container.removeView(binding.root)
         container.isVisible = false
     }
 }
+
+// 只复用解码和缓冲配置，生命周期由少儿页面独占，不挂入主站复用池。
+@OptIn(UnstableApi::class)
+internal fun createKidPlayer(context: Context): ExoPlayer =
+    ExoPlayer.Builder(context)
+        .setRenderersFactory(PlayerInstancePool.createRenderersFactory(context))
+        .setLoadControl(PlayerInstancePool.createLoadControl(context))
+        .build()

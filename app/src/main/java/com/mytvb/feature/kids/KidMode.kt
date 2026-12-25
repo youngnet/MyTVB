@@ -1,5 +1,7 @@
 package com.mytvb.feature.kids
 
+import androidx.media3.common.util.UnstableApi
+import com.mytvb.feature.player.PlayerInstancePool
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -24,6 +26,7 @@ internal object KidMode {
     fun launchIntent(context: Context) =
         Intent(context, if (active(context)) KidActivity::class.java else MainActivity::class.java)
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     fun switch(host: Activity, enabled: Boolean) {
         val saved = runCatching {
             if (enabled) marker(host).createNewFile() else marker(host).delete()
@@ -39,6 +42,7 @@ internal object KidMode {
             NvaCastController.get()?.shutdown()
             PlaybackSessionCoordinator.currentPlayer()?.stop()
             PlaybackSessionCoordinator.detach()
+            PlayerInstancePool.releaseNow("enter_kid_mode")
             PlaybackService.stop(host)
             host.stopService(Intent(host, CctvPlaybackService::class.java))
         }
