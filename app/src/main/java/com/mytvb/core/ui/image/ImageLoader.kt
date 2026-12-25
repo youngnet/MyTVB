@@ -1,5 +1,6 @@
 package com.mytvb.core.ui.image
 
+import com.mytvb.network.http.SharedHttpClientPool
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
@@ -44,7 +45,9 @@ import okhttp3.Cache
 import org.koin.mp.KoinPlatform
 import java.io.File
 import java.security.MessageDigest
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.WeakHashMap
 
 object ImageLoader {
@@ -67,12 +70,16 @@ object ImageLoader {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val inFlight = WeakHashMap<ImageView, Job>()
-    private val imageIoDispatcher = Executors.newFixedThreadPool(6).asCoroutineDispatcher()
-    private val visibleImageDispatcher = Executors.newFixedThreadPool(8).asCoroutineDispatcher()
-    private val fastVisibleImageDispatcher = Executors.newFixedThreadPool(6).asCoroutineDispatcher()
-    private val highPriorityImageDispatcher = Executors.newFixedThreadPool(4).asCoroutineDispatcher()
-    private val normalPriorityImageDispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
-    private val lowPriorityImageDispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+    // 前台可见图片与预取共享线程，低优先级限制并行度。停止浏览后所有线程可回收。
+    private val imageWorkers = ThreadPoolExecutor(
+        12, 12, 30L, TimeUnit.SECONDS, LinkedBlockingQueue()
+    ).apply { allowCoreThreadTimeOut(true) }.asCoroutineDispatcher()
+    private val imageIoDispatcher = imageWorkers.limitedParallelism(6)
+    private val visibleImageDispatcher = imageWorkers.limitedParallelism(8)
+    private val fastVisibleImageDispatcher = imageWorkers.limitedParallelism(6)
+    private val highPriorityImageDispatcher = imageWorkers.limitedParallelism(4)
+    private val normalPriorityImageDispatcher = imageWorkers.limitedParallelism(2)
+    private val lowPriorityImageDispatcher = imageWorkers.limitedParallelism(2)
 
     private val cache = object : LruCache<String, Bitmap>(maxCacheBytes()) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -1583,7 +1590,17 @@ object ImageLoader {
      * 变化，与角标、卡片圆角恒等，顺带把占位图与 GIF 图源一起裁住。
      */
     private fun applyCoverCornerClip(imageView: ImageView, cornerRadius: Float) {
-        if (cornerRadius <= 0f) return
+        if (cornerRadius <= 0f) {
+            if (imageView.outlineProvider is RoundedCoverOutlineProvider) {
+                imageView.clipToOutline = false
+                imageView.outlineProvider = ViewOutlineProvider.BACKGROUND
+            }
+            (imageView.getTag(R.id.tag_image_loader_outline_listener) as? View.OnLayoutChangeListener)?.let {
+                imageView.removeOnLayoutChangeListener(it)
+                imageView.setTag(R.id.tag_image_loader_outline_listener, null)
+            }
+            return
+        }
         val current = imageView.outlineProvider
         if (current !is RoundedCoverOutlineProvider ||
             current.radius != cornerRadius ||
@@ -1591,9 +1608,13 @@ object ImageLoader {
         ) {
             imageView.outlineProvider = RoundedCoverOutlineProvider(cornerRadius)
             imageView.clipToOutline = true
-            imageView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+        }
+        if (imageView.getTag(R.id.tag_image_loader_outline_listener) == null) {
+            val listener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                 view.invalidateOutline()
             }
+            imageView.addOnLayoutChangeListener(listener)
+            imageView.setTag(R.id.tag_image_loader_outline_listener, listener)
         }
         imageView.invalidateOutline()
     }
@@ -1628,14 +1649,13 @@ object ImageLoader {
             MyBLBLApplication.instance.cacheDir,
             if (MyBLBLApplication.isWebProcess()) "image_http_cache_web" else "image_http_cache",
         )
-        return OkHttpClient.Builder()
+        return SharedHttpClientPool.newBuilder()
             .dns(mainClient.dns)
             .protocols(mainClient.protocols)
             .dispatcher(okhttp3.Dispatcher().apply {
                 maxRequests = 64
                 maxRequestsPerHost = 16
             })
-            .connectionPool(okhttp3.ConnectionPool(16, 5, java.util.concurrent.TimeUnit.MINUTES))
             .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -1663,7 +1683,6 @@ object ImageLoader {
                 maxRequests = 32
                 maxRequestsPerHost = 12
             })
-            .connectionPool(okhttp3.ConnectionPool(12, 5, java.util.concurrent.TimeUnit.MINUTES))
             .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)

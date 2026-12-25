@@ -14,4 +14,5 @@
     <item type="id" name="tag_emote_text_key" />
     <item type="id" name="tag_tab_selected_relabel_bound" />
     <item type="id" name="tag_tab_auto_switch_state" />
+    <item type="id" name="tag_image_loader_outline_listener" />
 </resources>
