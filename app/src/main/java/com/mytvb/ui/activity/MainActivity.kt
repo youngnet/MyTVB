@@ -1,5 +1,6 @@
 package com.mytvb.ui.activity
 
+import com.mytvb.core.common.coroutine.catchingRequest
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -992,7 +993,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
             .addTask("securityPrewarm", AppStartupScheduler.Phase.IDLE) {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
-                        runCatching { NetworkManager.ensureHealthyForPlay() }
+                        catchingRequest { NetworkManager.ensureHealthyForPlay() }
                     }
                 }
             }
@@ -1001,7 +1002,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
                     withContext(Dispatchers.IO) {
                         (application as? MyBLBLApplication)?.ensureDataRuntimeReady("wbiKeys")
                     }
-                    runCatching { sessionGateway.ensureWbiKeys() }
+                    catchingRequest { sessionGateway.ensureWbiKeys() }
                 }
             }
             // 启动自动检查更新：放 refreshAvatar(4s) 之后错峰，不抢启动期网络。
@@ -1023,7 +1024,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
      * 仅"确认失效且恢复失败"才提示用户；网络异常静默，下次启动再查。
      */
     private suspend fun checkSessionHealthOnStartup() {
-        val result = runCatching { NetworkManager.checkSessionHealth() }
+        val result = catchingRequest { NetworkManager.checkSessionHealth() }
             .getOrElse {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 AppLog.w("MainActivity", "session health check failed: ${it.message}")

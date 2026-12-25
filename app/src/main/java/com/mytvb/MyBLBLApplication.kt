@@ -188,8 +188,8 @@ class MyBLBLApplication : Application() {
             sessionRuntimeReady.set(true)
             AppLog.i(TAG, "STARTUP sessionRuntimeInit end reason=$reason elapsed=${SystemClock.elapsedRealtime() - startMs}ms")
             // 青少年模式：后台预加载公益广告分P列表（失败静默，下次 tick 触发时会再拉）
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching {
+            appScope.launch {
+                com.mytvb.core.common.coroutine.catchingRequest {
                     com.mytvb.core.common.content.PsasRepository.ensureLoaded()
                 }
             }
@@ -244,13 +244,10 @@ class MyBLBLApplication : Application() {
         GlobalCacheBudget.register(com.mytvb.feature.hongguo.HongguoMediaCache.dir(this))
         GlobalCacheBudget.register(com.mytvb.feature.player.cache.PlayerMediaCache.getCacheDir(this))
         GlobalCacheBudget.register(ImageLoader.stationLogoCacheDir(this))
-        Thread {
-            Thread.sleep(5_000L)
+        appScope.launch {
+            delay(5_000L)
             GlobalCacheBudget.enforce()
-        }.apply {
-            isDaemon = true
-            name = "cache-budget-boot"
-        }.start()
+        }
     }
     
     private fun initKoin() {

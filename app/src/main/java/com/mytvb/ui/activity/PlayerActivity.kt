@@ -2,6 +2,7 @@
 
 package com.mytvb.ui.activity
 
+import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.feature.player.PlayerScreenLogic
 import com.mytvb.feature.player.PlayerContentGuards
 import android.app.Activity
@@ -1696,13 +1697,13 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         val (aid, bvid) = shortcutVideoIds() ?: return
         val safeBvid = bvid.takeIf { it.isNotBlank() }
         lifecycleScope.launch {
-            runCatching { videoRepository.getArchiveRelation(aid, safeBvid) }
+            catchingRequest { videoRepository.getArchiveRelation(aid, safeBvid) }
                 .onFailure {
                     AppToast.show(this@PlayerActivity, it.message ?: getString(R.string.dialog_action_failed))
                 }
                 .onSuccess { relation ->
                     val liked = relation.data?.like == true
-                    runCatching { videoRepository.like(aid, safeBvid, if (liked) 2 else 1) }
+                    catchingRequest { videoRepository.like(aid, safeBvid, if (liked) 2 else 1) }
                         .onSuccess {
                             AppToast.show(
                                 this@PlayerActivity,
@@ -1723,7 +1724,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         // 投币同时点赞（issue#140）：与详情页同款开关，走接口原生 select_like
         val alsoLike = appSettings.getCachedString("coin_also_like") != "关"
         lifecycleScope.launch {
-            runCatching { videoRepository.giveCoin(aid, safeBvid, multiply = multiply, selectLike = if (alsoLike) 1 else 0) }
+            catchingRequest { videoRepository.giveCoin(aid, safeBvid, multiply = multiply, selectLike = if (alsoLike) 1 else 0) }
                 .onSuccess { AppToast.show(this@PlayerActivity, R.string.give_coin_) }
                 .onFailure { AppToast.show(this@PlayerActivity, it.message ?: getString(R.string.dialog_action_failed)) }
         }
@@ -1733,7 +1734,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         val (aid, bvid) = shortcutVideoIds() ?: return
         val safeBvid = bvid.takeIf { it.isNotBlank() } ?: bvid
         lifecycleScope.launch {
-            runCatching { videoRepository.tripleAction(aid, safeBvid) }
+            catchingRequest { videoRepository.tripleAction(aid, safeBvid) }
                 .onSuccess { AppToast.show(this@PlayerActivity, R.string.triple_action_success) }
                 .onFailure { AppToast.show(this@PlayerActivity, it.message ?: getString(R.string.dialog_action_failed)) }
         }
@@ -2501,7 +2502,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
             bvid = view.bvid
         ))
         lifecycleScope.launch {
-            runCatching {
+            catchingRequest {
                 val video = VideoModel(aid = view.aid, bvid = view.bvid, title = view.title, pic = view.pic)
                 videoRepository.dislikeFeed(video, 1)
             }
