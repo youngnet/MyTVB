@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# memprof.sh — MuMu 模拟器 App 内存巡检脚本（Git Bash 专用）
+# memprof.sh — Android 内存巡检（macOS、Linux 与 Windows Git Bash）
 #
 # 用法: bash memprof.sh <子命令> [参数...]
 #   start <pkg> [gap=15]  开始一轮巡检：建轮次目录/写 $OUT/current、清理上一轮
@@ -34,45 +34,64 @@
 #                         采样统计(样本数、total_pss 最小/最大/首/末)
 #
 # 目录约定：
-#   本地 OUT=C:/Users/yangyi/AppData/Local/Temp/memprof
+#   本地 OUT 默认在系统临时目录下，可通过 MEMPROF_OUT 覆写
 #     轮次目录 $OUT/<pkg>-<YYYYmmdd-HHMMSS>/ ；$OUT/current 内容为 RUN= / PKG=
 #   设备端 /data/local/tmp/memprof/：采样与辅助脚本、samples.log、logcat.txt、
 #     sampler.pid、logcat.pid、临时 hprof
 #
 # 说明：
-#   - adb/hprof-conv 取自 SDK platform-tools；设备 127.0.0.1:16384 (MuMu, Android 15)
+#   - ADB/HPROF_CONV 优先，其次 PATH、ANDROID_HOME、ANDROID_SDK_ROOT。
+#   - SER 或 ANDROID_SERIAL 指定设备。未设置时交由 adb 选择唯一设备。
+#   - round <5|10|20> [静置秒数=30] 在返回同一页面后记录标准检查点。
 #   - MSYS_NO_PATHCONV=1 防止 Git Bash 把 /data/... 参数转成 Windows 路径
 #   - 传给设备 shell 的复杂逻辑一律生成为脚本 push 后执行，避免多层引号转义
 #   - meminfo 解析兼容两种 TOTAL 行：旧式 "TOTAL:" 与本机 "TOTAL PSS:"
 # ============================================================================
 
-export MSYS_NO_PATHCONV=1
-export MSYS2_ARG_CONV_EXCL='*'
+find_tool() {
+  local name=$1 sdk tool
+  command -v "$name" 2>/dev/null && return
+  for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+    [ -n "$sdk" ] || continue
+    for tool in "$sdk/platform-tools/$name" "$sdk/platform-tools/$name.exe"; do
+      if [ -x "$tool" ]; then printf '%s' "$tool"; return; fi
+    done
+  done
+}
 
-ADB="C:/Users/yangyi/AppData/Local/Android/Sdk/platform-tools/adb.exe"
-HPROF_CONV="C:/Users/yangyi/AppData/Local/Android/Sdk/platform-tools/hprof-conv.exe"
-SER="127.0.0.1:16384"
-OUT="C:/Users/yangyi/AppData/Local/Temp/memprof"
+ADB=${ADB:-$(find_tool adb)}
+HPROF_CONV=${HPROF_CONV:-$(find_tool hprof-conv)}
+SER=${SER:-${ANDROID_SERIAL:-}}
+OUT=${MEMPROF_OUT:-${OUT:-${TMPDIR:-${TEMP:-/tmp}}/memprof}}
+if command -v cygpath >/dev/null; then
+  OUT=$(cygpath -am "$OUT")
+  export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+fi
+adb_device() {
+  if [ -n "$SER" ]; then "$ADB" -s "$SER" "$@"; else "$ADB" "$@"; fi
+}
 DEV="/data/local/tmp/memprof"
 MAX_WAIT=180
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-shx() { "$ADB" -s "$SER" shell "$@"; }                       # adb shell（保留退出码）
+shx() { adb_device shell "$@"; }                       # adb shell（保留退出码）
 nosr() { tr -d '\r'; }                                        # 去 adb 输出可能的 \r
 safe() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-64; }
 
 ensure_device() {
-  [ -x "$ADB" ] || die "adb 不存在: $ADB"
-  "$ADB" -s "$SER" get-state >/dev/null 2>&1 || "$ADB" connect "$SER" >/dev/null 2>&1
-  "$ADB" -s "$SER" get-state 2>/dev/null | grep -q '^device' || die "设备 $SER 不可用(未连接)"
+  command -v "$ADB" >/dev/null || die "请设置 ADB 或 ANDROID_HOME"
+  if ! adb_device get-state >/dev/null 2>&1 && [[ "$SER" == *:* ]]; then
+    "$ADB" connect "$SER" >/dev/null 2>&1
+  fi
+  adb_device get-state 2>/dev/null | grep -q '^device' || die "请连接唯一设备或设置 ANDROID_SERIAL"
 }
 
 need_current() {
-  [ -f "$OUT/current" ] || die "$OUT/current 不存在，请先执行 start <pkg>"
-  RUN=""; PKG=""
-  eval "$(grep -E '^(RUN|PKG)=' "$OUT/current")"
-  [ -n "$RUN" ] && [ -d "$RUN" ] || die "current 中 RUN 无效: $RUN"
-  [ -n "$PKG" ] || die "current 中 PKG 无效"
+  [ -f "$OUT/current" ] || die "请先执行 start <pkg>"
+  RUN=$(sed -n 's/^RUN=//p' "$OUT/current")
+  PKG=$(sed -n 's/^PKG=//p' "$OUT/current")
+  [[ "$RUN" == "$OUT/"* && -d "$RUN" ]] || die "current 中 RUN 无效"
+  [[ "$PKG" =~ ^[a-zA-Z0-9_.]+$ ]] || die "current 中 PKG 无效"
 }
 
 # 生成脚本到 $OUT/.gen.<name>.sh 并 push 为 $DEV/<name>.sh（内容从 stdin 读）
@@ -80,7 +99,7 @@ gen_push() {
   local name="$1" tmp="$OUT/.gen.$1.sh"
   mkdir -p "$OUT"
   cat > "$tmp" || die "写 $tmp 失败"
-  "$ADB" -s "$SER" push "$tmp" "$DEV/$name.sh" >/dev/null 2>&1 || die "push $DEV/$name.sh 失败"
+  adb_device push "$tmp" "$DEV/$name.sh" >/dev/null 2>&1 || die "push $DEV/$name.sh 失败"
 }
 
 top_line() { shx dumpsys activity activities 2>/dev/null | grep -m1 'topResumedActivity=' | nosr; }
@@ -166,7 +185,7 @@ parse_meminfo() {
 cmd_start() {
   ensure_device
   local pkg="${1:-}" gap="${2:-15}"
-  [ -n "$pkg" ] || die "用法: start <pkg> [gap=15]"
+  [[ "$pkg" =~ ^[a-zA-Z0-9_.]+$ ]] || die "用法: start <pkg> [gap=15]"
   case "$gap" in ''|*[!0-9]*) die "gap 非法: $gap";; esac
   shx pm path "$pkg" 2>/dev/null | grep -q '^package:' || die "包未安装: $pkg"
   mkdir -p "$OUT"
@@ -264,11 +283,21 @@ cmd_cp() {
   local cpfile="$RUN/cp_${seq2}_${label}.txt"
   out=$(shx dumpsys meminfo "$PKG" 2>&1)
   printf '%s\n' "$out" > "$cpfile"
-  grep -q 'MEMINFO in pid' "$cpfile" || echo "WARN: $cpfile 无 MEMINFO 数据: $(head -c 200 "$cpfile")" >&2
+  grep -q 'MEMINFO in pid' "$cpfile" || die "$cpfile 无 MEMINFO 数据: $(head -c 200 "$cpfile")" >&2
   read -r mtot java nat code stack gfx po sys alltot views vri ctx act wv \
     <<< "$(parse_meminfo "$PKG" < "$cpfile")"
-  [ -f "$RUN/checkpoints.csv" ] || echo 'seq,label,time,top,gc,pregc_total_pss_kb,java_kb,native_kb,code_kb,stack_kb,graphics_kb,private_other_kb,system_kb,total_pss_kb,allproc_total_pss_kb,views,viewroots,appcontexts,activities,webviews' > "$RUN/checkpoints.csv"
-  local row="${seq},${label},$(date +%H:%M:%S),${top},${gc},${pregc},${java},${nat},${code},${stack},${gfx},${po},${sys},${mtot},${alltot},${views},${vri},${ctx},${act},${wv}"
+  local threads
+  # 仅提取本进程的诊断枚举，旧版本或无日志时保持 unknown。
+  local states
+  states=$(shx logcat -d -v brief --pid="$pid" -s PlayerInstancePool:I KidPlayer:I KidPreview:I 2>/dev/null |
+    nosr | awk '/player_state / {
+      for(i=1;i<=NF;i++) if ($i ~ /^(main|kids|preview)=(created|released)$/) {
+        split($i,p,"="); state[p[1]]=p[2]
+      }
+    } END {print (state["main"]?state["main"]:"unknown") "," (state["kids"]?state["kids"]:"unknown") "," (state["preview"]?state["preview"]:"unknown")}')
+  threads=$(shx cat "/proc/$pid/status" 2>/dev/null | nosr | awk '/^Threads:/ {print $2}')
+  [ -f "$RUN/checkpoints.csv" ] || echo 'seq,label,time,top,gc,pregc_total_pss_kb,java_kb,native_kb,code_kb,stack_kb,graphics_kb,private_other_kb,system_kb,total_pss_kb,allproc_total_pss_kb,views,viewroots,appcontexts,activities,webviews,threads,main_player,kid_player,kid_preview' > "$RUN/checkpoints.csv"
+  local row="${seq},${label},$(date +%H:%M:%S),${top},${gc},${pregc},${java},${nat},${code},${stack},${gfx},${po},${sys},${mtot},${alltot},${views},${vri},${ctx},${act},${wv},${threads},${states}"
   printf '%s\n' "$row" >> "$RUN/checkpoints.csv"
   echo "$row"
 }
@@ -309,11 +338,12 @@ cmd_shot() {
   local name; name=$(safe "${1:-}")
   [ -n "$name" ] || die "用法: shot <name>"
   local f="$RUN/$name.png"
-  "$ADB" -s "$SER" exec-out screencap -p > "$f" || die "screencap 失败"
+  adb_device exec-out screencap -p > "$f" || die "screencap 失败"
   echo "$f"
 }
 
 cmd_dump() {
+  command -v "$HPROF_CONV" >/dev/null || die "请设置 HPROF_CONV"
   need_current; ensure_device
   local label; label=$(safe "${1:-}")
   [ -n "$label" ] || die "用法: dump <label>"
@@ -342,7 +372,7 @@ EOF_DUMPPOLL
     shx rm -f "$devfile"
     die "dump 未达到稳定条件(超时或 <1MB): $res"
   fi
-  "$ADB" -s "$SER" pull "$devfile" "$RUN/$label.hprof" >/dev/null || { shx rm -f "$devfile"; die "pull 失败"; }
+  adb_device pull "$devfile" "$RUN/$label.hprof" >/dev/null || { shx rm -f "$devfile"; die "pull 失败"; }
   "$HPROF_CONV" "$RUN/$label.hprof" "$RUN/$label.std.hprof" || { shx rm -f "$devfile"; die "hprof-conv 失败"; }
   shx rm -f "$devfile"
   echo "$RUN/$label.hprof ($(wc -c < "$RUN/$label.hprof") bytes)"
@@ -381,9 +411,9 @@ fi
 EOF_STOPDEV
   shx sh "$DEV/stopdev.sh" "$DEV" stop >/dev/null
   local have_samples=0
-  "$ADB" -s "$SER" pull "$DEV/samples.log" "$RUN/samples.log" >/dev/null 2>&1 && have_samples=1 \
+  adb_device pull "$DEV/samples.log" "$RUN/samples.log" >/dev/null 2>&1 && have_samples=1 \
     || echo "WARN: 设备端 samples.log 不存在" >&2
-  "$ADB" -s "$SER" pull "$DEV/logcat.txt" "$RUN/logcat.txt" >/dev/null 2>&1 \
+  adb_device pull "$DEV/logcat.txt" "$RUN/logcat.txt" >/dev/null 2>&1 \
     || echo "WARN: 设备端 logcat.txt 不存在" >&2
   shx rm -f "$DEV/samples.log" "$DEV/logcat.txt"
   if [ "$have_samples" = 1 ]; then
@@ -455,12 +485,18 @@ EOF_STOPDEV
 
 cmd="${1:-}"
 if [ -z "$cmd" ]; then
-  die "用法: bash memprof.sh start|cp|k|wait|top|shot|dump|trim|stop ... (详见脚本头注释)"
+  die "用法: bash memprof.sh start|cp|round|k|wait|top|shot|dump|trim|stop ... (详见脚本头注释)"
 fi
 shift
 case "$cmd" in
   start) cmd_start "$@" ;;
   cp)    cmd_cp "$@" ;;
+  round)
+    case "${1:-}" in 5|10|20) ;; *) die "用法: round 5|10|20 [静置秒数]" ;; esac
+    need_current
+    cmd_wait "${2:-30}"
+    cmd_cp "round_$1" --nogc
+    ;;
   k)     cmd_k "$@" ;;
   wait)  cmd_wait "$@" ;;
   top)   cmd_top ;;
