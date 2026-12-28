@@ -277,6 +277,7 @@ internal class SettingsCatalog(
         teenGroups = listOf(
             SettingGroup(R.string.kid_mode, listOf(
                 plain(KEY_KID_FEED, R.string.kid_enter, descRes = R.string.kid_explanation),
+                plain(KEY_FAMILY_PIN, R.string.family_pin_title, descRes = R.string.family_pin_hint),
                 plain(
                     KEY_KID_DAILY_LIMIT, R.string.kid_daily_limit_title,
                     context.getString(R.string.setting_value_unlimited), R.string.kid_daily_limit_hint

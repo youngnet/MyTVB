@@ -74,15 +74,19 @@ internal const val KEY_CCTV_NATIVE_VOD = "cctv_native_vod"
 internal const val KEY_CAST_RECEIVE = "cast_receive"
 internal const val KEY_CAST_DEVICE_NAME = "cast_device_name"
 internal const val KEY_KID_FEED = "kid_feed"
+internal const val KEY_FAMILY_PIN = "action_family_pin"
 // 以下两项只用于设置页定位，持久化统一交给 KidDailyPolicy。
 internal const val KEY_KID_DAILY_LIMIT = "action_kid_daily_limit"
 internal const val KEY_KID_DAILY_MODE = "action_kid_daily_mode"
-internal val kidSettingKeys = setOf(KEY_KID_FEED, KEY_KID_DAILY_LIMIT, KEY_KID_DAILY_MODE)
+internal val kidSettingKeys = setOf(KEY_KID_FEED, KEY_FAMILY_PIN, KEY_KID_DAILY_LIMIT, KEY_KID_DAILY_MODE)
 internal const val KEY_MINOR_PROTECTION = "minor_protection"
 internal const val KEY_WATCH_TIME_LIMIT = "teen_watch_limit_min"
 internal const val KEY_REST_TIME_LIMIT = "teen_rest_limit_min"
 internal const val KEY_PSAS_ENABLED = "teen_psas_enabled"
 internal const val KEY_PSAS_INTERVAL = "teen_psas_interval_min"
+internal val protectedSettingKeys = kidSettingKeys + setOf(
+    KEY_MINOR_PROTECTION, KEY_WATCH_TIME_LIMIT, KEY_REST_TIME_LIMIT, KEY_PSAS_ENABLED, KEY_PSAS_INTERVAL
+)
 internal const val KEY_DEFAULT_VIDEO_QUALITY = "default_video_quality"
 internal const val KEY_DEFAULT_AUDIO_TRACK = "default_audio_track"
 internal const val KEY_DEFAULT_PLAY_SPEED = "default_play_speed"

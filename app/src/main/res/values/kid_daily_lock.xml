@@ -2,5 +2,6 @@
 <resources>
     <string name="kid_daily_lock_title">今天的观看时间已用完</string>
     <string name="kid_daily_message">每日限额 %1$d 分钟，明天 00:00 恢复。</string>
+    <string name="kid_daily_clock_changed">设备日期已回拨，已用完每日限额 %1$d 分钟。请家长检查日期和时区，或解锁今天。</string>
     <string name="kid_daily_unlock_today">家长解锁今天</string>
 </resources>

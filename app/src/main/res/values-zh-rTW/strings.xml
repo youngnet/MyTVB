@@ -11,7 +11,7 @@
     <string name="video">影片</string>
     <string name="app_exit">再按一次返回退出應用程式</string>
     <string name="usage_tip_title">使用提示</string>
-    <string name="usage_tip_content">1. 本應用程式僅供學習研究使用，請勿用於商業用途，避免侵犯嗶哩嗶哩相關權益。&lt;br&gt;&lt;br&gt;2. 應用程式支援B站直播入口和青少年模式，均可在設定中開啟或關閉。&lt;br&gt;&lt;br&gt;3. 青少年模式關閉方法：&lt;b&gt;&lt;font color=\"#e74c3c\"&gt;遙控器依序按「上上下下左右左右」；觸控螢幕連續快速點按驗證碼區域 7 次即可通過驗證。&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;br&gt;4. 長按影片卡片可進行「稍後觀看」等更多操作。</string>
+    <string name="usage_tip_content">1. 本應用程式僅供學習研究使用，請勿用於商業用途，避免侵犯嗶哩嗶哩相關權益。&lt;br&gt;&lt;br&gt;2. 應用程式支援B站直播入口和青少年模式，均可在設定中開啟或關閉。&lt;br&gt;&lt;br&gt;3. 退出少兒模式或關閉青少年模式時，如已設定家庭 PIN，請輸入 PIN。未設定時，&lt;b&gt;&lt;font color=\"#e74c3c\"&gt;用遙控器依序按「上上下下左右左右」，或在觸控螢幕上快速連點驗證碼區域 7 次。&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;br&gt;4. 長按影片卡片可進行「稍後觀看」等更多操作。</string>
     <string name="audioTrack">音軌</string>
     <string name="auto">汽車</string>
     <string name="back">返回</string>
@@ -757,8 +757,8 @@
     <string name="verify_success">驗證成功</string>
 
     <!-- ===== 多語言：青少年保護驗證 ===== -->
-    <string name="konami_wrong">魂斗羅密技錯誤</string>
-    <string name="konami_hint">使用遙控器方向鍵輸入魂斗羅密技才能關閉！</string>
+    <string name="konami_wrong">方向鍵順序不對，請再試一次。</string>
+    <string name="konami_hint">尚未設定家庭 PIN。請家長用遙控器輸入方向鍵組合，或在觸控螢幕上快速連點下方區域 7 次。</string>
     <string name="sponsor_testing">正在測試…</string>
     <string name="confirm_save">儲存</string>
     <!-- 自定义播放快捷键（issue#116） -->

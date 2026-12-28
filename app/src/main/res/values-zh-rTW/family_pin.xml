@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_pin_title">家庭 PIN</string>
+    <string name="family_pin_hint">在本機設定 4 位數 PIN，退出少兒模式、解鎖今天的觀看時間或變更保護設定時都需輸入。</string>
+    <string name="family_pin_enabled">已設定</string>
+    <string name="family_pin_disabled">未設定</string>
+    <string name="family_pin_delete">刪除</string>
+    <string name="family_pin_verify">輸入家庭 PIN</string>
+    <string name="family_pin_verify_hint">請用遙控器或螢幕鍵盤輸入 4 位數字。</string>
+    <string name="family_pin_forgot">忘記 PIN</string>
+    <string name="family_pin_recovery">輸入復原碼</string>
+    <string name="family_pin_recovery_hint">請輸入 8 位數的家庭復原碼，重新設定 PIN。</string>
+    <string name="family_pin_back">返回輸入 PIN</string>
+    <string name="family_pin_new">設定新 PIN</string>
+    <string name="family_pin_new_hint">請選擇 4 位數字，避開容易猜到的組合。</string>
+    <string name="family_pin_confirm">確認新 PIN</string>
+    <string name="family_pin_confirm_hint">請再次輸入新 PIN。</string>
+    <string name="family_pin_mismatch">兩次輸入的 PIN 不一致，請重新設定。</string>
+    <string name="family_pin_save_code">請記下復原碼</string>
+    <string name="family_pin_save_hint">復原碼只會顯示這一次，忘記 PIN 時可用它重設。儲存後，舊復原碼將失效。</string>
+    <string name="family_pin_save">已記好，儲存</string>
+    <string name="family_pin_manage">管理家庭 PIN</string>
+    <string name="family_pin_manage_hint">變更 PIN 後會產生新的復原碼。</string>
+    <string name="family_pin_change">變更 PIN</string>
+    <string name="family_pin_disable">關閉 PIN</string>
+    <string name="family_pin_disable_hint">確定關閉家庭 PIN 嗎？目前的 PIN 和復原碼將失效，家長驗證將恢復使用方向鍵或觸控連點。</string>
+    <string name="family_pin_wrong">PIN 錯誤，還可嘗試 %1$d 次。</string>
+    <string name="family_pin_wrong_recovery">復原碼錯誤，還可嘗試 %1$d 次。</string>
+    <string name="family_pin_locked">請在 %1$d 秒後再試。</string>
+    <string name="family_pin_busy">處理中…</string>
+    <string name="family_pin_error">無法讀取或儲存家庭 PIN，請再試一次。</string>
+    <string name="family_pin_saved">家庭 PIN 已儲存</string>
+    <string name="family_pin_removed">家庭 PIN 已關閉</string>
+    <string name="family_pin_reset">家庭 PIN 已重設，請輸入新 PIN 繼續驗證。</string>
+</resources>

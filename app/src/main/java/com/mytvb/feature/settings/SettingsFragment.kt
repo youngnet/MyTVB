@@ -218,6 +218,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         super.onResume()
         requestInitialCategoryFocus()
         updateRiskControlStatus()
+        refreshFamilyPin()
         // 更新弹窗内也能切保存位置（issue#129），回设置页时把显示值同步成本次落盘值
         applyStored(KEY_UPDATE_SAVE_LOCATION)
         refreshItem(KEY_UPDATE_SAVE_LOCATION)
@@ -522,11 +523,13 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
     private fun onSettingItemClick(position: Int, item: SettingModel) {
         if (settledListVersion != listVersion) return
-        // 青少年分类的任意修改都需先通过魂斗罗秘籍验证，防止孩子关闭保护或调大时长绕过限制。
-        val kidSetting = item.key in kidSettingKeys
-        if (currentCategory == CATEGORY_TEEN || kidSetting) {
-            requireContext().showMinorProtectionVerifyDialog(immersive = kidSetting) {
-                dispatchSettingClick(item.key)
+        // 同一条目从快捷入口打开时也必须经过家长验证。
+        if (currentCategory == CATEGORY_TEEN || item.key in protectedSettingKeys) {
+            val managePin = item.key == KEY_FAMILY_PIN
+            requireActivity().showMinorProtectionVerifyDialog(
+                immersive = item.key in kidSettingKeys, owner = viewLifecycleOwner, managePin = managePin
+            ) {
+                if (managePin) refreshFamilyPin() else dispatchSettingClick(item.key)
             }
         } else {
             dispatchSettingClick(item.key)
@@ -1023,6 +1026,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             com.mytvb.core.common.content.TeenModeTimer.resetForLimitChange()
             AppToast.show(requireContext(), getString(R.string.toast_setting_value_format, item.title, selected))
         }
+    }
+
+    private fun refreshFamilyPin() {
+        val configured = FamilyPinStore(requireContext()).configured
+        updateInfo(KEY_FAMILY_PIN, getString(if (configured) R.string.family_pin_enabled else R.string.family_pin_disabled))
     }
 
     private fun confirmKidMode() {

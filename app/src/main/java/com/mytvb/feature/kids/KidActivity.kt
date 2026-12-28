@@ -1,5 +1,6 @@
 package com.mytvb.feature.kids
 
+import android.app.Dialog
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Build
@@ -73,7 +74,8 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
     private var hasMore = false
     private var regions = emptyList<KidRegion>()
     private var current: KidRegion? = null
-    private var dialog: AlertDialog? = null
+    private var dialog: Dialog? = null
+    private var lockedDay = Long.MIN_VALUE
     private var exitTime = 0L
 
     private companion object {
@@ -113,7 +115,9 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         binding.next.isVisible = false
         binding.manage.setOnClickListener {
             if (regions.isEmpty()) reloadTabs()
-            else showMinorProtectionVerifyDialog(immersive = true) { manageTabs() }
+            else dialog = showMinorProtectionVerifyDialog(immersive = true) {
+                if (repository.isCurrent() && !binding.dailyLock.root.isVisible) manageTabs()
+            }
         }
         binding.refresh.setOnClickListener { reloadTabs() }
         binding.next.setOnClickListener { load(false) }
@@ -121,7 +125,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         binding.dailyLock.exitKids.setOnClickListener { verifyExit() }
         binding.dailyLock.unlockToday.setOnClickListener {
             val day = daily.day
-            showMinorProtectionVerifyDialog(immersive = true) {
+            dialog = showMinorProtectionVerifyDialog(immersive = true) {
                 if (!isFinishing && repository.isCurrent()) {
                     daily.unlockToday(day)
                     refreshDailyLock()
@@ -298,7 +302,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
     }
 
     private fun verifyExit() {
-        showMinorProtectionVerifyDialog(immersive = true) { KidMode.switch(this, enabled = false) }
+        dialog = showMinorProtectionVerifyDialog(immersive = true) { KidMode.switch(this, enabled = false) }
     }
 
     /** 达限时先遮住页面，再释放预览和播放器。后台返回和午夜换日也走同一入口。 */
@@ -306,8 +310,13 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         val lock = binding.dailyLock
         // 每次前台检查也核对播放器的实际状态，避免漏掉播放或暂停回调。
         val blocked = daily.update(if (playing) KidTimePhase.PLAYING else KidTimePhase.IDLE)
-        if (blocked && !lock.root.isVisible) {
-            lock.dailyMessage.text = getString(R.string.kid_daily_message, daily.policy.limitMinutes)
+        if (blocked && (!lock.root.isVisible || lockedDay != daily.day)) {
+            // 校时后仍可能达限，旧日期打开的验证框也要失效。
+            lockedDay = daily.day
+            lock.dailyMessage.text = getString(
+                if (daily.dateRolledBack) R.string.kid_daily_clock_changed else R.string.kid_daily_message,
+                daily.policy.limitMinutes
+            )
             lock.root.isVisible = true
             binding.browse.isVisible = false
             dialog?.dismiss()
@@ -318,6 +327,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
                 if (lock.root.isShown) lock.unlockToday.requestEntryFocus()
             }
         } else if (!blocked && lock.root.isVisible) {
+            dialog?.dismiss()
             lock.root.isVisible = false
             binding.browse.isVisible = true
             binding.refresh.requestFocus()
@@ -482,8 +492,10 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         val key = playlistKey ?: return status(R.string.kid_playlist_login)
         val all = repository.cards.toList()
         if (all.isEmpty()) return
-        showMinorProtectionVerifyDialog(immersive = true) {
-            if (!repository.isCurrent() || playlistKey != key) return@showMinorProtectionVerifyDialog
+        dialog = showMinorProtectionVerifyDialog(immersive = true) {
+            if (!repository.isCurrent() || playlistKey != key || binding.dailyLock.root.isVisible) {
+                return@showMinorProtectionVerifyDialog
+            }
             val hidden = appSettings.getCachedStringSet(key).toMutableSet()
             val checks = BooleanArray(all.size) { all[it].listKey !in hidden }
             dialog = AlertDialog.Builder(this, R.style.KidDialogTheme)

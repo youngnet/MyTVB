@@ -11,7 +11,7 @@
     <string name="video">Video</string>
     <string name="app_exit">Press back again to exit</string>
     <string name="usage_tip_title">Usage tips</string>
-    <string name="usage_tip_content">1. This app is for learning and research only. Do not use it commercially, to avoid infringing bilibili\'s rights.&lt;br&gt;&lt;br&gt;2. Bilibili Live and teen mode are supported and can be turned on or off in Settings.&lt;br&gt;&lt;br&gt;3. To turn off teen mode: &lt;b&gt;&lt;font color=\"#e74c3c\"&gt;press Up, Up, Down, Down, Left, Right, Left, Right on the remote; on a touch screen, quickly tap the captcha area 7 times to pass verification.&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;br&gt;4. Long-press a video card for more actions such as Watch later.</string>
+    <string name="usage_tip_content">1. This app is for learning and research only. Do not use it commercially, to avoid infringing bilibili\'s rights.&lt;br&gt;&lt;br&gt;2. Bilibili Live and teen mode are supported and can be turned on or off in Settings.&lt;br&gt;&lt;br&gt;3. To exit kids mode or turn off teen mode, enter your family PIN if set. Otherwise, &lt;b&gt;&lt;font color=\"#e74c3c\"&gt;press Up, Up, Down, Down, Left, Right, Left, Right on the remote or quickly tap the code area 7 times.&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;br&gt;4. Long-press a video card for more actions such as Watch later.</string>
     <string name="audioTrack">Audio track</string>
     <string name="auto">Cars</string>
     <string name="back">Back</string>
@@ -755,8 +755,8 @@
     <string name="verify_success">Verification successful</string>
 
     <!-- ===== Teen protection verification ===== -->
-    <string name="konami_wrong">Wrong Konami code</string>
-    <string name="konami_hint">Enter the Konami code with the remote D-pad to turn it off!</string>
+    <string name="konami_wrong">Incorrect key sequence. Try again.</string>
+    <string name="konami_hint">No family PIN is set. Ask a parent to enter the key sequence on the remote or quickly tap the area below 7 times.</string>
     <string name="sponsor_testing">Testing…</string>
     <string name="confirm_save">Save</string>
     <!-- Custom player shortcuts (issue#116) -->

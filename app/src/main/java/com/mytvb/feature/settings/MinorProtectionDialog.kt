@@ -10,13 +10,52 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatDialog
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.mytvb.R
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.core.ui.base.ScaledTextView
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
-internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false, onVerified: () -> Unit) {
+internal fun FragmentActivity.showMinorProtectionVerifyDialog(
+    immersive: Boolean = false,
+    owner: LifecycleOwner = this,
+    managePin: Boolean = false,
+    onVerified: () -> Unit
+): AppCompatDialog {
+    val store = FamilyPinStore(this)
+    if (store.configured) {
+        return FamilyPinDialog(this, owner, FamilyPinFlow(store, managePin), onVerified).show()
+    }
+    return showLegacyVerification(immersive, owner) {
+        // 首次设置也需要原家长验证。旧弹窗不能绕过此后生效的 PIN。
+        if (!store.configured) {
+            if (managePin) {
+                FamilyPinDialog(this, owner, FamilyPinFlow(store, manage = true, enrolling = true), onVerified).show()
+            } else {
+                onVerified()
+            }
+        }
+    }
+}
+
+internal fun AppCompatDialog.dismissOnStop(owner: LifecycleOwner, onClose: () -> Unit = {}) {
+    val observer = object : DefaultLifecycleObserver {
+        override fun onStop(owner: LifecycleOwner) = dismiss()
+    }
+    owner.lifecycle.addObserver(observer)
+    setOnDismissListener {
+        owner.lifecycle.removeObserver(observer)
+        onClose()
+    }
+}
+
+private fun Context.showLegacyVerification(
+    immersive: Boolean, owner: LifecycleOwner, onVerified: () -> Unit
+): AppCompatDialog {
     val konamiCode = listOf(
         KeyEvent.KEYCODE_DPAD_UP,
         KeyEvent.KEYCODE_DPAD_UP,
@@ -40,10 +79,16 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
     val textColor = if (immersive) Color.WHITE else
         resolveThemedTextColor(this, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
 
-    val dialog = AppCompatDialog(this@showMinorProtectionVerifyDialog, R.style.DialogTheme)
+    val dialog = AppCompatDialog(this, R.style.DialogTheme)
     dialog.setCanceledOnTouchOutside(true)
+    dialog.dismissOnStop(owner)
+    fun accept() {
+        if (!dialog.isShowing || !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        dialog.dismiss()
+        onVerified()
+    }
 
-    val codeDisplayView = ScaledTextView(this@showMinorProtectionVerifyDialog).apply {
+    val codeDisplayView = ScaledTextView(this).apply {
         text = "? ? ? ? ? ? ? ?"
         setTextColor(textColor)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px40))
@@ -59,7 +104,7 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
     var tapCount = 0
     var lastTapTime = 0L
 
-    val root = LinearLayout(this@showMinorProtectionVerifyDialog).apply {
+    val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(
             when {
@@ -84,8 +129,7 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
             lastTapTime = now
             if (tapCount >= 7) {
                 tapCount = 0
-                dialog.dismiss()
-                onVerified()
+                accept()
             }
         }
         setOnKeyListener { _, keyCode, event ->
@@ -105,12 +149,11 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
                         if (inputSequence.size >= 8) {
                             val last8 = inputSequence.takeLast(8)
                             if (last8 == konamiCode) {
-                                dialog.dismiss()
-                                onVerified()
+                                accept()
                             } else {
                                 inputSequence.clear()
                                 codeDisplayView.text = "? ? ? ? ? ? ? ?"
-                                AppToast.show(this@showMinorProtectionVerifyDialog, getString(R.string.konami_wrong))
+                                AppToast.show(this@showLegacyVerification, getString(R.string.konami_wrong))
                             }
                         }
                         true
@@ -123,7 +166,7 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
         }
     }
 
-    root.addView(ScaledTextView(this@showMinorProtectionVerifyDialog).apply {
+    root.addView(ScaledTextView(this).apply {
         text = getString(R.string.minor_protection)
         setTextColor(textColor)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(if (immersive || tv) R.dimen.px40 else R.dimen.px36))
@@ -133,7 +176,7 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
         layoutParams = lp
     })
 
-    root.addView(View(this@showMinorProtectionVerifyDialog).apply {
+    root.addView(View(this).apply {
         setBackgroundColor(if (tv) (textColor and 0x00FFFFFF) or 0x24000000 else 0x1FFFFFFF)
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
         val margin = if (immersive || tv) px40 else px18
@@ -141,7 +184,7 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
         layoutParams = lp
     })
 
-    root.addView(ScaledTextView(this@showMinorProtectionVerifyDialog).apply {
+    root.addView(ScaledTextView(this).apply {
         text = getString(R.string.konami_hint)
         setTextColor(textColor)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
@@ -157,10 +200,11 @@ internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false,
 
     DialogWindowFit.overlay(
         dialog,
-        DialogWindowFit.wrapContentInScroll(this@showMinorProtectionVerifyDialog, root),
+        DialogWindowFit.wrapContentInScroll(this, root),
         resources.getDimensionPixelSize(R.dimen.px800),
         tag = "konami"
     )
     dialog.setOnShowListener { root.post { root.requestFocus() } }
     dialog.show()
+    return dialog
 }

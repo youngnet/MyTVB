@@ -13,7 +13,7 @@
     <string name="video_watch_progress_format" translatable="false">%1$s/%2$s</string>
     <string name="app_exit">再按一次返回退出应用</string>
     <string name="usage_tip_title">使用提示</string>
-    <string name="usage_tip_content">1. 本应用仅供学习研究使用，请勿用于商业用途，避免侵犯哔哩哔哩相关权益。&lt;br&gt;&lt;br&gt;2. 应用支持B站直播入口和青少年模式，均可在设置中开启或关闭。&lt;br&gt;&lt;br&gt;3. 青少年模式关闭方法：&lt;b&gt;&lt;font color=\"#e74c3c\"&gt;遥控器依次按「上上下下左右左右」；触摸屏连续快速点击验证码区域 7 次即可通过验证。&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;br&gt;4. 长按视频卡片可进行「稍后再看」等更多操作。</string>
+    <string name="usage_tip_content">1. 本应用仅供学习研究使用，请勿用于商业用途，避免侵犯哔哩哔哩相关权益。&lt;br&gt;&lt;br&gt;2. 应用支持B站直播入口和青少年模式，均可在设置中开启或关闭。&lt;br&gt;&lt;br&gt;3. 退出少儿模式或关闭青少年模式时，如已设置家庭 PIN，请输入 PIN。未设置时，&lt;b&gt;&lt;font color=\"#e74c3c\"&gt;用遥控器依次按「上上下下左右左右」，或在触屏上快速连点验证码区域 7 次。&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;br&gt;4. 长按视频卡片可进行「稍后再看」等更多操作。</string>
     <string name="app_name" translatable="false">Btv</string>
     <string name="audioTrack">音轨</string>
     <string name="auto">汽车</string>
@@ -783,8 +783,8 @@
     <string name="verify_success">验证成功</string>
 
     <!-- ===== 多语言：青少年保护验证 ===== -->
-    <string name="konami_wrong">魂斗罗秘籍错误</string>
-    <string name="konami_hint">使用遥控器方向键输入魂斗罗秘籍才能关闭！</string>
+    <string name="konami_wrong">方向键顺序不对，请重试。</string>
+    <string name="konami_hint">尚未设置家庭 PIN。请家长用遥控器输入方向键组合，或在触屏上快速连点下方区域 7 次。</string>
     <string name="sponsor_testing">正在测试…</string>
     <string name="confirm_save">保存</string>
     <!-- 自定义播放快捷键（issue#116） -->

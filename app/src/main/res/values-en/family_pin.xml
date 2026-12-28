@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_pin_title">Family PIN</string>
+    <string name="family_pin_hint">Require a 4-digit PIN on this device to exit kids mode, unlock viewing for today or change parental controls.</string>
+    <string name="family_pin_enabled">Set</string>
+    <string name="family_pin_disabled">Not set</string>
+    <string name="family_pin_delete">Delete</string>
+    <string name="family_pin_verify">Enter family PIN</string>
+    <string name="family_pin_verify_hint">Enter 4 digits using the remote or the on-screen keypad.</string>
+    <string name="family_pin_forgot">Forgot PIN?</string>
+    <string name="family_pin_recovery">Enter recovery code</string>
+    <string name="family_pin_recovery_hint">Enter the 8-digit family recovery code to reset your PIN.</string>
+    <string name="family_pin_back">Back to PIN</string>
+    <string name="family_pin_new">Set a new PIN</string>
+    <string name="family_pin_new_hint">Choose 4 digits that are hard to guess.</string>
+    <string name="family_pin_confirm">Confirm new PIN</string>
+    <string name="family_pin_confirm_hint">Enter the new PIN again.</string>
+    <string name="family_pin_mismatch">The PINs don’t match. Start again.</string>
+    <string name="family_pin_save_code">Write down your recovery code</string>
+    <string name="family_pin_save_hint">This code appears only once. Use it to reset a forgotten PIN. Saving the PIN cancels the old code.</string>
+    <string name="family_pin_save">Got it, save PIN</string>
+    <string name="family_pin_manage">Manage family PIN</string>
+    <string name="family_pin_manage_hint">Changing your PIN creates a new recovery code.</string>
+    <string name="family_pin_change">Change PIN</string>
+    <string name="family_pin_disable">Turn off PIN</string>
+    <string name="family_pin_disable_hint">Turn off the family PIN? The PIN and recovery code will stop working. Parents can use the remote key sequence or repeated taps again.</string>
+    <string name="family_pin_wrong">Incorrect PIN. Attempts left (%1$d).</string>
+    <string name="family_pin_wrong_recovery">Incorrect recovery code. Attempts left (%1$d).</string>
+    <string name="family_pin_locked">Try again in %1$d s.</string>
+    <string name="family_pin_busy">Working…</string>
+    <string name="family_pin_error">Unable to read or save the family PIN. Try again.</string>
+    <string name="family_pin_saved">Family PIN saved</string>
+    <string name="family_pin_removed">Family PIN turned off</string>
+    <string name="family_pin_reset">PIN reset. Enter the new PIN to continue.</string>
+</resources>

@@ -83,6 +83,32 @@ class KidDailyCounterTest {
         assertFalse(counter.blocked)
     }
 
+    @Test fun changingTimeZoneToYesterdayAndBackDoesNotGrantMoreTime() {
+        val counter = KidDailyCounter(oneMinute)
+        val west = TimeZone.getTimeZone("UTC")
+        counter.sample(midnight, 0, PLAYING, zone)
+        val back = counter.sample(midnight + 20_000, 20_000, PLAYING, west)
+        assertEquals(today.toEpochDay(), back.day)
+        assertEquals(20_000L, back.usedMs)
+        val restored = counter.sample(midnight + 60_000, 60_000, IDLE, zone)
+        assertEquals(today.plusDays(1).toEpochDay(), restored.day)
+        assertEquals(60_000L, restored.usedMs)
+        assertTrue(counter.blocked)
+    }
+
+    @Test fun playbackUnlockedYesterdayChargesOnlyTimeAfterMidnight() {
+        val counter = KidDailyCounter(oneMinute)
+        counter.sample(midnight - 120_000, 0, PLAYING, zone)
+        counter.sample(midnight - 60_000, 60_000, IDLE, zone)
+        assertTrue(counter.unlockToday().unlocked)
+        counter.sample(midnight - 45_000, 75_000, PLAYING, zone)
+        val next = counter.sample(midnight + 15_000, 135_000, PLAYING, zone)
+        assertFalse(next.unlocked)
+        assertEquals(15_000L, next.usedMs)
+        counter.sample(midnight + 60_000, 180_000, IDLE, zone)
+        assertTrue(counter.blocked)
+    }
+
     @Test fun restartKeepsUsageAndBlockButDoesNotChargeTimeSinceShutdown() {
         val policy = KidDailyPolicy(limitMinutes = 1, countAll = true)
         val original = KidDailyCounter(policy)

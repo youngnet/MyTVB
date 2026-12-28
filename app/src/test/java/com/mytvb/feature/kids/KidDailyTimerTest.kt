@@ -13,12 +13,14 @@ import org.junit.Test
 
 class KidDailyTimerTest {
     private val prefs = MemoryPrefs()
-    private val noon = LocalDate.of(2026, 12, 26).atTime(12, 0)
+    private val date = LocalDate.of(2026, 12, 26)
+    private val noon = date.atTime(12, 0)
         .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private var wallOffset = 0L
     private var ms = 0L
 
     private fun timer(all: Boolean = false) =
-        KidDailyTimer(prefs, KidDailyPolicy(1, countAll = all), { noon + ms }, { ms })
+        KidDailyTimer(prefs, KidDailyPolicy(1, countAll = all), { noon + ms + wallOffset }, { ms })
 
     @Test fun playbackOnlyPersistsShortSegmentsAndRejectsBackgroundPlayback() {
         val first = timer()
@@ -90,5 +92,58 @@ class KidDailyTimerTest {
         assertTrue(tomorrow.update())
         tomorrow.unlockToday(day)
         assertFalse(tomorrow.allowsPlayback())
+    }
+
+    @Test fun rebootResetsUptimeButKeepsTheLastCheckpointAndThenTheLock() {
+        val first = timer(all = true)
+        first.update(IDLE)
+        ms = 58_000
+        first.update()
+
+        wallOffset = 3_600_000
+        ms = 0
+        val rebooted = timer(all = true)
+        assertFalse(rebooted.update(IDLE))
+        ms = 1_999
+        assertFalse(rebooted.update())
+        assertEquals(1L, rebooted.nextCheckMs)
+        ms++
+        assertTrue(rebooted.update())
+
+        ms = 0
+        wallOffset += 3_600_000
+        assertTrue(timer().update(IDLE))
+    }
+
+    @Test fun rollbackExpiresLegacyUnlockAndRejectsStaleVerificationEvenAcrossRestarts() {
+        val today = date.toEpochDay()
+        prefs.edit().putLong("day", today).putLong("used_ms", 60_000L)
+            .putBoolean("unlocked", true).apply()
+        val original = timer()
+        assertFalse(original.update(IDLE))
+
+        wallOffset = -86_400_000
+        assertTrue(original.update())
+        assertTrue(original.dateRolledBack)
+        assertEquals(today - 1, original.day)
+        original.unlockToday(today)
+        assertFalse(original.allowsPlayback())
+
+        val restarted = timer()
+        assertTrue(restarted.update(IDLE))
+        assertTrue(restarted.dateRolledBack)
+        restarted.unlockToday(restarted.day)
+        assertTrue(restarted.allowsPlayback())
+        assertFalse(timer().update(IDLE))
+
+        wallOffset = 0
+        val restored = timer()
+        assertTrue(restored.update(IDLE))
+        assertFalse(restored.dateRolledBack)
+        wallOffset = 86_400_000
+        val tomorrow = timer(all = true)
+        assertFalse(tomorrow.update(IDLE))
+        ms += 60_000
+        assertTrue(tomorrow.update())
     }
 }
