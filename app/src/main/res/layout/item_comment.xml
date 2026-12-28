@@ -84,7 +84,7 @@
                     android:textColor="@color/white"
                     android:gravity="center"
                     android:includeFontPadding="false"
-                    android:text="UP"
+                    android:text="@string/player_comment_up_badge"
                     android:id="@+id/tv_up_badge"
                     android:background="@drawable/bg_comment_up_badge"
                     android:paddingStart="@dimen/px8"

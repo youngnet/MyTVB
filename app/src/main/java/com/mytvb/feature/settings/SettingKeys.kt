@@ -74,6 +74,10 @@ internal const val KEY_CCTV_NATIVE_VOD = "cctv_native_vod"
 internal const val KEY_CAST_RECEIVE = "cast_receive"
 internal const val KEY_CAST_DEVICE_NAME = "cast_device_name"
 internal const val KEY_KID_FEED = "kid_feed"
+// 以下两项只用于设置页定位，持久化统一交给 KidDailyPolicy。
+internal const val KEY_KID_DAILY_LIMIT = "action_kid_daily_limit"
+internal const val KEY_KID_DAILY_MODE = "action_kid_daily_mode"
+internal val kidSettingKeys = setOf(KEY_KID_FEED, KEY_KID_DAILY_LIMIT, KEY_KID_DAILY_MODE)
 internal const val KEY_MINOR_PROTECTION = "minor_protection"
 internal const val KEY_WATCH_TIME_LIMIT = "teen_watch_limit_min"
 internal const val KEY_REST_TIME_LIMIT = "teen_rest_limit_min"
@@ -124,8 +128,6 @@ internal const val KEY_DM_MERGE_DUPLICATE = "dm_merge_duplicate"
 internal const val KEY_DM_SMART_SHIELD = "dm_smart_shield"
 // 直播抽奖口令屏蔽（issue#122）：只管直播弹幕，键与读取逻辑在 PlayerSettingsStore
 internal const val KEY_DM_BLOCK_LOTTERY = PlayerSettingsStore.KEY_BLOCK_LOTTERY_DANMAKU
-internal const val KEY_GAIA_VGATE_V_VOUCHER = "gaia_vgate_v_voucher"
-internal const val KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS = "gaia_vgate_v_voucher_saved_at_ms"
 internal const val KEY_IPV4_ONLY = "ipv4_only"
 internal const val KEY_CDN_HEALTH_ROUTING = "cdn_health_routing"
 internal const val KEY_DOUYIN_MODE = "douyin_mode"

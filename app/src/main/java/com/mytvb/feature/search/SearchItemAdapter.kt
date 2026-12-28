@@ -2,6 +2,7 @@ package com.mytvb.feature.search
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Outline
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +36,7 @@ import com.mytvb.core.ui.video.VideoLightCardFactory
 import com.mytvb.model.video.Owner
 import com.mytvb.model.video.VideoModel
 import com.mytvb.ui.adapter.VideoAdapter
+import com.mytvb.ui.adapter.styleLanePoster
 import com.mytvb.ui.dialog.VideoCardMenuDialog
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -153,16 +155,18 @@ class SearchItemAdapter(
                 }
             )
 
-            VIEW_TYPE_LIVE_OFFSET -> LiveViewHolder(
-                CellLiveRoomBinding.inflate(inflater, parent, false)
-            )
+            VIEW_TYPE_LIVE_OFFSET -> if (parent.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                VideoViewHolder(VideoLightCardFactory.create(parent, source = "SearchItemAdapter.live"))
+            } else {
+                LiveViewHolder(CellLiveRoomBinding.inflate(inflater, parent, false))
+            }
 
             VIEW_TYPE_USER_OFFSET -> UserViewHolder(
                 CellUserBinding.inflate(inflater, parent, false)
             )
 
             else -> SeriesViewHolder(
-                CellMovieBinding.inflate(inflater, parent, false)
+                CellMovieBinding.inflate(inflater, parent, false).apply { styleLanePoster() }
             )
         }
     }
@@ -217,6 +221,23 @@ class SearchItemAdapter(
         fun bind(item: SearchItemModel) {
             currentItem = item
             views.textLayer.setTitle(item.decodedTitle, lines = 2)
+            if (searchType == SearchType.LiveRoom) {
+                // 直播与普通视频使用独立回收池，热度和主播不套用投稿时间、时长等字段。
+                views.textLayer.setOwner(item.uname.ifBlank { item.author }, showAvatar = false)
+                views.coverMetaOverlay.bind(
+                    playCountText = NumberUtils.formatCount(item.online),
+                    showPlayCount = true,
+                    useHeatIcon = true
+                )
+                ImageLoader.loadVideoCover(
+                    imageView = views.imageView,
+                    url = item.cover.ifBlank { item.pic },
+                    placeholder = R.color.thirdBackgroundColor,
+                    error = R.color.thirdBackgroundColor,
+                    priority = ImageLoader.Priority.NORMAL
+                )
+                return
+            }
             val ownerName = item.author.ifBlank { item.uname }
             val publishText = item.pubDate.takeIf { it > 0L }?.let { TimeUtils.formatRelativeTime(views.root.context, it) }.orEmpty()
             val ownerLine = buildString {
@@ -401,12 +422,18 @@ class SearchItemAdapter(
 
         private fun applyFollowState(followed: Boolean) {
             val context = binding.root.context
-            if (followed) {
-                binding.textAction.text = context.getString(R.string.followed)
+            binding.textAction.setText(if (followed) R.string.followed else R.string.follow)
+            if (context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                binding.textAction.setBackgroundResource(
+                    if (followed) R.drawable.spotlight_nav else R.drawable.tv_setting_dialog_focus
+                )
+                binding.textAction.setTextColor(
+                    if (followed) binding.textMeta.textColors.defaultColor else context.getColor(R.color.tv_section_ink)
+                )
+            } else if (followed) {
                 binding.textAction.setBackgroundResource(R.drawable.bg_follow_btn_followed)
                 binding.textAction.setTextColor(FOLLOWED_TEXT_COLOR)
             } else {
-                binding.textAction.text = context.getString(R.string.follow)
                 binding.textAction.setBackgroundResource(R.drawable.bg_follow_btn_follow)
                 binding.textAction.setTextColor(android.graphics.Color.WHITE)
             }

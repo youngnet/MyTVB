@@ -25,6 +25,7 @@ import com.mytvb.ui.dialog.VideoCardMenuDialog
 class DynamicVideoAdapter(
     private val onItemClick: (VideoModel) -> Unit,
     onItemFocused: (Int) -> Unit,
+    onTopEdgeUp: (() -> Boolean)? = null,
     onLeftEdge: (() -> Boolean)? = null,
     onRightEdge: (() -> Boolean)? = null,
     onItemFocusedWithView: ((View, Int) -> Unit)? = null,
@@ -38,6 +39,7 @@ class DynamicVideoAdapter(
         setShowLoadMore(false)
         this.onItemFocused = onItemFocused
         this.onItemFocusedWithView = onItemFocusedWithView
+        this.onTopEdgeUp = onTopEdgeUp
         this.onLeftEdge = onLeftEdge
         this.onRightEdge = onRightEdge
         this.onItemDpad = onItemDpad
@@ -77,6 +79,7 @@ class DynamicVideoAdapter(
     internal fun installEdgeNavigation(holder: ViewHolder) {
         VideoCardFocusHelper.bindSidebarExit(
             view = holder.itemView,
+            onTopEdgeUp = onTopEdgeUp,
             onLeftEdge = onLeftEdge,
             onRightEdge = onRightEdge,
             handleListDpadDown = false,

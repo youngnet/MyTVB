@@ -31,6 +31,7 @@ object FirstScreenRenderer {
         val renderToken = Any()
         cancelPendingAppend(recyclerView, page, "new_render")
         recyclerView.setTag(R.id.tag_first_screen_render_token, renderToken)
+        fun current() = recyclerView.getTag(R.id.tag_first_screen_render_token) === renderToken
         if (items.isEmpty()) {
             setItems(emptyList()) {}
             return
@@ -55,7 +56,8 @@ object FirstScreenRenderer {
             batchStartMs,
             "first=${firstBatch.size} total=${items.size} source=$source"
         )
-        setItems(firstBatch) {
+        setItems(firstBatch) committed@{
+            if (!current()) return@committed
             PagePerfLogger.mark(
                 page,
                 "first_screen_commit",
@@ -63,6 +65,7 @@ object FirstScreenRenderer {
                 "first=${firstBatch.size} total=${items.size} source=$source"
             )
             onFirstBatchCommitted?.invoke(firstBatch.size)
+            if (!current()) return@committed
             logFirstFrame(
                 recyclerView = recyclerView,
                 page = page,
@@ -70,9 +73,11 @@ object FirstScreenRenderer {
                 startMs = startMs,
                 itemCount = firstBatch.size,
                 source = source,
-                onLogged = {
+                onLogged = logged@{
+                    if (!current()) return@logged
                     onFirstFrame?.invoke()
-                    if (canBatch) {
+                    // 回调也可能触发新一轮渲染。旧任务不能替换新列表已经排队的追加。
+                    if (canBatch && current()) {
                         scheduleAppendRest(
                             recyclerView = recyclerView,
                             page = page,

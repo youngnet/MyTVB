@@ -148,6 +148,7 @@ class LivePlayerFragment : Fragment() {
         arguments?.let { args ->
             roomId = args.getLong(ARG_ROOM_ID, -1L)
         }
+        binding.playerView.enableTvLiveControls()
         setupPlayer()
         setupObservers()
         if (BuildConfig.DEBUG) {
@@ -389,7 +390,7 @@ class LivePlayerFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.selectedQuality.collect { quality ->
                 quality?.let {
-                    binding.playerView.selectLiveQuality(it.qn)
+                    binding.playerView.selectLiveQuality(it)
                 }
             }
         }

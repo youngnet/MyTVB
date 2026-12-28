@@ -1,10 +1,8 @@
 package com.mytvb.feature.player.view
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
-import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -12,8 +10,6 @@ import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
 import androidx.media3.common.Player
-import com.mytvb.core.ui.image.SimpleDisposable
-import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.R
 import com.mytvb.model.player.VideoSnapshotData
 import com.mytvb.core.common.format.NumberUtils
@@ -54,11 +50,7 @@ class SeekOverlayView @JvmOverloads constructor(
     private var showBottomProgress = true
     private var persistentBottomProgressEnabled = false
     private var lastSwipeTargetPositionMs = 0L
-    private var currentPreviewFrameKey: String? = null
-    private var lastQuantizedFrameMs: Long = -1L
-    private var previewRequestToken = 0
-    private var currentPreviewDisposable: SimpleDisposable? = null
-    private val previewBitmapCache = object : LruCache<String, Bitmap>(24) {}
+    private val previewLoader: SeekPreviewLoader
 
     private val hideOverlayRunnable = Runnable {
         hideOverlayImmediately()
@@ -86,6 +78,7 @@ class SeekOverlayView @JvmOverloads constructor(
         val view = LayoutInflater.from(context).inflate(R.layout.seek_overlay_content, this, true)
         rootConstraintLayout = view.findViewById(R.id.root_constraint_layout)
         secondsView = view.findViewById(R.id.seconds_view)
+        previewLoader = SeekPreviewLoader(context, prefetch = false, display = secondsView::showPreviewBitmap)
         circleClipTapView = view.findViewById(R.id.circle_clip_tap_view)
 
         if (attrs != null) {
@@ -155,10 +148,12 @@ class SeekOverlayView @JvmOverloads constructor(
     }
 
     fun setSeekPreviewSnapshot(snapshot: VideoSnapshotData?) {
-        previewSnapshot = snapshot
-        if (snapshot == null) {
-            cancelPreviewRequest(resetFrameKey = true)
-        } else if (swipePreviewActive && overlayShowing) {
+        if (snapshot !== previewSnapshot) {
+            previewLoader.clear()
+            secondsView.hidePreview()
+            previewSnapshot = snapshot
+        }
+        if (snapshot != null && swipePreviewActive && overlayShowing) {
             requestSwipePreview(lastSwipeTargetPositionMs)
         }
     }
@@ -175,7 +170,7 @@ class SeekOverlayView @JvmOverloads constructor(
 
     fun show(forward: Boolean, x: Float, y: Float) {
         swipePreviewActive = false
-        cancelPreviewRequest(resetFrameKey = true)
+        cancelPreviewRequest()
         removeCallbacks(hideOverlayRunnable)
         ensureOverlayVisible(
             displayMode = DisplayMode.EXCLUSIVE,
@@ -210,7 +205,7 @@ class SeekOverlayView @JvmOverloads constructor(
         val shouldForward = callback?.shouldForward(currentPlayer, currentPlayerView, x) ?: return
         val wasShowing = overlayShowing
         swipePreviewActive = false
-        cancelPreviewRequest(resetFrameKey = true)
+        cancelPreviewRequest()
         ensureOverlayVisible(
             displayMode = DisplayMode.EXCLUSIVE,
             showBottomProgress = !persistentBottomProgressEnabled
@@ -259,13 +254,14 @@ class SeekOverlayView @JvmOverloads constructor(
         deltaMs: Long,
         showBottomProgress: Boolean,
         showThumbnails: Boolean = true,
-        seekSeconds: Int = 0
+        seekSeconds: Int = 0,
+        showCenterIndicator: Boolean = true
     ) {
         val forward = deltaMs >= 0L
         val directionChanged = secondsView.isForward != forward
         val wasShowing = overlayShowing
 
-        swipePreviewActive = showThumbnails
+        swipePreviewActive = showThumbnails && showCenterIndicator
         lastSwipeTargetPositionMs = targetPositionMs
         removeCallbacks(hideOverlayRunnable)
         ensureOverlayVisible(
@@ -274,6 +270,14 @@ class SeekOverlayView @JvmOverloads constructor(
         )
         circleClipTapView.cancelAndHide()
         resetSecondsViewPosition()
+
+        if (!showCenterIndicator) {
+            secondsView.cancel()
+            secondsView.visibility = View.INVISIBLE
+            cancelPreviewRequest()
+            updateProgress(targetPositionMs, durationMs)
+            return
+        }
 
         if (!wasShowing || directionChanged || secondsView.visibility != View.VISIBLE) {
             startIndicatorAnimation(forward = forward, layout = IndicatorLayoutMode.CENTER)
@@ -295,7 +299,7 @@ class SeekOverlayView @JvmOverloads constructor(
         if (showThumbnails) {
             requestSwipePreview(targetPositionMs)
         } else {
-            cancelPreviewRequest(resetFrameKey = true)
+            cancelPreviewRequest()
         }
     }
 
@@ -316,7 +320,7 @@ class SeekOverlayView @JvmOverloads constructor(
         val wasShowing = overlayShowing
 
         swipePreviewActive = false
-        cancelPreviewRequest(resetFrameKey = true)
+        cancelPreviewRequest()
         removeCallbacks(hideOverlayRunnable)
         ensureOverlayVisible(
             displayMode = DisplayMode.EXCLUSIVE,
@@ -379,7 +383,7 @@ class SeekOverlayView @JvmOverloads constructor(
         val wasShowing = overlayShowing
 
         swipePreviewActive = false
-        cancelPreviewRequest(resetFrameKey = true)
+        cancelPreviewRequest()
         removeCallbacks(hideOverlayRunnable)
         ensureOverlayVisible(
             displayMode = DisplayMode.EXCLUSIVE,
@@ -419,90 +423,26 @@ class SeekOverlayView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(hideOverlayRunnable)
-        cancelPreviewRequest(resetFrameKey = true)
-        previewBitmapCache.evictAll()
+        swipePreviewActive = false
+        previewLoader.clear()
+        secondsView.hidePreview()
         secondsView.cancel()
         super.onDetachedFromWindow()
     }
 
     private fun requestSwipePreview(targetPositionMs: Long) {
-        val snapshot = previewSnapshot ?: run {
-            showPreviewLoadingIndicator()
-            return
-        }
-
-        val quantizedMs = snapshot.quantizeToFrameMs(targetPositionMs)
-        if (quantizedMs != null && quantizedMs == lastQuantizedFrameMs) {
-            return
-        }
-        if (quantizedMs != null) {
-            lastQuantizedFrameMs = quantizedMs
-        }
-
-        val frame = snapshot.resolveFrame(targetPositionMs) ?: run {
-            showPreviewLoadingIndicator()
-            return
-        }
-        if (frame.cacheKey == currentPreviewFrameKey) {
-            return
-        }
-        currentPreviewFrameKey = frame.cacheKey
-
-        previewBitmapCache.get(frame.cacheKey)?.let { cachedBitmap ->
-            secondsView.showPreviewBitmap(cachedBitmap)
-            return
-        }
-
-        if (!secondsView.hasPreviewBitmap()) {
-            showPreviewLoadingIndicator()
-        }
-        val requestToken = ++previewRequestToken
-        currentPreviewDisposable?.dispose()
-        currentPreviewDisposable = ImageLoader.loadBitmap(
-            context = context,
-            url = frame.imageUrl,
-            applyBilibiliHeaders = true,
-            // 雪碧图是 jpg 视频帧截图（不透明），RGB_565 单张减半内存；
-            // decodeMaxSide 保持 0：单帧 160×90 级别小于预览卡显示尺寸（558×315dip 级别），
-            // 降采样只会更糊，且采样会让裁帧原始坐标错位
-            rgb565 = true,
-            onSuccess = { resource ->
-                if (requestToken != previewRequestToken || !swipePreviewActive) {
-                    return@loadBitmap
-                }
-                val croppedBitmap = cropFrameBitmap(resource, frame)
-                previewBitmapCache.put(frame.cacheKey, croppedBitmap)
-                secondsView.showPreviewBitmap(croppedBitmap)
-            },
-            onFailed = {
-                if (requestToken == previewRequestToken && swipePreviewActive && !secondsView.hasPreviewBitmap()) {
-                    showPreviewLoadingIndicator()
-                }
-            }
-        )
-    }
-
-    private fun cropFrameBitmap(source: Bitmap, frame: VideoSnapshotData.Frame): Bitmap {
-        val boundedX = frame.offsetX.coerceIn(0, (source.width - 1).coerceAtLeast(0))
-        val boundedY = frame.offsetY.coerceIn(0, (source.height - 1).coerceAtLeast(0))
-        val boundedWidth = frame.width.coerceAtMost(source.width - boundedX).coerceAtLeast(1)
-        val boundedHeight = frame.height.coerceAtMost(source.height - boundedY).coerceAtLeast(1)
-        return Bitmap.createBitmap(source, boundedX, boundedY, boundedWidth, boundedHeight)
-    }
-
-    private fun showPreviewLoadingIndicator() {
+        val snapshot = previewSnapshot
+        if (snapshot != null && previewLoader.show(
+                snapshot, targetPositionMs, redraw = !secondsView.hasPreviewBitmap()
+            )) return
+        // 切到不同图片或等待元数据时，不要把旧帧留在新时间旁。
+        if (secondsView.hasPreviewBitmap()) secondsView.hidePreview()
         secondsView.showPreviewLoading()
         secondsView.ensureIndicatorLoop()
     }
 
-    private fun cancelPreviewRequest(resetFrameKey: Boolean) {
-        previewRequestToken += 1
-        currentPreviewDisposable?.dispose()
-        currentPreviewDisposable = null
-        if (resetFrameKey) {
-            currentPreviewFrameKey = null
-            lastQuantizedFrameMs = -1L
-        }
+    private fun cancelPreviewRequest() {
+        previewLoader.cancel()
         secondsView.hidePreview()
     }
 
@@ -534,7 +474,7 @@ class SeekOverlayView @JvmOverloads constructor(
         swipePreviewActive = false
         overlayShowing = false
         showBottomProgress = true
-        cancelPreviewRequest(resetFrameKey = true)
+        cancelPreviewRequest()
         circleClipTapView.cancelAndHide()
         secondsView.cancel()
         secondsView.setSeekText(0)

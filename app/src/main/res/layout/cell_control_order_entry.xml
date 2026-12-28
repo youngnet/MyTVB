@@ -4,10 +4,10 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/click_view"
+    style="@style/ControlOrderRow"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minHeight="@dimen/px80"
-    android:background="@drawable/cell_control_order_entry_background"
     android:clickable="true"
     android:focusable="true"
     android:longClickable="true"
@@ -18,9 +18,9 @@
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_index"
+        style="@style/OrderEntryText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="?android:attr/textColorPrimary"
         android:textSize="@dimen/px30"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -29,12 +29,12 @@
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_name"
+        style="@style/OrderEntryText"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/px15"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="?android:attr/textColorPrimary"
         android:textSize="@dimen/px30"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/tv_arrow"
@@ -43,10 +43,10 @@
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_arrow"
+        style="@style/OrderEntryText.Mark"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/control_bar_order_arrow"
-        android:textColor="?attr/colorAccent"
         android:textSize="@dimen/px34"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"

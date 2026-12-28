@@ -25,8 +25,6 @@ import androidx.media3.ui.TimeBar
 import com.mytvb.R
 import com.mytvb.feature.player.sponsor.SponsorSegment
 import com.mytvb.feature.player.viewpoint.NormalizedViewPointSegment
-import java.util.Formatter
-import java.util.Locale
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.max
@@ -77,10 +75,9 @@ class DefaultTimeBar @JvmOverloads constructor(
     private val scrubberDrawable: Drawable?
     private val scrubberPadding: Int
 
-    private val formatBuilder = StringBuilder()
-
     private var duration: Long = C.TIME_UNSET
     private var position: Long = 0
+    private var hasProgressDescription = false
     private var bufferedPosition: Long = 0
 
     private var scrubbing: Boolean = false
@@ -90,6 +87,8 @@ class DefaultTimeBar @JvmOverloads constructor(
     private val drawnScrubber = Rect()
     private val drawnBuffered = Rect()
     private val drawnUnplayed = Rect()
+    private val windowLocation = IntArray(2)
+    internal var tvSeekPreviewEnabled = false
     private val touchTarget = Rect()
     private var gestureExclusionRect: Rect? = null
 
@@ -213,11 +212,13 @@ class DefaultTimeBar @JvmOverloads constructor(
     }
 
     override fun setPosition(position: Long) {
-        if (this.position == position) {
-            return
-        }
+        if (hasProgressDescription && this.position == position) return
+        val changeDescription = !hasProgressDescription || this.position / 1000 != position / 1000
         this.position = position
-        updateContentDescription()
+        if (changeDescription) {
+            hasProgressDescription = true
+            contentDescription = getProgressText()
+        }
         invalidate()
     }
 
@@ -282,6 +283,34 @@ class DefaultTimeBar @JvmOverloads constructor(
         }
     }
 
+    private val trackTop: Int
+        get() = if (barGravity == 1) height - paddingBottom - barHeight else height / 2 - barHeight / 2
+
+    /** 横屏预览跟随实际滑块轨道，不能用包含两端留白和触摸热区的整块 View。 */
+    internal fun getTrackBoundsInWindow(out: Rect): Boolean {
+        if (!isAttachedToWindow || width <= 0 || height <= 0) return false
+        getLocationInWindow(windowLocation)
+        if (tvSeekPreviewEnabled) {
+            out.set(paddingLeft + scrubberPadding, trackTop, width - paddingRight - scrubberPadding, trackTop + barHeight)
+        } else {
+            out.set(0, 0, width, height)
+        }
+        out.offset(windowLocation[0], windowLocation[1])
+        return !out.isEmpty
+    }
+
+    private fun drawTrack(canvas: Canvas, bounds: Rect, paint: Paint) {
+        if (tvSeekPreviewEnabled) {
+            val radius = bounds.height() / 2f
+            canvas.drawRoundRect(
+                bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(),
+                radius, radius, paint
+            )
+        } else {
+            canvas.drawRect(bounds, paint)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         canvas.save()
 
@@ -293,19 +322,8 @@ class DefaultTimeBar @JvmOverloads constructor(
             return
         }
 
-        val barTop: Int
-        val barBottom: Int
-        when (barGravity) {
-            1 -> {
-                barBottom = height - paddingBottom
-                barTop = barBottom - barHeight
-            }
-            else -> {
-                val barCenterY = height / 2
-                barTop = barCenterY - barHeight / 2
-                barBottom = barTop + barHeight
-            }
-        }
+        val barTop = trackTop
+        val barBottom = barTop + barHeight
 
         // 焦点态轨道上下各加宽（TV 焦点提示；对称扩展，播放头中心不变）。
         // 1dp 观感不足，用户要求再加粗 → 2dp
@@ -319,7 +337,8 @@ class DefaultTimeBar @JvmOverloads constructor(
         drawnScrubber.set(barLeft, drawnBarTop, barLeft, drawnBarBottom)
 
         if (duration > 0) {
-            val playedProgress = position.toFloat() / duration
+            val fillPosition = if (tvSeekPreviewEnabled && scrubbing) scrubberPosition else position
+            val playedProgress = fillPosition.toFloat() / duration
             drawnPosition.right = barLeft + (barWidth * playedProgress).toInt()
 
             val bufferedProgress = bufferedPosition.toFloat() / duration
@@ -327,23 +346,25 @@ class DefaultTimeBar @JvmOverloads constructor(
 
             val scrubberProgress = if (scrubbing) scrubberPosition.toFloat() / duration else playedProgress
             drawnScrubber.right = barLeft + (barWidth * scrubberProgress).toInt()
+            if (tvSeekPreviewEnabled) {
+                drawnPosition.right = drawnPosition.right.coerceIn(barLeft, barRight)
+                drawnBuffered.right = drawnBuffered.right.coerceIn(barLeft, barRight)
+            }
         }
 
-        canvas.drawRect(drawnUnplayed, unplayedPaint)
+        drawTrack(canvas, drawnUnplayed, unplayedPaint)
 
         if (drawnBuffered.width() > 0) {
             val bufferedLeft = max(drawnPosition.right, drawnUnplayed.left)
             if (drawnBuffered.right > bufferedLeft) {
-                canvas.drawRect(
-                    bufferedLeft.toFloat(), drawnBarTop.toFloat(),
-                    drawnBuffered.right.toFloat(), drawnBarBottom.toFloat(),
-                    bufferedPaint
-                )
+                // 白色播放段不透明，缓冲段可从左端铺到下层，避免圆角接缝。
+                if (!tvSeekPreviewEnabled) drawnBuffered.left = bufferedLeft
+                drawTrack(canvas, drawnBuffered, bufferedPaint)
             }
         }
 
         if (drawnPosition.width() > 0) {
-            canvas.drawRect(drawnPosition, playedPaint)
+            drawTrack(canvas, drawnPosition, playedPaint)
         }
 
         // 空降助手标记：在进度之上、进度条头之下绘制。
@@ -507,6 +528,8 @@ class DefaultTimeBar @JvmOverloads constructor(
                     parent?.requestDisallowInterceptTouchEvent(true)
                     lastScrubX = event.x
                     val pos = getPositionForX(tempPoint.x)
+                    // 首次接触就按本次手指位置取帧，避免先请求上次停留的画面。
+                    if (tvSeekPreviewEnabled) scrubberPosition = pos
                     setScrubbing(true)
                     updateScrubberPosition(pos)
                     invalidate()
@@ -586,8 +609,11 @@ class DefaultTimeBar @JvmOverloads constructor(
         return (progress * duration).toLong()
     }
 
-    private fun updateContentDescription() {
-        contentDescription = getProgressText()
+    override fun onDetachedFromWindow() {
+        // 离开窗口后不能再由方向键的延迟提交触发跳转。
+        stopScrubbing(canceled = true)
+        scrubberAnimator.cancel()
+        super.onDetachedFromWindow()
     }
 
     private fun getProgressText(): String {

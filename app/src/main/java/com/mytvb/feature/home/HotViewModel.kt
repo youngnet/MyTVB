@@ -2,7 +2,8 @@ package com.mytvb.feature.home
 
 import android.content.Context
 import com.mytvb.R
-import com.mytvb.model.video.VideoModel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 class HotViewModel(
     private val repository: HotFeedRepository,
@@ -14,26 +15,24 @@ class HotViewModel(
         private const val PAGE_SIZE = 24
     }
 
+    private var nextAppIdx = 0L
+
     override suspend fun fetchPage(
         page: Int,
         replace: Boolean,
         fromInitial: Boolean,
         fromRefresh: Boolean
     ): Result<FetchedPage> {
-        return repository.loadNetworkPage(page = page, pageSize = PAGE_SIZE)
+        return repository.loadNetworkPage(page = page, pageSize = PAGE_SIZE, after = nextAppIdx)
             .map { result ->
-                FetchedPage(
-                    items = filterForDisplay(result.items),
-                    hasMore = result.hasMore
-                )
+                val items = filterForDisplay(result.items)
+                currentCoroutineContext().ensureActive()
+                nextAppIdx = result.nextAppIdx
+                FetchedPage(items, result.hasMore)
             }
     }
 
     override fun errorMessage(throwable: Throwable): String {
         return throwable.message ?: appContext.getString(R.string.home_hot_load_failed)
-    }
-
-    override suspend fun writeCache(items: List<VideoModel>) {
-        repository.writeCache(repository.trimCacheItems(items))
     }
 }

@@ -532,7 +532,7 @@ class HongguoFeedPage : Fragment(), HongguoPageFocus {
                 val selectedId = selectedFilters[row.type]
                 val selectedName = row.items.firstOrNull { it.id == selectedId }?.name
                     ?: getString(R.string.hongguo_filter_all)
-                text.text = "${row.name}·$selectedName"
+                text.text = getString(R.string.hongguo_selected_filter, row.name, selectedName)
                 text.isSelected = selectedId != null
                 // 筛选 chip 竖向逃逸：UP 直接回顶部 tab（topEdgeExit 分流分类页子档），
                 // DOWN 落第一张卡；左右走横向列表框架自然导航。

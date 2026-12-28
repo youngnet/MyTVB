@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 与 loadSeriesCover 裁切的圆角一致，描边画在封面内侧。 -->
+    <item android:state_focused="true">
+        <shape>
+            <corners android:radius="@dimen/px15"/>
+            <stroke android:width="@dimen/px6" android:color="@android:color/white"/>
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape>
+            <solid android:color="#24FFFFFF"/>
+            <corners android:radius="@dimen/px15"/>
+            <stroke android:width="@dimen/px6" android:color="@android:color/white"/>
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent"/>
+</selector>

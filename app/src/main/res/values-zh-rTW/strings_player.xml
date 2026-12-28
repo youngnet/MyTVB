@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="player_vod_episode_index">第 %1$d 集</string>
+    <string name="player_choice_countdown">%1$d 秒</string>
+    <string name="player_episodes_count">選集(%1$d)</string>
+    <string name="player_chapter_position">影片章節(%1$d/%2$d)</string>
     <!-- 播放器：載入/播放錯誤 -->
     <string name="player_load_failed">載入失敗</string>
     <string name="player_error_all_routes_unavailable">目前畫質下所有線路與編碼器都不可用</string>
@@ -28,7 +32,7 @@
     <string name="player_charge_ended_hint">試看結束，充電後可繼續觀看</string>
 
     <!-- 播放器：推薦/連播/選集 -->
-    <string name="player_loading_recommendations">載入推薦中...</string>
+    <string name="player_loading_recommendations">載入推薦中…</string>
     <string name="player_repeat_mode_one">單集循環</string>
     <string name="player_repeat_mode_all">順序播放</string>
     <string name="player_no_episodes_toast">目前暫無可選分集</string>

@@ -22,6 +22,7 @@ import com.mytvb.network.cookie.CookieManager
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
+import com.mytvb.network.security.EncryptedFields
 import com.mytvb.network.security.BiliTokens.KEY_REFRESH_TOKEN
 import com.mytvb.network.security.BiliTokens.KEY_APP_ACCESS_TOKEN
 import com.mytvb.network.security.BiliTokens.KEY_APP_REFRESH_TOKEN
@@ -38,6 +39,7 @@ object NetworkManager {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
     private const val KEY_CURRENT_UA = "currentUA"
     private const val AUTH_INVALID_CODE = -101
+    private lateinit var secrets: EncryptedFields
     private lateinit var tokens: android.content.SharedPreferences
     private const val KEY_HTTP_CACHE_SCHEMA = "http_cache_schema"
     private const val KEY_SESSION_HEALTH_CHECK_TS = "session_health_check_ts"
@@ -173,7 +175,8 @@ object NetworkManager {
             refreshUserAgent = ::refreshUserAgent,
             syncUserSession = ::syncUserSession,
             refreshTokenProvider = { getRefreshToken() },
-            refreshTokenSaver = { token -> saveRefreshToken(token) },
+            ownerVersion = sessionOwnerVersion::get,
+            refreshTokenSaver = ::saveRefreshIfCurrent,
             updateWbiKeys = { img, sub -> sessionStore.setWbiInfo(img, sub) }
         )
     }
@@ -186,11 +189,17 @@ object NetworkManager {
             val applicationContext = context.applicationContext
             appContext = applicationContext
             tokens = BiliTokens.open(applicationContext)
-            internalCookieManager.init(applicationContext, syncWebViewCookies)
+            secrets = EncryptedFields(tokens)
+            val loggedOut = tokens.getBoolean(BiliTokens.LOGGED_OUT, false)
+            if (loggedOut) clearStoredCredentials()
+            else secrets.upgradeLegacy(KEY_REFRESH_TOKEN, KEY_APP_ACCESS_TOKEN, KEY_APP_REFRESH_TOKEN)
+            internalCookieManager.init(applicationContext, syncWebViewCookies && !loggedOut)
             userAgentStore.init(applicationContext)
-            sessionStore.initPersistence(
-                applicationContext.getSharedPreferences("network_session_store", Context.MODE_PRIVATE)
-            )
+            val sessionPrefs = applicationContext.getSharedPreferences("network_session_store", Context.MODE_PRIVATE)
+            if ((loggedOut || !internalCookieManager.hasSessionCookie()) && sessionPrefs.contains("user_info_json")) {
+                sessionPrefs.edit().remove("user_info_json").apply()
+            }
+            sessionStore.initPersistence(sessionPrefs)
             com.mytvb.network.session.RequestSessionScope.configure {
                 val info = sessionStore.getUserInfo()
                 listOf(
@@ -296,10 +305,15 @@ object NetworkManager {
         return sessionStore.sessionState.value
     }
 
-    fun clearUserSession(clearCookies: Boolean = true, reason: String = "unknown") {
+    @Synchronized fun clearUserSession(clearCookies: Boolean = true, reason: String = "unknown") {
         sessionOwnerVersion.incrementAndGet()
         com.mytvb.network.session.RequestSessionScope.invalidate()
         val hadSession = sessionStore.getUserInfo() != null || internalCookieManager.hasSessionCookie()
+        if (clearCookies) {
+            // Persist a tombstone before clearing the two stores. A crash in between must fail closed.
+            tokens.edit().putBoolean(BiliTokens.LOGGED_OUT, true).putBoolean("migrated", true)
+                .putBoolean("voucher_migrated", true).commit()
+        }
         sessionStore.clearUserSession()
         resetSessionLifecycleState(clearCookies = clearCookies, reason = reason)
         // cookie 可能刚被清掉，重新对齐 CookieOnly/LoggedOut 区分
@@ -397,85 +411,83 @@ object NetworkManager {
     private fun resetSessionLifecycleState(clearCookies: Boolean, reason: String) {
         if (clearCookies) {
             internalCookieManager.clearCookies()
-            clearRefreshToken()
-            clearAppToken()
+            clearStoredCredentials()
         }
         securityCoordinator.resetRuntimeState()
     }
 
-    private fun getRefreshToken(): String? {
-        return runCatching {
-            tokens.getString(KEY_REFRESH_TOKEN, null)
-                ?.let(com.mytvb.network.security.SessionStorageCipher::decrypt)
-                ?.takeIf { it.isNotBlank() }
-        }.getOrNull()
+    private fun clearStoredCredentials() {
+        secrets.cancelPending()
+        if (listOf(KEY_REFRESH_TOKEN, KEY_APP_ACCESS_TOKEN, KEY_APP_REFRESH_TOKEN, KEY_APP_TOKEN_EXPIRES_AT,
+                BiliTokens.VOUCHER, BiliTokens.VOUCHER_TIME).none(tokens::contains)) return
+        tokens.edit().remove(KEY_REFRESH_TOKEN).remove(KEY_APP_ACCESS_TOKEN)
+            .remove(KEY_APP_REFRESH_TOKEN).remove(KEY_APP_TOKEN_EXPIRES_AT)
+            .remove(BiliTokens.VOUCHER).remove(BiliTokens.VOUCHER_TIME).commit()
     }
 
-    private fun saveRefreshToken(token: String) {
-        runCatching {
-            val stored = com.mytvb.network.security.SessionStorageCipher.encrypt(token) ?: token
-            tokens.edit().putString(KEY_REFRESH_TOKEN, stored).apply()
-        }.onFailure {
-            AppLog.e(TAG, "saveRefreshToken failed: ${it.message}")
-        }
+    fun voucher(): String? {
+        if (!::secrets.isInitialized) return null
+        // Never offer yesterday's challenge for a new verification attempt.
+        if (System.currentTimeMillis() - voucherSavedAt() !in 0L until 24 * 60 * 60_000L) return null
+        return secrets.read(BiliTokens.VOUCHER)
     }
 
-    private fun clearRefreshToken() {
-        runCatching {
-            tokens.edit().remove(KEY_REFRESH_TOKEN).apply()
-        }
+    fun voucherSavedAt(): Long = if (::secrets.isInitialized) secrets.number(BiliTokens.VOUCHER_TIME) else 0L
+
+    fun saveVoucher(value: String?) {
+        secrets.save(BiliTokens.VOUCHER, mapOf(BiliTokens.VOUCHER to value),
+            mapOf(BiliTokens.VOUCHER_TIME to value?.let { System.currentTimeMillis() }))
     }
 
-    fun clearWebRefreshToken() {
-        clearRefreshToken()
+    private fun getRefreshToken() = secrets.read(KEY_REFRESH_TOKEN)
+
+    private fun saveRefreshToken(token: String?) {
+        secrets.save(KEY_REFRESH_TOKEN, mapOf(KEY_REFRESH_TOKEN to token))
     }
 
-    /**
-     * app 端 access_token（TV 扫码登录的 token_info 下发），过期或缺失返回空串。
-     * 供 app 侧接口（x/v2/feed/index 等）作为 access_key 使用。
-     */
+    @Synchronized private fun saveRefreshIfCurrent(owner: Long, token: String): Boolean {
+        if (owner != sessionOwnerVersion.get() || !isLoggedIn()) return false
+        saveRefreshToken(token)
+        return true
+    }
+
     fun getAppAccessToken(): String {
-        return runCatching {
-            val expiresAt = tokens.getLong(KEY_APP_TOKEN_EXPIRES_AT, 0L)
-            if (expiresAt in 1 until System.currentTimeMillis()) {
-                AppLog.i(TAG, "app access_token expired at $expiresAt, ignore")
-                ""
-            } else {
-                tokens.getString(KEY_APP_ACCESS_TOKEN, null)
-                    ?.let(com.mytvb.network.security.SessionStorageCipher::decrypt)
-                    .orEmpty()
-            }
-        }.getOrNull().orEmpty()
+        if (!::secrets.isInitialized) return ""
+        if (secrets.number(KEY_APP_TOKEN_EXPIRES_AT) in 1 until System.currentTimeMillis()) return ""
+        return secrets.read(KEY_APP_ACCESS_TOKEN).orEmpty()
     }
 
-    fun saveAppToken(accessToken: String, refreshToken: String, expiresInSec: Long) {
-        runCatching {
-            // 留 1 天提前量，避免拿临界有效 token 打请求
-            val usableMs = (expiresInSec - 24L * 60 * 60) * 1000
-            tokens.edit().putString(
-                KEY_APP_ACCESS_TOKEN,
-                com.mytvb.network.security.SessionStorageCipher.encrypt(accessToken) ?: accessToken
-            ).putString(
-                KEY_APP_REFRESH_TOKEN,
-                com.mytvb.network.security.SessionStorageCipher.encrypt(refreshToken) ?: refreshToken
-            ).putLong(
-                KEY_APP_TOKEN_EXPIRES_AT,
-                if (usableMs > 0) System.currentTimeMillis() + usableMs else 0L
-            ).apply()
-        }.onFailure {
-            AppLog.e(TAG, "saveAppToken failed: ${it.message}")
-        }
+    private fun saveAppToken(accessToken: String, refreshToken: String, expiresInSec: Long) {
+        val usableMs = (expiresInSec - 24L * 60 * 60) * 1000
+        secrets.save(KEY_APP_ACCESS_TOKEN,
+            mapOf(KEY_APP_ACCESS_TOKEN to accessToken, KEY_APP_REFRESH_TOKEN to refreshToken),
+            mapOf(KEY_APP_TOKEN_EXPIRES_AT to if (usableMs > 0) System.currentTimeMillis() + usableMs else 0L))
     }
 
-    private fun clearAppToken() {
-        runCatching {
-            tokens.edit().remove(KEY_APP_ACCESS_TOKEN).remove(KEY_APP_REFRESH_TOKEN)
-                .remove(KEY_APP_TOKEN_EXPIRES_AT).apply()
+    internal fun loginOwner() = sessionOwnerVersion.get()
+
+    /** Check the owner again after polling. A killed process must never pair two different accounts. */
+    @Synchronized internal fun acceptTvLogin(
+        owner: Long, cookies: List<okhttp3.Cookie>, token: com.mytvb.model.user.TvTokenInfo?
+    ): Boolean? {
+        if (owner != sessionOwnerVersion.get() || cookies.none {
+                it.name == "SESSDATA" && it.value.isNotBlank() && it.expiresAt > System.currentTimeMillis()
+            }) return null
+        sessionOwnerVersion.incrementAndGet()
+        val marked = tokens.edit().putBoolean(BiliTokens.LOGGED_OUT, true).putBoolean("migrated", true)
+            .putBoolean("voucher_migrated", true).commit()
+        sessionStore.clearUserSession()
+        clearStoredCredentials()
+        internalCookieManager.replaceLogin(cookies)
+        if (token != null && token.accessToken.isNotBlank()) {
+            saveAppToken(token.accessToken, token.refreshToken, token.expiresIn)
         }
+        val ready = tokens.edit().putBoolean(BiliTokens.LOGGED_OUT, false).commit()
+        sessionStore.refreshSessionState()
+        return marked && ready && internalCookieManager.isPersisted() && !secrets.hasPending()
     }
 
     suspend fun activateAfterLogin() {
-        sessionOwnerVersion.incrementAndGet()
         com.mytvb.network.session.RequestSessionScope.invalidate()
         KoinPlatform.getKoin().get<AppSettingsDataStore>().putLongBlocking(KEY_SESSION_HEALTH_CHECK_TS, 0L)
         securityCoordinator.activateAfterLogin()
@@ -486,10 +498,6 @@ object NetworkManager {
 
     suspend fun ensureWebFingerprintCookies() {
         securityCoordinator.ensureWebFingerprintCookies()
-    }
-
-    fun saveLoginRefreshToken(token: String) {
-        saveRefreshToken(token)
     }
 
     fun getOkHttpClient(): OkHttpClient = internalOkHttpClient

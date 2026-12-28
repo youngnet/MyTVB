@@ -181,9 +181,7 @@ class LiveFragment : BaseFragment<FragmentLiveBinding>(), MainTabFocusTarget, On
         adapter.getCurrentFragment(viewPager.currentItem)?.scrollToTop()
     }
 
-    fun focusCurrentTab(anchorView: View? = view?.findFocus() ?: activity?.currentFocus): Boolean {
-        return binding.tabLayout.focusNearestTabTo(anchorView)
-    }
+    fun focusCurrentTab(): Boolean = tabLayout.focusSelectedTab()
 
     /**
      * BACK 分层（对齐主页 内容→二级tab→侧栏）：
@@ -200,7 +198,7 @@ class LiveFragment : BaseFragment<FragmentLiveBinding>(), MainTabFocusTarget, On
         if (binding.tabLayout.hasFocus()) {
             return (activity as? MainActivity)?.focusSidebarCurrentTab() == true
         }
-        return binding.tabLayout.focusSelectedTab()
+        return focusCurrentTab()
     }
 
     override fun focusEntryFromMainTab(): Boolean {
@@ -211,14 +209,14 @@ class LiveFragment : BaseFragment<FragmentLiveBinding>(), MainTabFocusTarget, On
     override fun focusEntryFromMainTab(anchorView: View?, preferSpatialEntry: Boolean): Boolean {
         AppLog.d("LiveFocus", "focusEntryFromMainTab: anchor=${anchorView?.javaClass?.simpleName} spatial=$preferSpatialEntry page=${viewPager.currentItem}")
         if (preferSpatialEntry && anchorView != null && isVerticallyAlignedWith(anchorView, tabLayout)) {
-            if (focusCurrentTab(anchorView)) {
+            if (tabLayout.focusNearestTabTo(anchorView)) {
                 AppLog.d("LiveFocus", "focusEntryFromMainTab: spatial→tab OK")
                 return true
             }
         }
         val contentHandled = focusCurrentPagePrimaryContent(anchorView, preferSpatialEntry)
         AppLog.d("LiveFocus", "focusEntryFromMainTab: contentHandled=$contentHandled")
-        val handled = contentHandled || focusCurrentTab(anchorView)
+        val handled = contentHandled || focusCurrentTab()
         AppLog.d("LiveFocus", "focusEntryFromMainTab: final=$handled")
         return handled
     }

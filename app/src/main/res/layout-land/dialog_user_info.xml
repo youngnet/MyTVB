@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/tv_setting_dialog_panel"
+    android:clickable="true"
+    android:descendantFocusability="afterDescendants"
+    android:padding="@dimen/px48">
+
+    <View
+        android:id="@+id/view_avatar_ring"
+        android:layout_width="@dimen/px180"
+        android:layout_height="@dimen/px180"
+        android:background="@drawable/bg_avatar_ring"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <com.mytvb.core.ui.image.AvatarBadgeView
+        android:id="@+id/image_avatar"
+        android:layout_width="@dimen/px170"
+        android:layout_height="@dimen/px170"
+        app:layout_constraintBottom_toBottomOf="@id/view_avatar_ring"
+        app:layout_constraintEnd_toEndOf="@id/view_avatar_ring"
+        app:layout_constraintStart_toStartOf="@id/view_avatar_ring"
+        app:layout_constraintTop_toTopOf="@id/view_avatar_ring"
+        app:srcCompat="@drawable/default_avatar" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px40"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="@dimen/px48"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toTopOf="@id/view_info"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/view_avatar_ring"
+        app:layout_constraintTop_toTopOf="@id/view_avatar_ring"
+        app:layout_constraintVertical_chainStyle="packed" />
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/view_info"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px12"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toTopOf="@id/text_coin"
+        app:layout_constraintStart_toStartOf="@id/text_name"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/text_name">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_vip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/spotlight_nav"
+            android:paddingStart="@dimen/px18"
+            android:paddingTop="@dimen/px5"
+            android:paddingEnd="@dimen/px18"
+            android:paddingBottom="@dimen/px5"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="@dimen/px24"
+            android:textStyle="bold" />
+        <com.mytvb.core.ui.user.UserLevelBadgeView
+            android:id="@+id/text_level"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/px34"
+            android:layout_marginStart="@dimen/px16" />
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_coin"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px12"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="@dimen/px26"
+        app:layout_constraintStart_toStartOf="@id/text_name"
+        app:layout_constraintTop_toBottomOf="@id/view_info"
+        app:layout_constraintBottom_toBottomOf="@id/view_avatar_ring" />
+
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/profile_info_bottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierDirection="bottom"
+        app:constraint_referenced_ids="view_avatar_ring,text_coin" />
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/view_stat"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px36"
+        android:orientation="horizontal"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/profile_info_bottom">
+
+        <LinearLayout
+            android:id="@+id/view_stat_following"
+            style="@style/TvProfileControl.Stat">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_following"
+                style="@style/TvProfileLabel.Number" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileLabel"
+                android:text="@string/user_following" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/view_stat_follower"
+            style="@style/TvProfileControl.Stat"
+            android:layout_marginStart="@dimen/px16">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_follower"
+                style="@style/TvProfileLabel.Number" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileLabel"
+                android:text="@string/user_follower" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/view_stat_dynamic"
+            style="@style/TvProfileControl.Stat"
+            android:layout_marginStart="@dimen/px16">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_dynamic"
+                style="@style/TvProfileLabel.Number" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileLabel"
+                android:text="@string/user_dynamic" />
+        </LinearLayout>
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px22"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/view_stat">
+
+        <LinearLayout
+            android:id="@+id/button_view_space"
+            style="@style/TvProfileControl">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                style="@style/TvProfileIcon"
+                app:srcCompat="@drawable/ic_user" />
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileLabel.Action"
+                android:text="@string/my_space" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/button_sign_out"
+            style="@style/TvProfileControl"
+            android:layout_marginStart="@dimen/px16">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                style="@style/TvProfileIcon"
+                app:srcCompat="@drawable/ic_logout" />
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileLabel.Action"
+                android:text="@string/sign_out" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

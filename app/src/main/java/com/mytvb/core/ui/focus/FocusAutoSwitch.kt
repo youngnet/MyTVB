@@ -1,5 +1,6 @@
 package com.mytvb.core.ui.focus
 
+import android.view.View
 import com.mytvb.core.common.settings.AppSettingsDataStore
 
 /**
@@ -21,4 +22,43 @@ object FocusAutoSwitch {
 
     /** 无 appSettings 注入的调用点（如 TabBarView）直接走 Koin。 */
     fun enabled(): Boolean = enabled(org.koin.mp.KoinPlatform.getKoin().get())
+
+    /** 同一行入口共用一个等待任务。离焦后再回来要重新停满 300ms。 */
+    internal class Pending {
+        private var scheduled: Switch? = null
+
+        fun schedule(view: View, select: () -> Unit) {
+            cancel()
+            if (!view.isAttachedToWindow) return
+            val task = Switch(view, select)
+            scheduled = task
+            view.addOnAttachStateChangeListener(task)
+            if (!view.postDelayed(task, DWELL_DELAY_MS)) cancel()
+        }
+
+        fun cancel(view: View? = null) {
+            val task = scheduled ?: return
+            if (view != null && task.view !== view) return
+            scheduled = null
+            task.view.removeCallbacks(task)
+            task.view.removeOnAttachStateChangeListener(task)
+        }
+
+        private inner class Switch(val view: View, val select: () -> Unit) :
+            Runnable, View.OnAttachStateChangeListener {
+            override fun run() {
+                if (scheduled !== this) return
+                scheduled = null
+                view.removeOnAttachStateChangeListener(this)
+                if (view.isAttachedToWindow && view.isShown && view.hasWindowFocus() && view.hasFocus()) {
+                    select()
+                }
+            }
+
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                if (scheduled === this) cancel()
+            }
+        }
+    }
 }

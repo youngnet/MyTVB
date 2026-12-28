@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:paddingBottom="@dimen/px15">
@@ -9,16 +10,15 @@
         android:id="@+id/card_cover"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="@dimen/px30"
-        app:cardBackgroundColor="@android:color/transparent"
-        app:cardCornerRadius="@dimen/px15"
+        app:cardBackgroundColor="#08090D"
+        app:cardCornerRadius="0dp"
         app:cardForegroundColor="@android:color/transparent"
         app:cardElevation="0dp"
         app:enforceMaterialTheme="false"
-        app:layout_constraintDimensionRatio="h,16:9"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="@id/art_bottom"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintWidth_percent="0.35"
         app:strokeColor="@android:color/transparent"
         app:strokeWidth="0dp">
 
@@ -32,21 +32,13 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#80000000" />
+            android:background="@drawable/spotlight_detail_shade" />
 
         <View
-            android:id="@+id/view_play_ring"
-            android:layout_width="@dimen/px105"
-            android:layout_height="@dimen/px105"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_play_ring" />
-
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/icon_play_button"
-            android:layout_width="@dimen/px50"
-            android:layout_height="@dimen/px50"
-            android:layout_gravity="center"
-            app:srcCompat="@drawable/ic_play" />
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/px80"
+            android:layout_gravity="bottom"
+            android:background="@drawable/tv_detail_fade" />
 
         <!-- 充电专属角标（issue#152）：详情接口下发 is_upower_* 字段，贴封面右上角 -->
         <TextView
@@ -62,7 +54,9 @@
             android:text="@string/core_badge_charge_exclusive"
             android:textColor="@android:color/white"
             android:textSize="@dimen/px18"
-            android:visibility="gone" />
+            android:visibility="gone"
+            android:layout_marginTop="@dimen/px40"
+            android:layout_marginEnd="@dimen/px96" />
     </com.google.android.material.card.MaterialCardView>
 
     <View
@@ -70,42 +64,227 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clickable="true"
+        android:contentDescription="@string/spotlight_play"
         android:defaultFocusHighlightEnabled="false"
         android:focusable="true"
-        android:nextFocusDown="@+id/button_like"
+        android:nextFocusDown="@+id/button_uploader"
         android:nextFocusLeft="@id/button_back_1"
-        android:nextFocusRight="@+id/button_uploader"
-        app:layout_constraintBottom_toBottomOf="@+id/card_cover"
-        app:layout_constraintEnd_toEndOf="@+id/card_cover"
-        app:layout_constraintStart_toStartOf="@+id/card_cover"
-        app:layout_constraintTop_toTopOf="@+id/card_cover" />
+        android:nextFocusRight="@+id/button_detail"
+        app:layout_constraintBottom_toBottomOf="@id/card_cover"
+        app:layout_constraintEnd_toEndOf="@id/card_cover"
+        app:layout_constraintStart_toStartOf="@id/card_cover"
+        app:layout_constraintTop_toTopOf="@id/card_cover" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginTop="@dimen/px90"
+        android:maxLines="3"
+        android:ellipsize="end"
+        android:lineSpacingMultiplier="1.1"
+        tools:text="@tools:sample/lorem"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/px56"
+        android:textStyle="bold"
+        app:layout_constraintWidth_percent="0.6"
+        app:layout_constraintStart_toStartOf="@id/card_cover"
+        app:layout_constraintTop_toTopOf="@id/card_cover" />
+
+    <!-- 数据行：官方手机端样式（播放数/弹幕数/发布时间/正在看），图标+数字组合 -->
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/layout_stat_row"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px15"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="@+id/text_title"
+        app:layout_constraintStart_toStartOf="@+id/text_title"
+        app:layout_constraintTop_toBottomOf="@+id/text_title"
+        app:layout_constraintVertical_bias="0.1">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/iv_stat_play"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/px38"
+            android:adjustViewBounds="true"
+            app:srcCompat="@drawable/ic_video_play_count"
+            app:tint="#DDE4EAF5" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_stat_view"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px8"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px28" />
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/iv_stat_comment"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/px38"
+            android:adjustViewBounds="true"
+            android:layout_marginStart="@dimen/px40"
+            app:srcCompat="@drawable/ic_video_danmaku"
+            app:tint="#DDE4EAF5" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_stat_reply"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px8"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px28" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_stat_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px40"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px28" />
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/iv_stat_online"
+            android:layout_width="@dimen/px28"
+            android:layout_height="@dimen/px28"
+            android:layout_marginStart="@dimen/px40"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_player_watching"
+            app:tint="#DDE4EAF5" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_stat_online"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px8"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px28"
+            android:visibility="gone" />
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/layout_desc_row"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px15"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="@+id/text_title"
+        app:layout_constraintStart_toStartOf="@+id/text_title"
+        app:layout_constraintTop_toBottomOf="@+id/layout_stat_row">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_description"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            tools:text="@tools:sample/lorem"
+            android:textColor="#DDE4EAF5"
+            android:textSize="@dimen/px28"
+            android:lineSpacingMultiplier="1.14" />
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <LinearLayout
+        android:id="@+id/view_play_ring"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px32"
+        android:background="@drawable/spotlight_detail_play"
+        android:gravity="center"
+        android:importantForAccessibility="noHideDescendants"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/px40"
+        android:paddingEnd="@dimen/px40"
+        app:layout_constraintStart_toStartOf="@id/text_title"
+        app:layout_constraintTop_toBottomOf="@id/layout_desc_row"
+        android:minHeight="@dimen/px80">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/icon_play_button"
+            android:layout_width="@dimen/px30"
+            android:layout_height="@dimen/px30"
+            android:duplicateParentState="true"
+            app:srcCompat="@drawable/ic_play"
+            app:tint="@color/spotlight_detail_tint" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px15"
+            android:duplicateParentState="true"
+            android:text="@string/spotlight_play"
+            android:textColor="@color/spotlight_detail_tint"
+            android:textSize="@dimen/px30"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/button_detail"
+        style="@style/TvSeriesAction"
+        android:layout_marginStart="@dimen/px24"
+        android:clickable="true"
+        android:nextFocusDown="@id/button_uploader"
+        android:nextFocusLeft="@id/button_play"
+        android:text="@string/detail"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/view_play_ring"
+        app:layout_constraintStart_toEndOf="@id/view_play_ring"
+        app:layout_constraintTop_toTopOf="@id/view_play_ring" />
+
+    <Space
+        android:id="@+id/cover_bottom"
+        android:layout_width="1dp"
+        android:layout_height="@dimen/px80"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/view_play_ring" />
+
+    <!-- 即使没有简介也保留足够的画面。长标题和大字号可继续撑高头图。 -->
+    <Space
+        android:id="@+id/min_art_height"
+        android:layout_width="1dp"
+        android:layout_height="@dimen/px480"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/art_bottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierDirection="bottom"
+        app:constraint_referenced_ids="min_art_height,cover_bottom" />
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/button_like"
         android:layout_width="@dimen/px80"
         android:layout_height="@dimen/px80"
-        android:layout_marginTop="@dimen/px25"
-        android:background="@drawable/bg_hongguo_btn_detail"
+        android:layout_marginTop="@dimen/px16"
+        android:background="@drawable/spotlight_detail_action"
         android:clickable="true"
         android:focusable="true"
-        android:nextFocusLeft="@id/button_back_1"
+        android:nextFocusLeft="@+id/button_follow"
         android:nextFocusRight="@+id/button_coin"
         android:nextFocusUp="@+id/button_play"
         android:padding="@dimen/px20"
         app:layout_constraintTop_toBottomOf="@+id/card_cover"
         app:layout_constraintEnd_toStartOf="@+id/button_coin"
-        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintHorizontal_bias="1"
         app:layout_constraintHorizontal_chainStyle="packed"
         app:layout_constraintStart_toStartOf="@+id/card_cover"
         app:srcCompat="@drawable/ic_like"
-        app:tint="?android:attr/textColorPrimary" />
+        app:tint="?android:attr/textColorPrimary"
+        android:defaultFocusHighlightEnabled="false"
+        android:contentDescription="@string/like" />
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/button_coin"
         android:layout_width="@dimen/px80"
         android:layout_height="@dimen/px80"
         android:layout_marginStart="@dimen/px20"
-        android:background="@drawable/bg_hongguo_btn_detail"
+        android:background="@drawable/spotlight_detail_action"
         android:clickable="true"
         android:focusable="true"
         android:nextFocusLeft="@+id/button_like"
@@ -116,14 +295,16 @@
         app:layout_constraintEnd_toStartOf="@+id/button_favorite"
         app:layout_constraintStart_toEndOf="@+id/button_like"
         app:srcCompat="@drawable/ic_coin"
-        app:tint="?android:attr/textColorPrimary" />
+        app:tint="?android:attr/textColorPrimary"
+        android:defaultFocusHighlightEnabled="false"
+        android:contentDescription="@string/give_coin" />
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/button_favorite"
         android:layout_width="@dimen/px80"
         android:layout_height="@dimen/px80"
         android:layout_marginStart="@dimen/px20"
-        android:background="@drawable/bg_hongguo_btn_detail"
+        android:background="@drawable/spotlight_detail_action"
         android:clickable="true"
         android:focusable="true"
         android:nextFocusLeft="@+id/button_coin"
@@ -131,9 +312,12 @@
         android:padding="@dimen/px20"
         app:layout_constraintTop_toTopOf="@+id/button_like"
         app:layout_constraintEnd_toEndOf="@+id/card_cover"
+        android:layout_marginEnd="@dimen/px96"
         app:layout_constraintStart_toEndOf="@+id/button_coin"
         app:srcCompat="@drawable/ic_favorite"
-        app:tint="?android:attr/textColorPrimary" />
+        app:tint="?android:attr/textColorPrimary"
+        android:defaultFocusHighlightEnabled="false"
+        android:contentDescription="@string/collection" />
 
     <!-- 互动数：点赞/投币/收藏数量，显示在操作图标正下方（issue#142） -->
     <androidx.appcompat.widget.AppCompatTextView
@@ -189,23 +373,31 @@
         android:id="@+id/button_uploader"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px50"
-        android:background="@drawable/cell_background"
+        android:layout_marginEnd="@dimen/px20"
+        android:layout_marginTop="@dimen/px16"
+        app:layout_constrainedWidth="true"
+        android:background="@drawable/spotlight_detail_action"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:nextFocusDown="@+id/button_detail"
-        android:nextFocusLeft="@+id/button_play"
+        android:nextFocusUp="@+id/button_play"
+        android:nextFocusLeft="@id/button_back_1"
         android:nextFocusRight="@+id/button_follow"
         android:paddingEnd="@dimen/px20"
-        app:layout_constraintStart_toEndOf="@+id/card_cover"
-        app:layout_constraintTop_toTopOf="@+id/card_cover">
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintHorizontal_chainStyle="packed"
+        app:layout_constraintStart_toStartOf="@id/card_cover"
+        app:layout_constraintEnd_toStartOf="@id/button_follow"
+        app:layout_constraintTop_toBottomOf="@id/card_cover"
+        android:layout_marginStart="@dimen/px96"
+        android:defaultFocusHighlightEnabled="false"
+        android:minHeight="@dimen/px80">
 
         <com.mytvb.core.ui.image.AvatarBadgeView
             android:id="@+id/image_avatar"
             android:layout_width="@dimen/px70"
             android:layout_height="@dimen/px70"
-            android:layout_marginStart="@dimen/px5"
+            android:layout_marginStart="@dimen/px6"
             android:layout_marginEnd="@dimen/px15"
             app:srcCompat="@drawable/default_avatar" />
 
@@ -256,11 +448,11 @@
         android:id="@+id/button_follow"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_hongguo_btn_detail"
+        android:background="@drawable/spotlight_detail_action"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
-        android:nextFocusDown="@+id/button_detail"
+        android:nextFocusUp="@+id/button_play"
         android:nextFocusLeft="@+id/button_uploader"
         android:nextFocusRight="@+id/button_like"
         android:paddingStart="@dimen/px20"
@@ -268,8 +460,12 @@
         android:paddingEnd="@dimen/px20"
         android:paddingBottom="@dimen/px10"
         app:layout_constraintBottom_toBottomOf="@+id/button_uploader"
-        app:layout_constraintEnd_toEndOf="@+id/text_title"
-        app:layout_constraintTop_toTopOf="@+id/button_uploader">
+        app:layout_constraintStart_toEndOf="@id/button_uploader"
+        app:layout_constraintEnd_toStartOf="@id/button_like"
+        android:layout_marginEnd="@dimen/px20"
+        app:layout_constraintTop_toTopOf="@+id/button_uploader"
+        android:defaultFocusHighlightEnabled="false"
+        android:minHeight="@dimen/px64">
 
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/icon_follow"
@@ -288,149 +484,28 @@
             android:textSize="@dimen/px26" />
     </androidx.appcompat.widget.LinearLayoutCompat>
 
-    <androidx.appcompat.widget.AppCompatTextView
-        android:id="@+id/text_title"
-        android:layout_width="0dp"
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/action_bottom"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px50"
-        android:layout_marginTop="@dimen/px15"
-        android:layout_marginEnd="@dimen/px100"
-        android:lineSpacingMultiplier="1.1"
-        android:text="@string/cell_title_placeholder"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/px40"
-        android:textStyle="bold"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@+id/card_cover"
-        app:layout_constraintTop_toBottomOf="@+id/button_uploader" />
-
-    <!-- 数据行：官方手机端样式（播放数/弹幕数/发布时间/正在看），图标+数字组合 -->
-    <androidx.appcompat.widget.LinearLayoutCompat
-        android:id="@+id/layout_stat_row"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/px15"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        app:layout_constraintEnd_toEndOf="@+id/text_title"
-        app:layout_constraintStart_toStartOf="@+id/text_title"
-        app:layout_constraintTop_toBottomOf="@+id/text_title"
-        app:layout_constraintVertical_bias="0.1">
-
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/iv_stat_play"
-            android:layout_width="wrap_content"
-            android:layout_height="@dimen/px38"
-            android:adjustViewBounds="true"
-            app:srcCompat="@drawable/ic_video_play_count"
-            app:tint="?android:attr/textColorSecondary" />
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/text_stat_view"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/px8"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px28" />
-
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/iv_stat_comment"
-            android:layout_width="wrap_content"
-            android:layout_height="@dimen/px38"
-            android:adjustViewBounds="true"
-            android:layout_marginStart="@dimen/px40"
-            app:srcCompat="@drawable/ic_video_danmaku"
-            app:tint="?android:attr/textColorSecondary" />
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/text_stat_reply"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/px8"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px28" />
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/text_stat_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/px40"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px28" />
-
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/iv_stat_online"
-            android:layout_width="@dimen/px28"
-            android:layout_height="@dimen/px28"
-            android:layout_marginStart="@dimen/px40"
-            android:visibility="gone"
-            app:srcCompat="@drawable/ic_player_watching"
-            app:tint="?android:attr/textColorSecondary" />
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/text_stat_online"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/px8"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px28"
-            android:visibility="gone" />
-    </androidx.appcompat.widget.LinearLayoutCompat>
-
-    <androidx.appcompat.widget.LinearLayoutCompat
-        android:id="@+id/layout_desc_row"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/px15"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        app:layout_constraintEnd_toEndOf="@+id/text_title"
-        app:layout_constraintStart_toStartOf="@+id/text_title"
-        app:layout_constraintTop_toBottomOf="@+id/layout_stat_row">
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/text_description"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/cell_title_placeholder"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="@dimen/px28" />
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/button_detail"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/px15"
-            android:background="@drawable/bg_hongguo_btn_detail"
-            android:clickable="true"
-            android:focusable="true"
-            android:paddingStart="@dimen/px20"
-            android:paddingTop="@dimen/px10"
-            android:paddingEnd="@dimen/px20"
-            android:paddingBottom="@dimen/px10"
-            android:text="@string/detail"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px26"
-            android:visibility="gone" />
-    </androidx.appcompat.widget.LinearLayoutCompat>
+        app:barrierDirection="bottom"
+        app:constraint_referenced_ids="text_like_count,text_coin_count,text_favorite_count,button_uploader,button_follow" />
 
     <com.google.android.flexbox.FlexboxLayout
         android:id="@+id/view_flex_layout"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px30"
+        android:layout_marginTop="@dimen/px18"
         android:descendantFocusability="afterDescendants"
-        android:focusable="true"
-        android:nextFocusLeft="@+id/button_play"
-        android:paddingEnd="@dimen/px20"
+        android:focusable="false"
+        android:nextFocusLeft="@+id/button_uploader"
+        android:paddingEnd="0dp"
         android:paddingBottom="@dimen/px10"
         app:alignItems="center"
         app:flexWrap="wrap"
-        app:layout_constraintBottom_toBottomOf="@+id/button_like"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@+id/button_favorite"
-        app:layout_constraintTop_toTopOf="@+id/button_like" />
+        app:layout_constraintEnd_toEndOf="@id/card_cover"
+        app:layout_constraintStart_toStartOf="@id/card_cover"
+        app:layout_constraintTop_toBottomOf="@id/action_bottom"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginEnd="@dimen/px96" />
 </androidx.constraintlayout.widget.ConstraintLayout>

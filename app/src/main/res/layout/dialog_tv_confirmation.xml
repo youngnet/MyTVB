@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/tv_setting_dialog_panel"
+    android:clickable="true"
+    android:focusable="false"
+    android:orientation="vertical"
+    android:padding="@dimen/px40">
+
+    <TextView
+        android:id="@+id/title"
+        style="@style/TvSettingDialogTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:id="@+id/message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px20"
+        android:lineSpacingExtra="@dimen/px6"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="@dimen/px30"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/choices"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px20"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px32"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/cancel"
+            style="@style/TvSettingDialogAction"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:nextFocusRight="@+id/confirm"
+            android:text="@string/cancel" />
+
+        <TextView
+            android:id="@+id/confirm"
+            style="@style/TvSettingDialogAction"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px18"
+            android:layout_weight="1"
+            android:nextFocusLeft="@id/cancel"
+            android:text="@string/confirm" />
+    </LinearLayout>
+</LinearLayout>

@@ -2,6 +2,7 @@
 
 package com.mytvb.feature.player
 
+import com.mytvb.network.NetworkManager
 import com.mytvb.network.http.SharedHttpClientPool
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.json.GsonHolder
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import androidx.lifecycle.viewModelScope
+import com.mytvb.feature.player.sleep.VideoSleepTimer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -95,6 +97,8 @@ class VideoPlayerViewModel(
     context: Context,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+
+    internal val sleep = VideoSleepTimer(viewModelScope)
 
     enum class EpisodeCatalogSource {
         PAGES,
@@ -706,6 +710,7 @@ class VideoPlayerViewModel(
                 "x-bili-gaia-vtoken=$gaiaVtoken; domain=bilibili.com; path=/; secure; expires=$expiresAt"
             )
         )
+        NetworkManager.saveVoucher(null)
         fallbackController.onGaiaVgateVerifiedAndRetry()
     }
 
@@ -1334,6 +1339,8 @@ class VideoPlayerViewModel(
             AppLog.i(TAG, "episode_switch_skip index=$index cid=${episode.cid} reason=same_episode")
             return episode
         }
+        // 只在手动选集发起时解除上一次定时暂停，迟到的请求结果不能唤醒播放器。
+        if (!tracingContinuation) sleep.onPlayRequested()
         reportPlaybackHeartbeat(force = true)
         savePlayerSnapshot()
         val targetBvid = episode.bvid.takeIf { it.isNotBlank() }
@@ -1427,6 +1434,7 @@ class VideoPlayerViewModel(
             _error.value = appContext.getString(R.string.player_error_related_missing_id)
             return
         }
+        sleep.onPlayRequested()
         reportPlaybackHeartbeat(force = true)
         val targetIdentity = PlayRequestIdentity(
             aid = targetAid,
@@ -1993,15 +2001,13 @@ class VideoPlayerViewModel(
             AppLog.i(TAG, "local_progress_skip no_identity bvid=$bvid cid=$currentCid")
             return
         }
-        // 看了几秒就退出的分P也要记下来（issue#190 3-3：下次从稿件级入口续播要回到这一 P）
-        PlaybackProgressStore.rememberWatchedPage(bvid, currentCid)
         val positionMs = PlayerInstancePool.attachedPlayerPositionMs()
             ?: _currentPosition.value
+        // 只提交一次。未满 5 秒也由 Store 负责记住当前分 P。
+        PlaybackProgressStore.savePosition(bvid, currentCid, positionMs, duration.value)
         if (positionMs < 5000L) {
             AppLog.i(TAG, "local_progress_skip pos_too_small cid=$currentCid pos=$positionMs")
-            return
         }
-        PlaybackProgressStore.savePosition(bvid, currentCid, positionMs, duration.value)
         // 常规落盘打点已注释：跟随心跳 2s 一条（60s 30 条）且次次成功、无信息量；
         // 上方 skip 分支（无身份/位置过小）是异常信号，保留。排查进度保存时恢复。
         // AppLog.i(TAG, "local_progress_saved bvid=$bvid cid=$currentCid pos=$positionMs dur=${duration.value}")
@@ -3030,8 +3036,7 @@ class VideoPlayerViewModel(
                 val vVoucher = response.vVoucher.trim()
                 if (vVoucher.isNotBlank()) {
                     if (!suppressUiSignals) {
-                        appSettings.putStringBlocking("gaia_vgate_v_voucher", vVoucher)
-                        appSettings.putStringBlocking("gaia_vgate_v_voucher_saved_at_ms", System.currentTimeMillis().toString())
+                        NetworkManager.saveVoucher(vVoucher)
                         _riskControlVVoucher.value = vVoucher
                         _error.value = appContext.getString(R.string.player_risk_control_requesting_verify)
                     }
@@ -4255,6 +4260,7 @@ class VideoPlayerViewModel(
      * cachedPlaybacks 本身是 companion 静态缓存（退出 2 分钟内重进秒开），有意跨实例保留，不在此清理。
      */
     override fun onCleared() {
+        sleep.reset()
         PlaybackStartupTrace.log(currentStartupTraceId, currentStartupTraceStartElapsedMs, "startup_cancelled")
         livePlaybackDiagProvider = null
         danmakuController.onDmMaskReady = null

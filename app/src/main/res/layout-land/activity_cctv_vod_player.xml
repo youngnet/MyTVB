@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/player_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    android:focusable="true"
+    android:focusableInTouchMode="true">
+
+    <!-- WebView 由代码创建并加入（X5 内核优先，失败回退系统 WebView） -->
+    <FrameLayout
+        android:id="@+id/web_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black" />
+
+    <!-- 原生播放视图：「影视极速模式」开启时 ExoPlayer 直连 h5e 流（H5e 解密），
+         WebView 整页仅作兜底。TextureView 与直播页同款（SurfaceView 长时间渲染崩）。 -->
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/native_player_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:visibility="gone"
+        app:surface_type="texture_view"
+        app:use_controller="false" />
+
+    <!-- 起播黑盖层：收敛样式要等 onPageFinished 后才注入，此前 WebView 会渲染出
+         央视网页原文（白底 header/正文），盖住它让加载期只见转圈不见网页（issue#103）。 -->
+    <View
+        android:id="@+id/web_cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:visibility="gone" />
+
+    <!-- 加载圈：手绘矢量 B 站小电视加载动效（墙钟+VSync 自驱动，不受电视 ROM 动画缩放=0 影响） -->
+    <com.mytvb.core.ui.view.BiliLoadingView
+        android:id="@+id/loading"
+        android:contentDescription="@string/loading"
+        android:layout_width="@dimen/px80"
+        android:layout_height="@dimen/px80"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_loading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="@dimen/px140"
+        android:text="@string/cctv_vod_stream_loading"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/px28"
+        android:visibility="gone" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_error"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/px30"
+        android:visibility="gone"
+        android:background="@drawable/player_menu_surface"
+        android:padding="@dimen/px32"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginEnd="@dimen/px96"
+        android:gravity="center"/>
+
+    <!-- 暂停指示：暂停时右下角显示大暂停图标，与普通视频播放器同款同位置。
+         放在控制条之前（z 序更低），即使缩放导致边缘重叠也不会挡住控制条按钮。 -->
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/image_pause_indicator"
+        android:layout_width="@dimen/px135"
+        android:layout_height="@dimen/px135"
+        android:layout_gravity="end|bottom"
+        android:layout_marginEnd="@dimen/px90"
+        android:layout_marginBottom="@dimen/px169"
+        android:alpha="0.9"
+        android:contentDescription="@string/pause"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_pause_new" />
+
+    <!-- 常显时钟：「时间常驻显示」开启时右上角常驻（顶栏呼出时避让，样式与顶栏时钟一致） -->
+    <TextClock
+        android:id="@+id/always_clock"
+        style="@style/TvLiveClock"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/top_bar"
+        style="@style/TvVodTop"
+        android:visibility="gone">
+
+        <com.mytvb.feature.player.view.PlayerControlButton
+            android:id="@+id/button_back"
+            style="@style/TvVodBack"
+            android:nextFocusDown="@id/seek_bar" />
+
+        <TextClock
+            android:id="@+id/text_clock"
+            style="@style/TvVodClock" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/controller"
+        style="@style/TvVodShade">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_title"
+            style="@style/TvVodTitle" />
+
+        <com.mytvb.feature.player.view.DefaultTimeBar
+            android:id="@+id/seek_bar"
+            style="@style/SpotlightTimeBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px20"
+            android:nextFocusUp="@id/button_back"
+            android:nextFocusDown="@id/button_play"
+            app:touch_target_height="@dimen/px60" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_position"
+                style="@style/TvVodTime" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_time_separator"
+                style="@style/TvVodTime"
+                android:visibility="gone" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_duration"
+                style="@style/TvVodTime" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tv_transport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px18"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.mytvb.feature.player.view.PlayerControlButton
+                android:id="@+id/button_play"
+                style="@style/TvVodPlay"
+                android:nextFocusUp="@id/seek_bar" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.mytvb.feature.player.view.PlayerControlButton
+                android:id="@+id/button_quality"
+                style="@style/TvVodButton"
+                android:nextFocusUp="@id/seek_bar"
+                android:contentDescription="@string/video_quality" />
+
+            <com.mytvb.feature.player.view.PlayerControlButton
+                android:id="@+id/button_episode"
+                style="@style/TvVodButton"
+                android:nextFocusUp="@id/seek_bar"
+                android:contentDescription="@string/choose_episode" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,5 +1,6 @@
 package com.mytvb.feature.home
 
+import com.mytvb.R
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class HotListFragment : VideoFeedFragment() {
@@ -14,7 +15,7 @@ class HotListFragment : VideoFeedFragment() {
 
     override val feedViewModel: VideoFeedViewModel
         get() = viewModel
-    override val secondaryTabPosition: Int = 1
+    override val homeLabel = R.string.hot
     override val toastNonEmptyError: Boolean = true
     override val enableTvListFocusController: Boolean = true
 }

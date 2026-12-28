@@ -1,70 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+
+    <TextView
+        android:id="@+id/tv_section_title"
+        style="@style/TvSectionTitle"
+        android:text="@string/me"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"/>
+
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabLayout"
-        android:focusable="false"
-        android:clipToPadding="false"
-        android:layout_width="wrap_content"
-        android:layout_height="@dimen/px80"
-        android:layout_marginStart="@dimen/px30"
-        android:layout_marginEnd="@dimen/px20"
+        style="@style/TvSectionTabs.Header"
         app:layout_constrainedWidth="true"
-        app:layout_constraintBottom_toBottomOf="@+id/text_clock"
-        app:layout_constraintEnd_toStartOf="@+id/text_clock"
-        app:layout_constraintHorizontal_bias="0"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@+id/text_clock"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicator="@drawable/underline"
-        app:tabIndicatorColor="?attr/colorAccent"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="@dimen/px10"
-        app:tabMode="fixed"
-        app:tabRippleColor="@android:color/transparent"
-        app:tabSelectedTextColor="?android:attr/textColorPrimary"
-        app:tabTextAppearance="@style/TopPageTabText"/>
-    <androidx.constraintlayout.widget.Barrier
-        android:id="@+id/header_bottom_barrier"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        app:barrierDirection="bottom"
-        app:constraint_referenced_ids="tabLayout,text_clock"/>
+        app:layout_constraintHorizontal_bias="1"
+        app:layout_constraintStart_toEndOf="@id/tv_section_title"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/tv_section_title"
+        app:layout_constraintBottom_toBottomOf="@id/tv_section_title"/>
+
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/viewPager"
-        android:focusable="false"
         android:descendantFocusability="afterDescendants"
+        android:focusable="false"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/header_bottom_barrier"/>
-    <!-- 页签栏右端时间显示（issue#159 建议）：纯显示，不参与焦点链；不显式设 format，
-         与首页同款跟系统/语言默认（issue#159 反馈：显式 h:mm a 在中文 12 小时制下渲染
-         成「上午1:07」，与首页默认的「凌晨1:07」式不一致，字号同理对齐 clockPillTextSize） -->
-    <TextClock
-        android:id="@id/text_clock"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/px30"
-        android:layout_marginRight="@dimen/px50"
-        android:layout_marginEnd="@dimen/px50"
-        android:background="@drawable/clock_pill_page"
-        android:paddingStart="@dimen/clockPillPaddingH"
-        android:paddingEnd="@dimen/clockPillPaddingH"
-        android:paddingTop="@dimen/clockPillPaddingV"
-        android:paddingBottom="@dimen/clockPillPaddingV"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/clockPillTextSize"
-        android:textStyle="bold"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:layout_marginTop="@dimen/px12"
+        app:layout_constraintTop_toBottomOf="@id/tv_section_title"
+        app:layout_constraintBottom_toBottomOf="parent"/>
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/rightStateContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:background="?attr/backgroundColor"
         android:clickable="false"
         android:focusable="false"
         android:visibility="gone"

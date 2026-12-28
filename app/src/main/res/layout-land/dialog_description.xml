@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mytvb.ui.widget.NonFocusableScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll_description"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/tv_setting_dialog_panel"
+    android:clipToPadding="true"
+    android:paddingStart="@dimen/px60"
+    android:paddingTop="@dimen/px48"
+    android:paddingEnd="@dimen/px60"
+    android:paddingBottom="@dimen/px48"
+    android:scrollbars="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/player_portrait_tab_intro"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="@dimen/px44"
+            android:textStyle="bold" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_description"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px24"
+            android:lineSpacingMultiplier="1.35"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="@dimen/px32" />
+    </LinearLayout>
+</com.mytvb.ui.widget.NonFocusableScrollView>

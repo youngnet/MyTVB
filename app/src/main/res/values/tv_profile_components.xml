@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TvProfileQrStatus">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/tv_profile_qr_status</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">@dimen/px20</item>
+        <item name="android:visibility">gone</item>
+    </style>
+    <style name="TvProfileQrTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">@dimen/px40</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TvProfileQrHint">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/px20</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">@dimen/px30</item>
+    </style>
+
+    <style name="TvProfileControl">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/tv_setting_dialog_button</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:padding">@dimen/px20</item>
+        <item name="android:minHeight">@dimen/px88</item>
+    </style>
+    <style name="TvProfileControl.Stat">
+        <item name="android:orientation">vertical</item>
+        <item name="android:minHeight">@dimen/px135</item>
+        <item name="android:padding">@dimen/px14</item>
+    </style>
+    <style name="TvProfileLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/tv_setting_dialog_text</item>
+        <item name="android:textSize">@dimen/px26</item>
+    </style>
+    <style name="TvProfileLabel.Number">
+        <item name="android:textSize">@dimen/px38</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginBottom">@dimen/px6</item>
+    </style>
+    <style name="TvProfileLabel.Action">
+        <item name="android:layout_marginStart">@dimen/px16</item>
+        <item name="android:textSize">@dimen/px30</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TvProfileIcon">
+        <item name="android:layout_width">@dimen/px34</item>
+        <item name="android:layout_height">@dimen/px34</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="tint">@color/tv_setting_dialog_text</item>
+    </style>
+</resources>

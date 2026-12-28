@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/click_view"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/px88"
+    android:background="@drawable/tv_live_row"
+    android:clickable="true"
+    android:focusable="true"
+    style="@style/TvCustomFocus"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/content_row"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/px24"
+        android:paddingEnd="@dimen/px24"
+        android:duplicateParentState="true">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:textColor="@color/player_menu_text"
+            android:textSize="@dimen/px30"
+            tools:text="1080P"
+            android:duplicateParentState="true"
+            android:textStyle="bold"
+            android:ellipsize="end"/>
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/icon_check"
+            android:layout_width="@dimen/px34"
+            android:layout_height="@dimen/px34"
+            android:layout_marginStart="@dimen/px16"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_check"
+            android:visibility="invisible"
+            tools:visibility="visible"
+            android:duplicateParentState="true"
+            app:tint="@color/player_menu_text"/>
+    </androidx.appcompat.widget.LinearLayoutCompat>
+    <com.mytvb.core.ui.view.PlayingEqualizerView
+        android:id="@+id/icon_playing"
+        android:layout_width="@dimen/px22"
+        android:layout_height="@dimen/px16"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="@dimen/px6"
+        android:layout_marginEnd="@dimen/px6"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        tools:visibility="visible" />
+</FrameLayout>

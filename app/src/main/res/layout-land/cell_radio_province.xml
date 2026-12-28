@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.AppCompatTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tv_radio_province"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/px64"
+    android:layout_marginEnd="@dimen/px14"
+    android:maxLines="1"
+    android:ellipsize="end"
+    style="@style/TvMediaChip"
+    android:minWidth="@dimen/px96"/>

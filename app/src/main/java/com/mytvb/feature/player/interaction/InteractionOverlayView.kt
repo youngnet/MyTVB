@@ -47,6 +47,7 @@ class InteractionOverlayView @JvmOverloads constructor(
     private var callback: Callback? = null
     private var engine: InteractionEngine? = null
     private var countDownTimer: CountDownTimer? = null
+    private var countdownLabel: TextView? = null
     private var backButton: TextView? = null
     private var variablesTextView: TextView? = null
     private var bottomBarContainer: LinearLayout? = null
@@ -146,20 +147,16 @@ class InteractionOverlayView @JvmOverloads constructor(
     // ── 内部：按时间触发问题 ─────────────────────────────────────────────────
 
     private fun checkPendingQuestions(positionMs: Long) {
-        if (hasActiveChoices) return
-        var changed = false
-        val updated = pendingQuestions.map { pq ->
+        // 绝大多数进度回调没有新问题，不为每次位置更新重新创建列表。
+        if (hasActiveChoices || pendingQuestions.none { !it.triggered && positionMs >= it.absoluteTriggerMs }) return
+        pendingQuestions = pendingQuestions.map { pq ->
             if (!pq.triggered && positionMs >= pq.absoluteTriggerMs) {
                 AppLog.d(TAG, "triggering question: triggerMs=${pq.absoluteTriggerMs}, edgeStartMs=$currentEdgeStartMs, positionMs=$positionMs")
                 triggerQuestion(pq)
-                changed = true
                 pq.copy(triggered = true)
             } else {
                 pq
             }
-        }
-        if (changed) {
-            pendingQuestions = updated
         }
     }
 
@@ -254,7 +251,9 @@ class InteractionOverlayView @JvmOverloads constructor(
     // ── 倒计时 ───────────────────────────────────────────────────────────────
 
     private fun startCountdown(durationSec: Long, choices: List<InteractionEdgeQuestionChoiceModel>) {
+        cancelCountdown()
         val durationMs = durationSec * 1000L
+        var shownSeconds = durationSec
         val countdownView = ScaledTextView(context).apply {
             setTextSize(
                 android.util.TypedValue.COMPLEX_UNIT_PX,
@@ -271,15 +270,23 @@ class InteractionOverlayView @JvmOverloads constructor(
                 topMargin = dp(8)
                 rightMargin = dp(8)
             }
-            text = "${durationSec}s"
+            text = context.getString(R.string.player_choice_countdown, durationSec)
         }
+        countdownLabel = countdownView
         addView(countdownView)
 
         countDownTimer = object : CountDownTimer(durationMs, 1000) {
             override fun onTick(millisUntilFinished: Long) {
-                countdownView.text = "${millisUntilFinished / 1000 + 1}s"
+                if (countDownTimer !== this) return
+                val seconds = (millisUntilFinished + 999) / 1000
+                if (seconds == shownSeconds) return
+                shownSeconds = seconds
+                countdownView.text = context.getString(R.string.player_choice_countdown, seconds)
             }
             override fun onFinish() {
+                if (countDownTimer !== this) return
+                countDownTimer = null
+                countdownLabel = null
                 removeView(countdownView)
                 val eng = engine ?: return
                 val defaultChoice = eng.getDefaultChoice(choices)
@@ -287,12 +294,22 @@ class InteractionOverlayView @JvmOverloads constructor(
                     onChoiceSelected(defaultChoice)
                 }
             }
-        }.start()
+        }
+        countDownTimer?.start()
     }
 
     private fun cancelCountdown() {
         countDownTimer?.cancel()
         countDownTimer = null
+        countdownLabel?.let(::removeView)
+        countdownLabel = null
+    }
+
+    /** 竖屏半屏布局会临时搬动整个播放器，只有页面销毁才结束当前问题。 */
+    internal fun release() {
+        callback = null
+        engine = null
+        hideAll()
     }
 
     // ── 选项点击 ─────────────────────────────────────────────────────────────
@@ -395,10 +412,9 @@ class InteractionOverlayView @JvmOverloads constructor(
 
     private fun removeAllChoiceViews() {
         bottomBarContainer?.let { removeView(it); bottomBarContainer = null }
-        val toRemove = (0 until childCount).mapNotNull { i ->
-            getChildAt(i).takeIf { it is InteractionChoiceButton }
+        for (i in childCount - 1 downTo 0) {
+            if (getChildAt(i) is InteractionChoiceButton) removeViewAt(i)
         }
-        toRemove.forEach { removeView(it) }
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(

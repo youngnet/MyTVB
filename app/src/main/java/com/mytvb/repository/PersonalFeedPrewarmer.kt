@@ -1,219 +1,198 @@
 package com.mytvb.repository
 
+import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.model.BaseResponse
 import com.mytvb.model.favorite.FavoriteFoldersWrapper
 import com.mytvb.model.video.HistoryListResponse
 import com.mytvb.model.video.LaterWatchWrapper
 import com.mytvb.network.session.NetworkSessionGateway
-import kotlinx.coroutines.CompletableDeferred
+import com.mytvb.network.session.RequestSessionScope
+import com.mytvb.network.session.RequestSessionSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
-import android.os.SystemClock
 
-/**
- * 个人数据预取（历史记录 / 稍后观看 / 收藏夹列表）。
- *
- * 背景：这几个页面都是"点进 tab 才创建 Fragment 才发请求"，真机 RTT 大时
- * 用户要干等一整个网络往返。参照首页推荐流 preloadFirstPage 的思路：启动后
- * 空闲期把第一页数据预取到内存，用户点进"我的"时直接渲染。
- *
- * 消费语义：
- * - 预取已完成 → [takeHistory]/[takeLaterWatch]/[takeFolders] 一次性取走（取走后
- *   返回 null，后续进入走正常网络，避免陈旧数据反复顶掉新数据）；
- * - 预取进行中 → await 同一条 in-flight 请求（不重发），最多等 [AWAIT_TIMEOUT_MS]，
- *   超时/失败返回 null 由调用方走正常网络路径；
- * - 未登录不预取；预取失败静默（页面自己会重试并提示错误）。
- */
-class PersonalFeedPrewarmer(
-    private val userRepository: UserRepository,
-    private val favoriteRepository: FavoriteRepository,
-    private val sessionGateway: NetworkSessionGateway
+/** 个人页预取只消费一次。首页可以短时共享同一份历史首页，不消耗个人页的机会。 */
+class PersonalFeedPrewarmer internal constructor(
+    private val scope: CoroutineScope,
+    private val currentSession: () -> RequestSessionSnapshot?,
+    private val nowMs: () -> Long,
+    private val loadHistory: suspend () -> BaseResponse<HistoryListResponse>?,
+    private val loadLater: suspend () -> BaseResponse<LaterWatchWrapper>?,
+    private val resolveMid: suspend () -> Long?,
+    private val loadFolders: suspend (Long) -> BaseResponse<FavoriteFoldersWrapper>?,
+    private val laterRevision: () -> Long,
+    private val invalidateLater: () -> Unit
 ) {
+    constructor(users: UserRepository, favorites: FavoriteRepository, session: NetworkSessionGateway) : this(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        currentSession = { if (session.isLoggedIn()) RequestSessionScope.capture() else null },
+        nowMs = { System.nanoTime() / 1_000_000L },
+        loadHistory = { users.getHistory(0L, 20).getOrThrow() },
+        loadLater = { users.getLaterWatch(reuseRecent = true).getOrThrow() },
+        resolveMid = { users.resolveCurrentUserMid().getOrThrow() },
+        loadFolders = { mid -> favorites.getFavoriteFolders(mid).getOrThrow() },
+        laterRevision = { users.laterWatchRevision },
+        invalidateLater = users::invalidateLaterWatch
+    )
 
-    companion object {
-        private const val TAG = "PersonalPrewarm"
-        private const val HISTORY_PAGE_SIZE = 20
-        /** 预取仅覆盖"启动后马上进页面"的场景，等太久不如自己发请求。 */
-        private const val AWAIT_TIMEOUT_MS = 1500L
+    private companion object {
+        const val TAG = "PersonalPrewarm"
+        const val AWAIT_TIMEOUT_MS = 1_500L
+        const val MAX_AGE_MS = 15_000L
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private class Slot<T>(val sharedWithHome: Boolean = false) {
+        var work: Deferred<T?>? = null
+        var consumed = false
+        var expiresAt = 0L
+
+        fun clear() {
+            val old = work
+            work = null
+            old?.cancel()
+        }
+    }
+
+    private data class Folders(val mid: Long, val response: BaseResponse<FavoriteFoldersWrapper>)
+
     private val lock = Any()
+    private var owner: RequestSessionSnapshot? = null
+    private var started = false
+    private val history = Slot<BaseResponse<HistoryListResponse>>(sharedWithHome = true)
+    private val later = Slot<BaseResponse<LaterWatchWrapper>>()
+    private val folders = Slot<Folders>()
+    private var laterVersion = 0L
 
-    private var historyResult: BaseResponse<HistoryListResponse>? = null
-    private var historyInFlight: CompletableDeferred<BaseResponse<HistoryListResponse>?>? = null
-    private var laterResult: BaseResponse<LaterWatchWrapper>? = null
-    private var laterInFlight: CompletableDeferred<BaseResponse<LaterWatchWrapper>?>? = null
-    private var foldersResult: BaseResponse<FavoriteFoldersWrapper>? = null
-    private var foldersInFlight: CompletableDeferred<BaseResponse<FavoriteFoldersWrapper>?>? = null
+    /** 只在锁内调用。即使两次读取之间 A → B → A，也会得到不同的会话代次。 */
+    private fun syncSession(): RequestSessionSnapshot? {
+        val session = currentSession()
+        if (owner != session) {
+            owner = session
+            started = false
+            history.clear()
+            later.clear()
+            folders.clear()
+        }
+        if (later.work != null && laterVersion != laterRevision()) later.clear()
+        return session
+    }
 
-    /** 播放敏感数据的代次：进入播放会话即 +1，预取结果发起时的代次不一致则作废不写回。 */
-    private var playbackSensitiveEpoch = 0
+    // 先在锁内登记任务，再在锁外启动和等待。任务身份同时保护换号和播放失效两种场景。
+    private fun <T> Slot<T>.startOnce(
+        session: RequestSessionSnapshot,
+        load: suspend () -> T?
+    ): Deferred<T?> {
+        work?.takeIf { !it.isCancelled && nowMs() < expiresAt }?.let { return it }
+        lateinit var request: Deferred<T?>
+        request = scope.async(start = CoroutineStart.LAZY) {
+            if (currentSession() != session) return@async null
+            val result = catchingRequest { load() }
+                .onFailure { AppLog.w(TAG, "prewarm failed: ${it.javaClass.simpleName}") }
+                .getOrNull()
+            currentCoroutineContext().ensureActive()
+            synchronized(lock) {
+                if (work !== request || currentSession() != session) return@async null
+                expiresAt = if (result == null) 0L else nowMs() + MAX_AGE_MS
+                result
+            }
+        }
+        expiresAt = Long.MAX_VALUE
+        consumed = false
+        work = request
+        return request
+    }
 
-    var prewarmStarted = false
-        private set
+    private fun startHistory(session: RequestSessionSnapshot) = history.startOnce(session) {
+        loadHistory()?.takeIf { it.isSuccess && it.data != null }
+    }
 
-    /** 启动空闲期调用：登录态下并行预取三份数据，幂等。 */
     fun prewarm() {
-        synchronized(lock) {
-            if (prewarmStarted) return
-            prewarmStarted = true
+        val requests = synchronized(lock) {
+            val session = syncSession() ?: return
+            if (started) return
+            started = true
+            laterVersion = laterRevision()
+            listOf(
+                startHistory(session),
+                later.startOnce(session) { loadLater()?.takeIf { it.isSuccess && it.data != null } },
+                folders.startOnce(session) {
+                    val mid = resolveMid()?.takeIf { it > 0L } ?: return@startOnce null
+                    if (currentSession() != session) return@startOnce null
+                    loadFolders(mid)?.takeIf { it.isSuccess && it.data != null }?.let { Folders(mid, it) }
+                }
+            )
         }
-        if (!sessionGateway.isLoggedIn()) {
-            AppLog.i(TAG, "prewarm skip loggedOut")
-            return
-        }
-        val startMs = SystemClock.elapsedRealtime()
-        AppLog.i(TAG, "prewarm start")
-        scope.launch { prewarmHistory() }
-        scope.launch { prewarmLater() }
-        scope.launch { prewarmFolders() }
-        AppLog.i(TAG, "prewarm scheduled elapsed=${SystemClock.elapsedRealtime() - startMs}ms")
+        requests.forEach { it.start() }
     }
 
-    private suspend fun prewarmHistory() {
-        val deferred = CompletableDeferred<BaseResponse<HistoryListResponse>?>()
-        val requestEpoch = synchronized(lock) {
-            historyInFlight = deferred
-            playbackSensitiveEpoch
+    fun invalidateHistory() = synchronized(lock) { history.clear() }
+
+    fun invalidateFolders() = synchronized(lock) { folders.clear() }
+
+    fun invalidateLaterWatch() = synchronized(lock) {
+        later.clear()
+        invalidateLater()
+    }
+
+    /** 播放会推进历史并可能从稍后观看移除视频，收藏夹仍然可用。 */
+    fun invalidatePlaybackSensitiveCache() = synchronized(lock) {
+        history.clear()
+        later.clear()
+        invalidateLater()
+    }
+
+    suspend fun historyForHome(): BaseResponse<HistoryListResponse>? {
+        val work = synchronized(lock) {
+            startHistory(syncSession() ?: return null)
         }
-        val startMs = SystemClock.elapsedRealtime()
-        val response = runCatching {
-            userRepository.getHistory(0L, HISTORY_PAGE_SIZE).getOrNull()
-        }.getOrNull()
-        AppLog.i(TAG, "prewarm history done elapsed=${SystemClock.elapsedRealtime() - startMs}ms code=${response?.code}")
-        synchronized(lock) {
-            // 请求期间用户进过播放器则作废：这份快照发起于播放前，写回会把新进度顶掉
-            if (requestEpoch == playbackSensitiveEpoch) {
-                historyResult = response
+        return history.read(work, consume = false)
+    }
+
+    suspend fun takeHistory() = history.take()
+
+    suspend fun takeLaterWatch() = later.take()
+
+    suspend fun takeFolders(mid: Long): BaseResponse<FavoriteFoldersWrapper>? =
+        folders.take()?.takeIf { it.mid == mid }?.response
+
+    private suspend fun <T> Slot<T>.take(): T? {
+        val request = synchronized(lock) {
+            syncSession() ?: return null
+            if (consumed) return null
+            work ?: return null
+        }
+        return read(request, consume = true)
+    }
+
+    private suspend fun <T> Slot<T>.read(request: Deferred<T?>, consume: Boolean): T? {
+        val value = try {
+            if (consume) withTimeoutOrNull(AWAIT_TIMEOUT_MS) { request.await() } else request.await()
+        } catch (cancelled: CancellationException) {
+            // 缓存作废只代表未命中。页面自身取消时必须停止，不能触发兜底网络请求。
+            currentCoroutineContext().ensureActive()
+            null
+        }
+        return synchronized(lock) {
+            if (syncSession() == null || work !== request) return null
+            if (consume && consumed) return null
+            if (consume) consumed = true
+            // 个人页的 1.5 秒只是它自己的等待上限。首页仍可等同一份历史请求完成。
+            if (consume && sharedWithHome && value == null) return null
+            if (value == null || nowMs() >= expiresAt) {
+                clear()
+                return null
             }
-            historyInFlight = null
+            if (consume && !sharedWithHome) work = null
+            value
         }
-        deferred.complete(response)
-    }
-
-    private suspend fun prewarmLater() {
-        val deferred = CompletableDeferred<BaseResponse<LaterWatchWrapper>?>()
-        val requestEpoch = synchronized(lock) {
-            laterInFlight = deferred
-            playbackSensitiveEpoch
-        }
-        val startMs = SystemClock.elapsedRealtime()
-        val response = runCatching {
-            userRepository.getLaterWatch().getOrNull()
-        }.getOrNull()
-        AppLog.i(TAG, "prewarm later done elapsed=${SystemClock.elapsedRealtime() - startMs}ms code=${response?.code}")
-        synchronized(lock) {
-            if (requestEpoch == playbackSensitiveEpoch) {
-                laterResult = response
-            }
-            laterInFlight = null
-        }
-        deferred.complete(response)
-    }
-
-    private suspend fun prewarmFolders() {
-        val mid = runCatching {
-            userRepository.resolveCurrentUserMid().getOrNull()
-        }.getOrNull()
-        if (mid == null || mid <= 0L) {
-            AppLog.w(TAG, "prewarm folders skip noMid")
-            return
-        }
-        val deferred = CompletableDeferred<BaseResponse<FavoriteFoldersWrapper>?>()
-        synchronized(lock) { foldersInFlight = deferred }
-        val startMs = SystemClock.elapsedRealtime()
-        val response = runCatching {
-            favoriteRepository.getFavoriteFolders(mid).getOrNull()
-        }.getOrNull()
-        AppLog.i(TAG, "prewarm folders done mid=$mid elapsed=${SystemClock.elapsedRealtime() - startMs}ms code=${response?.code}")
-        synchronized(lock) {
-            foldersResult = response
-            foldersInFlight = null
-        }
-        deferred.complete(response)
-    }
-
-    /**
-     * 进入播放会话时作废历史/稍后观看的预取缓存：播放必然推进服务端历史（viewAt/进度，
-     * 稍后观看里的视频看完还会被服务端移除），启动时抓的快照已过期，命中它会把新数据
-     * 顶回旧的（表现为"看完视频进历史列表不刷新"）。收藏夹列表不受播放影响，保留。
-     */
-    fun invalidatePlaybackSensitiveCache() {
-        synchronized(lock) {
-            playbackSensitiveEpoch++
-            historyResult = null
-            laterResult = null
-            // in-flight 直接以 null 收尾：正在 await 的消费方拿到 null 后自行走正常网络
-            historyInFlight?.complete(null)
-            historyInFlight = null
-            laterInFlight?.complete(null)
-            laterInFlight = null
-            AppLog.i(TAG, "invalidate playback-sensitive prewarm cache")
-        }
-    }
-
-    /** 命中预取的历史首页；未命中（未预取/失败/超时）返回 null，调用方走正常网络。 */
-    suspend fun takeHistory(): BaseResponse<HistoryListResponse>? {
-        // 锁内只取引用，await 放锁外：挂起等待不释放 monitor，
-        // 否则预取协程完成时拿不到锁写结果，双方互等。
-        val await: CompletableDeferred<BaseResponse<HistoryListResponse>?>?
-        val cached: BaseResponse<HistoryListResponse>?
-        synchronized(lock) {
-            await = historyInFlight
-            cached = historyResult
-            if (await == null && cached != null) historyResult = null
-        }
-        if (await != null) {
-            AppLog.i(TAG, "takeHistory await inFlight")
-            return awaitPrewarm(await, "History")
-        }
-        AppLog.i(TAG, "takeHistory ${if (cached != null) "hit" else "miss"}")
-        return cached
-    }
-
-    suspend fun takeLaterWatch(): BaseResponse<LaterWatchWrapper>? {
-        val await: CompletableDeferred<BaseResponse<LaterWatchWrapper>?>?
-        val cached: BaseResponse<LaterWatchWrapper>?
-        synchronized(lock) {
-            await = laterInFlight
-            cached = laterResult
-            if (await == null && cached != null) laterResult = null
-        }
-        if (await != null) {
-            AppLog.i(TAG, "takeLaterWatch await inFlight")
-            return awaitPrewarm(await, "LaterWatch")
-        }
-        AppLog.i(TAG, "takeLaterWatch ${if (cached != null) "hit" else "miss"}")
-        return cached
-    }
-
-    suspend fun takeFolders(): BaseResponse<FavoriteFoldersWrapper>? {
-        val await: CompletableDeferred<BaseResponse<FavoriteFoldersWrapper>?>?
-        val cached: BaseResponse<FavoriteFoldersWrapper>?
-        synchronized(lock) {
-            await = foldersInFlight
-            cached = foldersResult
-            if (await == null && cached != null) foldersResult = null
-        }
-        if (await != null) {
-            AppLog.i(TAG, "takeFolders await inFlight")
-            return awaitPrewarm(await, "Folders")
-        }
-        AppLog.i(TAG, "takeFolders ${if (cached != null) "hit" else "miss"}")
-        return cached
-    }
-
-    private suspend fun <T> awaitPrewarm(
-        inFlight: CompletableDeferred<T?>,
-        name: String
-    ): T? {
-        val response = withTimeoutOrNull(AWAIT_TIMEOUT_MS) { inFlight.await() }
-        AppLog.i(TAG, "take$name await done result=${response != null}")
-        return response
     }
 }

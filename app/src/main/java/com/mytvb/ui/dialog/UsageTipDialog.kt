@@ -1,13 +1,14 @@
 package com.mytvb.ui.dialog
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.CountDownTimer
-import android.text.Html
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.Window
 import androidx.appcompat.app.AppCompatDialog
+import androidx.core.text.HtmlCompat
 import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.ui.base.DialogWindowFit
@@ -20,6 +21,7 @@ class UsageTipDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
     }
 
     private val binding = DialogUsageTipBinding.inflate(LayoutInflater.from(context))
+    private val tv = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private var countDownTimer: CountDownTimer? = null
 
     init {
@@ -43,12 +45,18 @@ class UsageTipDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
         // setOnClickListener 内部会自动 setClickable(true)，必须先挂监听再禁用，
         // 否则倒计时期间遥控/触屏仍可点确定直接关掉提示。
         binding.buttonConfirm.setOnClickListener { dismiss() }
-        binding.buttonConfirm.setTextColor(Color.GRAY)
+        if (tv) {
+            binding.buttonConfirm.isEnabled = false
+            binding.textScroll.persistentScrollBar = true
+            binding.textScroll.scrollBarColor = binding.textContent.currentTextColor
+        } else {
+            binding.buttonConfirm.setTextColor(Color.GRAY)
+        }
         binding.buttonConfirm.isClickable = false
         binding.buttonConfirm.text = context.getString(R.string.confirm_countdown, 10)
 
         binding.textContent.text =
-            Html.fromHtml(context.getString(R.string.usage_tip_content), Html.FROM_HTML_MODE_COMPACT)
+            HtmlCompat.fromHtml(context.getString(R.string.usage_tip_content), HtmlCompat.FROM_HTML_MODE_COMPACT)
 
         setOnShowListener {
             startCountdown()
@@ -66,9 +74,11 @@ class UsageTipDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
             override fun onFinish() {
                 AppLog.i(TAG, "onFinish: 恢复 cancelable=true 与按钮可点")
                 binding.buttonConfirm.setText(R.string.confirm)
-                binding.buttonConfirm.setTextColor(
-                    context.resources.getColor(R.color.pink, null)
-                )
+                if (tv) {
+                    binding.buttonConfirm.isEnabled = true
+                } else {
+                    binding.buttonConfirm.setTextColor(context.resources.getColor(R.color.pink, null))
+                }
                 binding.buttonConfirm.isClickable = true
                 binding.buttonConfirm.requestFocus()
                 // 倒计时结束，返回键恢复可关
@@ -80,6 +90,13 @@ class UsageTipDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
     // ===== 以下为返回键链路诊断日志，定位后可整体删除 =====
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tv && event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+        ) {
+            val step = context.resources.getDimensionPixelSize(R.dimen.px120)
+            binding.textScroll.smoothScrollBy(0, if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -step else step)
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             AppLog.i(TAG, "dispatchKeyEvent BACK action=${event.action}")
         }

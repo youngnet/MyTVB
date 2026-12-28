@@ -21,6 +21,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.os.SystemClock
+import androidx.core.view.doOnPreDraw
 import com.mytvb.core.ui.image.AvatarBadgeView
 import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
@@ -56,15 +57,23 @@ class LiveSuperChatHostView @JvmOverloads constructor(
     }
 
     private val cards: LinkedHashMap<Long, SuperChatCardView> = LinkedHashMap()
-    private val pending = ArrayDeque<PendingEntry>()
+    // 保留到达顺序，并让撤回、重复通知都能按留言 ID 立即命中。
+    private val pending = LinkedHashMap<Long, PendingEntry>()
+    private var nextExpiryMs = Long.MAX_VALUE
     private var ticking = false
     private var maxVisible = 1
 
     private val tickRunnable: Runnable = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
-            cards.values.forEach { it.updateProgress(now) }
-            cards.values.filter { it.isExpired(now) }.forEach { animateOut(it) }
+            expirePending(now)
+            var expiring = false
+            for (card in cards.values) {
+                if (card.isRemoving) continue
+                card.updateProgress(now)
+                if (card.isExpired(now)) expiring = true
+            }
+            if (expiring) cards.values.filter { it.isExpired(now) }.forEach { animateOut(it) }
             if (cards.isNotEmpty()) {
                 postDelayed(tickRunnable, TICK_MS)
             } else {
@@ -88,28 +97,46 @@ class LiveSuperChatHostView @JvmOverloads constructor(
     fun show(signal: LiveSuperChatSignal.New) {
         // 开关关闭（host GONE）时直接丢弃，不进队列不跑倒计时
         if (visibility != VISIBLE) return
-        if (cards.containsKey(signal.id)) return
+        if (signal.id in cards || signal.id in pending) return
         val deadline = SystemClock.elapsedRealtime() + signal.durationSec * 1000L
         if (cards.size >= maxVisible) {
-            pending.addLast(PendingEntry(signal, deadline))
-            AppLog.d(TAG, "SC queued: id=${signal.id} visible=${cards.size}/$maxVisible pending=${pending.size}")
+            pending[signal.id] = PendingEntry(signal, deadline)
+            nextExpiryMs = minOf(nextExpiryMs, deadline)
+            AppLog.d(TAG) { "SC queued: id=${signal.id} visible=${cards.size}/$maxVisible pending=${pending.size}" }
             return
         }
         addCard(signal, deadline)
     }
 
     fun remove(id: Long) {
+        pending.remove(id)
         cards[id]?.let { animateOut(it) }
+    }
+
+    private fun expirePending(now: Long) {
+        // 队首可能等待很久，后来的短留言先到期。只有达到最近期限才需要扫队列。
+        if (now < nextExpiryMs) return
+        nextExpiryMs = Long.MAX_VALUE
+        val iterator = pending.values.iterator()
+        while (iterator.hasNext()) {
+            val deadline = iterator.next().deadlineMs
+            if (now >= deadline) iterator.remove()
+            else nextExpiryMs = minOf(nextExpiryMs, deadline)
+        }
     }
 
     fun clear() {
         removeCallbacks(tickRunnable)
         ticking = false
         pending.clear()
+        nextExpiryMs = Long.MAX_VALUE
         // 离开页面场景：跳过布局过渡动画立即清空
         val transition = column.layoutTransition
         column.layoutTransition = null
-        cards.values.forEach { column.removeView(it) }
+        cards.values.forEach {
+            it.animate().cancel()
+            column.removeView(it)
+        }
         column.layoutTransition = transition
         cards.clear()
     }
@@ -151,8 +178,8 @@ class LiveSuperChatHostView @JvmOverloads constructor(
         cards[signal.id] = card
         startTick()
         // 首张卡片实测高度出来后重算上限（估算值偏小时会多放行，实测后回收差额）
-        post { recomputeMaxVisible() }
-        AppLog.i(TAG, "SC shown: id=${signal.id} user=${signal.userName} visible=${cards.size}/$maxVisible")
+        post { if (cards[signal.id] === card) recomputeMaxVisible() }
+        AppLog.i(TAG) { "SC shown: id=${signal.id} user=${signal.userName} visible=${cards.size}/$maxVisible" }
     }
 
     private fun animateOut(card: SuperChatCardView) {
@@ -165,8 +192,8 @@ class LiveSuperChatHostView @JvmOverloads constructor(
     }
 
     private fun onCardRemoved(card: SuperChatCardView) {
-        val key = cards.entries.firstOrNull { it.value === card }?.key
-        if (key != null) cards.remove(key)
+        val key = cards.entries.firstOrNull { it.value === card }?.key ?: return
+        cards.remove(key)
         drainPending()
         if (cards.isEmpty()) {
             removeCallbacks(tickRunnable)
@@ -177,7 +204,9 @@ class LiveSuperChatHostView @JvmOverloads constructor(
     private fun drainPending() {
         val now = SystemClock.elapsedRealtime()
         while (cards.size < maxVisible && pending.isNotEmpty()) {
-            val entry = pending.removeFirst()
+            val iterator = pending.values.iterator()
+            val entry = iterator.next()
+            iterator.remove()
             if (now < entry.deadlineMs - FADE_OUT_MS) {
                 // 补位时剩余时间缩短，进度条从当前剩余比例起画
                 addCard(entry.signal, entry.deadlineMs)
@@ -339,20 +368,14 @@ class LiveSuperChatHostView @JvmOverloads constructor(
             ImageLoader.loadCircle(avatarView, signal.avatarUrl.ifBlank { null })
             avatarView.setPendant(signal.avatarFrameUrl.ifBlank { null })
             nameText.text = signal.userName
-            priceText.text = "¥${signal.priceYuan}"
+            priceText.text = context.getString(R.string.player_super_chat_price, signal.priceYuan)
             priceText.setTextColor(signal.backgroundColor)
             msgText.text = signal.message
             updateProgress(startMs)
             marquee = MarqueeScroller(msgClip, msgText)
-            // post 早于首次 layout（clip.width=0），必须等 layout 完成再测量启动
-            msgClip.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                override fun onGlobalLayout() {
-                    msgClip.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                    if (isAttachedToWindow && !isRemoving) {
-                        marquee?.restartIfNeeded()
-                    }
-                }
-            })
+            msgClip.doOnPreDraw {
+                if (isAttachedToWindow && !isRemoving) marquee?.restartIfNeeded()
+            }
         }
 
         override fun onDetachedFromWindow() {
@@ -400,25 +423,22 @@ class LiveSuperChatHostView @JvmOverloads constructor(
                 text.layoutParams.width = FrameLayout.LayoutParams.WRAP_CONTENT
                 return
             }
-            // 测量间隔宽，拼接两份「原文+间隔」，循环周期 = 一份的宽度
-            text.text = SEPARATOR
+            // 两段完全相同，循环距离就是全文宽度的一半，不必再单独排版空白间隔。
+            text.text = buildString((raw.length + SEPARATOR.length) * 2) {
+                append(raw).append(SEPARATOR)
+                append(raw).append(SEPARATOR)
+            }
             text.measure(
                 View.MeasureSpec.UNSPECIFIED,
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
-            val separatorWidth = text.measuredWidth
-            text.text = raw + SEPARATOR + raw + SEPARATOR
-            text.measure(
-                View.MeasureSpec.UNSPECIFIED,
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val period = rawWidth + separatorWidth
+            val period = text.measuredWidth / 2f
             // wrap_content 会被父容器 AT_MOST 压到裁剪宽度、文本截断在 view 内，
             // 必须显式按全文本宽布局，平移才有完整的滚动内容
             text.layoutParams.width = text.measuredWidth
             text.requestLayout()
             val speedPxPerSec = 45f
-            animator = ValueAnimator.ofFloat(0f, -period.toFloat()).apply {
+            animator = ValueAnimator.ofFloat(0f, -period).apply {
                 duration = (period / speedPxPerSec * 1000f).toLong()
                 interpolator = LinearInterpolator()
                 repeatCount = ValueAnimator.INFINITE
@@ -454,7 +474,9 @@ class LiveSuperChatHostView @JvmOverloads constructor(
 
         var progressLevel: Int = MAX_LEVEL
             set(value) {
-                field = value.coerceIn(0, MAX_LEVEL)
+                val level = value.coerceIn(0, MAX_LEVEL)
+                if (field == level) return
+                field = level
                 invalidateSelf()
             }
 

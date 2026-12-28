@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/click_view"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/px6"
+    android:minHeight="@dimen/px76"
+    android:paddingStart="@dimen/px22"
+    android:paddingEnd="@dimen/px22"
+    android:paddingTop="@dimen/px10"
+    android:paddingBottom="@dimen/px10"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:background="@drawable/tv_section_tab"
+    android:defaultFocusHighlightEnabled="false"
+    android:focusable="true"
+    android:clickable="true">
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/image_icon"
+        android:layout_width="@dimen/px32"
+        android:layout_height="@dimen/px32"
+        android:layout_marginEnd="@dimen/px16"
+        android:duplicateParentState="true"
+        app:tint="@color/tv_setting_dialog_text"/>
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:duplicateParentState="true"
+        android:textColor="@color/tv_setting_dialog_text"
+        android:textSize="@dimen/px30"
+        android:ellipsize="end"
+        android:maxLines="1"/>
+</androidx.appcompat.widget.LinearLayoutCompat>

@@ -283,7 +283,9 @@ class LiveListFragment : BaseFragment<FragmentLiveListBinding>(), LiveTabPage {
                         isFirstPageLoad = false
                         binding.recyclerView.scrollToPosition(0)
                         binding.recyclerView.post {
-                            binding.recyclerView.requestFocus()
+                            if (view?.isShown == true && !isFocusInsideNavigationBar()) {
+                                binding.recyclerView.requestFocus()
+                            }
                         }
                     }
                     renderState()

@@ -4,6 +4,9 @@ import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.Gravity
@@ -57,6 +60,7 @@ internal class CommentPanelDialog(
     /** >0：showPanel 后直达该根评论的楼中楼（详情页评论 tab 点评论条进入）。
      *  直达模式下用户没经过根列表，BACK/X 直接关面板回来源页，不插入根列表一层。 */
     private val initialThreadRpid: Long = 0L,
+    private val splitScreen: Boolean = false,
 ) : AppCompatDialog(activity, R.style.DialogTheme) {
 
     companion object {
@@ -73,6 +77,7 @@ internal class CommentPanelDialog(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val binding = DialogCommentPanelBinding.inflate(activity.layoutInflater)
+    private val detailPanel = initialThreadRpid > 0L && !activity.resources.isPortraitScreen()
     private val dataSource = VideoCommentDataSource(upMidProvider = { upMid })
     private val imageViewer = CommentImageViewerDialog(activity)
 
@@ -221,9 +226,8 @@ internal class CommentPanelDialog(
             window?.setGravity(Gravity.END or Gravity.CENTER_VERTICAL)
             // 右侧抽屉动画：开=右缘快速滑入，关=往右快速飞出
             window?.setWindowAnimations(R.style.CommentPanelWindowAnimation)
-            // 去掉 DialogTheme 的全屏半透明蒙版（issue#150 需求2 用户反馈）：分屏/全屏
-            // 都要看得清背后视频，只保留右缘面板本体（仅本面板，不动全局 Dialog 主题）
-            window?.setDimAmount(0f)
+            // 详情页在浮窗后压暗原评论列表，播放时则保持画面亮度。
+            window?.setDimAmount(if (detailPanel) 0.48f else 0f)
         }
         show()
         val dm = activity.resources.displayMetrics
@@ -233,13 +237,22 @@ internal class CommentPanelDialog(
                 (dm.heightPixels * 0.72f).toInt()
             )
         } else {
-            // 宽度钳 92% 屏宽，高度贴满全屏（上下不留空隙）。
-            // px640（issue#179）：1080p 电视上占 33.3%，视频区 1280px 恰好 16:9 满宽
+            // 分屏时右栏和左侧画面严丝合缝。悬浮阅读和详情回复则给四周留出空隙。
+            val widthRes = if (detailPanel) R.dimen.px800 else R.dimen.px640
             val width = minOf(
-                activity.resources.getDimensionPixelSize(R.dimen.px640),
-                (dm.widthPixels * 0.92f).toInt()
+                activity.resources.getDimensionPixelSize(widthRes),
+                (dm.widthPixels * if (detailPanel) 0.9f else 0.92f).toInt()
             )
-            window?.setLayout(width, WindowManager.LayoutParams.MATCH_PARENT)
+            val inset = when {
+                splitScreen -> 0
+                detailPanel -> activity.resources.getDimensionPixelSize(R.dimen.px48)
+                else -> activity.resources.getDimensionPixelSize(R.dimen.px28)
+            }
+            window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                attributes = attributes.apply { x = inset }
+                setLayout(width, if (splitScreen) WindowManager.LayoutParams.MATCH_PARENT else (dm.heightPixels * 0.92f).toInt())
+            }
         }
         if (aid > 0L) {
             reloadComments()
@@ -576,12 +589,12 @@ internal class CommentPanelDialog(
     }
 
     private fun updateSortUi() {
-        val selected = resolveThemedTextColor(activity, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-        val unselected = resolveThemedTextColor(activity, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt())
-
         val hotSelected = commentSort == VIDEO_COMMENT_SORT_HOT
         binding.tabSortHot.isSelected = hotSelected
         binding.tabSortNew.isSelected = !hotSelected
+        if (activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
+        val selected = resolveThemedTextColor(activity, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
+        val unselected = resolveThemedTextColor(activity, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt())
         binding.tabSortHot.setTextColor(if (hotSelected) selected else unselected)
         binding.tabSortNew.setTextColor(if (hotSelected) unselected else selected)
     }
@@ -715,7 +728,7 @@ internal class CommentPanelDialog(
         if (source.isEmpty() || threadState.totalCount == 0) return source
         val title =
             if (threadState.totalCount > 0) {
-                activity.getString(R.string.player_comment_thread_section_format, threadState.totalCount)
+                activity.getString(R.string.player_comment_thread_section_format, threadState.totalCount.toString())
             } else {
                 activity.getString(R.string.player_comment_thread_section)
             }

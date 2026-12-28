@@ -113,6 +113,7 @@ data class HistoryVideoModel(
                 face = displayAuthorFace
             ),
             historyProgress = progress,
+            isHistoryEntry = true,
             historyViewAt = viewAt,
             historyBadge = badge,
             historyBusiness = historyInfo?.business.orEmpty(),

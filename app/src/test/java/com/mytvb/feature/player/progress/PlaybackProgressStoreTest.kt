@@ -23,8 +23,12 @@ class PlaybackProgressStoreTest {
         assertEquals(42_000L, PlaybackProgressStore.getPosition("BV1xx", 100L))
         // 无 cid 入口（UP 空间卡片）读兜底键
         assertEquals(42_000L, PlaybackProgressStore.getPosition("BV1xx"))
-        assertEquals(42_000L, fakePrefs.store["BV1xx"])
-        assertEquals(42_000L, fakePrefs.store["BV1xx#100"])
+        // 值与淘汰顺序一起保存。重新装载后两个键应独立恢复到相同位置。
+        assertEquals(true, fakePrefs.contains("BV1xx"))
+        assertEquals(true, fakePrefs.contains("BV1xx#100"))
+        PlaybackProgressStore.attach(fakePrefs)
+        assertEquals(42_000L, PlaybackProgressStore.getPosition("BV1xx"))
+        assertEquals(42_000L, PlaybackProgressStore.getPosition("BV1xx", 100L))
     }
 
     @Test

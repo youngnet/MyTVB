@@ -508,6 +508,8 @@
     <string name="scan_sign_in">掃描 QR Code 登入</string>
     <string name="sign_in_qr_expired">QR Code 已過期</string>
     <string name="sign_in_qr_refresh">點擊刷新</string>
+    <string name="sign_in_success">登入成功</string>
+    <string name="sign_in_temporary">已登入，但無法安全儲存。重新啟動後可能需要再次登入。</string>
     <string name="sign_in_qr_failed_title">QR Code 取得失敗</string>
     <string name="sign_in_qr_retry">點擊重試</string>
     <string name="sign_in_qr_countdown_format">%1$s 後過期</string>
@@ -662,7 +664,7 @@
     <string name="sponsor_server_cleared">已恢復內建位址</string>
     <string name="sponsor_server_reset">恢復內建</string>
     <string name="sponsor_qr_server_start_failed">區網設定服務啟動失敗</string>
-    <string name="sponsor_qr_hint">用手機瀏覽器或微信掃碼，在網頁中填寫伺服器位址並提交</string>
+    <string name="sponsor_qr_hint">僅在可信區域網路使用，連線未加密。\n用手機瀏覽器或微信掃碼，在網頁中填寫伺服器位址並提交</string>
     <string name="audio_balance">音量均衡</string>
     <string name="seamless_quality_switch">無縫切換畫質</string>
     <string name="app_version">應用程式版本</string>
@@ -680,7 +682,7 @@
     <string name="hardware_decode">硬解支援</string>
     <string name="log_record">日誌記錄</string>
     <string name="lan_log">區域網路日誌</string>
-    <string name="lan_log_hint">手機與電視連接同一網路後，掃碼或在手機瀏覽器輸入左側網址，即可查看即時日誌、當機記錄並下載快照\n離開本頁後連線自動關閉</string>
+    <string name="lan_log_hint">僅在可信區域網路使用，連線未加密。\n手機與電視連接同一網路後，掃碼或在手機瀏覽器輸入左側網址，即可查看即時日誌、當機記錄並下載快照\n離開本頁後連線自動關閉</string>
     <string name="lan_log_no_network">未取得區域網路 IP，請檢查網路連線</string>
     <string name="lan_log_server_failed">日誌伺服器啟動失敗</string>
     <string name="lan_log_recording_on">日誌記錄：已開啟</string>
@@ -802,4 +804,16 @@
     <string name="player_portrait_tab_comment">評論</string>
     <string name="player_portrait_tab_related">推薦</string>
     <string name="quick_settings">常用</string>
+    <string name="marmot_certificate_error">憑證驗證失敗，請檢查電視時間或切換線路</string>
+    <string name="update_invalid_apk">更新套件驗證未通過，已停止安裝，請稍後重試</string>
+    <string name="live_replay">直播重播</string>
+    <string name="badge">標籤</string>
+    <string name="common_open_on_phone">在手機上開啟</string>
+    <string name="setting_group_sponsor_skip">空降助手（跳過類型）</string>
+    <string name="expand_button_title">進階</string>
+    <string name="not_set">未設定</string>
+    <string name="summary_collapsed_preference_list">%1$s、%2$s</string>
+    <string name="toast_setting_value_format">%1$s：%2$s</string>
+    <string name="exo_controls_hide">隱藏播放控制項</string>
+    <string name="exo_controls_show">顯示播放控制項</string>
 </resources>

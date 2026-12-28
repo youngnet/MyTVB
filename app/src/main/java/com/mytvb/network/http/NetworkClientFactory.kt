@@ -35,6 +35,7 @@ object NetworkClientFactory {
             .dns(SharedHttpClientPool.ipv4OnlyDns(ipv4OnlyEnabled))
             .addInterceptor(com.mytvb.network.interceptor.NetworkDiagnosticsInterceptor())
             .addInterceptor(com.mytvb.network.interceptor.SessionScopeInterceptor())
+            .addInterceptor(cookieManager.sessionGuard)
             .addNetworkInterceptor(com.mytvb.network.interceptor.SessionScopeResponseInterceptor())
             .addInterceptor(
                 HeaderInterceptor(

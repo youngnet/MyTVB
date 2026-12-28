@@ -16,12 +16,11 @@
 
     <LinearLayout
         android:orientation="vertical"
-        android:paddingStart="@dimen/px30"
         android:paddingTop="@dimen/px20"
-        android:paddingEnd="@dimen/px30"
         android:paddingBottom="@dimen/px24"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        style="@style/MediaSideInsets">
 
         <!-- 已登录 hero 头部 -->
         <LinearLayout
@@ -29,7 +28,8 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            style="@style/MediaAccount">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/image_avatar"
@@ -61,13 +61,13 @@
                 <androidx.appcompat.widget.AppCompatTextView
                     android:id="@+id/text_uid"
                     android:text="@string/hongguo_login_sync_hint"
-                    android:textSize="@dimen/px20"
                     android:textColor="?android:attr/textColorSecondary"
                     android:maxLines="1"
                     android:ellipsize="end"
                     android:layout_marginTop="@dimen/px6"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"/>
+                    android:layout_height="wrap_content"
+                    style="@style/MediaProfileLabel"/>
 
                 <LinearLayout
                     android:orientation="horizontal"
@@ -85,11 +85,11 @@
 
                     <androidx.appcompat.widget.AppCompatTextView
                         android:id="@+id/text_stats"
-                        android:textSize="@dimen/px20"
                         android:textColor="?android:attr/textColorSecondary"
                         android:layout_marginStart="@dimen/px8"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"/>
+                        android:layout_height="wrap_content"
+                        style="@style/MediaProfileLabel"/>
                 </LinearLayout>
             </LinearLayout>
 
@@ -105,25 +105,19 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/button_logout"
                     android:text="@string/sign_out"
-                    android:textSize="@dimen/px20"
-                    android:textColor="@color/hongguo_neutral_btn_text"
-                    android:background="@drawable/bg_hongguo_btn_detail"
                     android:paddingStart="@dimen/px20"
                     android:paddingEnd="@dimen/px20"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/px44"/>
+                    style="@style/MediaAccountButton"/>
 
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/button_clear"
                     android:text="@string/hongguo_clear_local"
-                    android:textSize="@dimen/px20"
-                    android:textColor="@color/hongguo_neutral_btn_text"
-                    android:background="@drawable/bg_hongguo_btn_detail"
                     android:layout_marginStart="@dimen/px12"
                     android:paddingStart="@dimen/px20"
                     android:paddingEnd="@dimen/px20"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/px44"/>
+                    style="@style/MediaAccountButton"/>
             </LinearLayout>
         </LinearLayout>
 
@@ -161,7 +155,8 @@
             android:gravity="center"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            style="@style/MediaGuest">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/image_avatar_guest"
@@ -194,13 +189,12 @@
                 android:id="@+id/button_login"
                 android:text="@string/hongguo_login"
                 android:textSize="@dimen/px28"
-                android:textColor="@color/hongguo_neutral_btn_text"
-                android:background="@drawable/bg_hongguo_btn_primary"
                 android:paddingStart="@dimen/px40"
                 android:paddingEnd="@dimen/px40"
                 android:layout_marginTop="@dimen/px36"
                 android:layout_width="wrap_content"
-                android:layout_height="@dimen/px70"/>
+                android:layout_height="@dimen/px70"
+                style="@style/MediaPrimaryAction"/>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

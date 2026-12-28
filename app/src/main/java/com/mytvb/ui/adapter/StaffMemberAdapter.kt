@@ -1,5 +1,6 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -25,6 +26,11 @@ class StaffMemberAdapter(
 
     override fun onCreateContentViewHolder(parent: ViewGroup, viewType: Int): MemberViewHolder {
         val binding = CellStaffMemberBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        if (parent.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            binding.root.setBackgroundResource(R.drawable.tv_profile_user_card)
+            val params = binding.root.layoutParams as RecyclerView.LayoutParams
+            params.marginStart = parent.resources.getDimensionPixelSize(R.dimen.px15)
+        }
         return MemberViewHolder(binding, onMemberClick)
     }
 

@@ -1,10 +1,7 @@
 package com.mytvb.feature.cctv.vod
 
-import android.view.LayoutInflater
-
-import com.mytvb.core.ui.video.resolveThemedTextColor
-
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
@@ -12,6 +9,7 @@ import android.text.style.LeadingMarginSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,12 +19,15 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
+import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.core.ui.base.UiScale
 import com.mytvb.core.ui.focus.dispatchNavKeyWithSound
 import com.mytvb.core.ui.image.ImageLoader
+import com.mytvb.core.ui.video.resolveThemedTextColor
+import com.mytvb.databinding.CellHongguoEpisodeBinding
 import com.mytvb.databinding.DialogCctvVodDetailBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -143,6 +144,10 @@ class CctvVodDetailDialog(
         binding.buttonFavorite.text = context.getString(
             if (favorite) R.string.cctv_vod_unfavorite else R.string.cctv_vod_favorite
         )
+        if (hostContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            binding.buttonFavorite.isSelected = favorite
+            return
+        }
         binding.buttonFavorite.setTextColor(
             if (favorite) {
                 resolveThemedTextColor(binding.root.context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())
@@ -286,7 +291,14 @@ class CctvVodDetailDialog(
             // 发生系统密度重置（弹窗引发的系统栏/窗口变化），这里取的 px68 格高、
             // px26 字号会按系统原始密度放大数倍（实测 2848x1312 手机格子高 3 倍）
             UiScale.ensureApplied(context.resources)
+            val tv = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val margin = context.resources.getDimensionPixelSize(R.dimen.px5)
+            if (tv) {
+                // 横屏与红果共用带状态标签的数字格。央视仍使用六列和原有的格间距。
+                val cell = CellHongguoEpisodeBinding.inflate(LayoutInflater.from(context), parent, false)
+                (cell.root.layoutParams as ViewGroup.MarginLayoutParams).setMargins(margin, margin, margin, margin)
+                return Triple(cell.root, cell.textHongguoEpisode, cell.textLastWatched)
+            }
             val episodeText = AppCompatTextView(context).apply {
                 gravity = Gravity.CENTER
                 // 字号/字重/文字色全部对齐红果选集格（cell_hongguo_episode，2026-12-08 用户
@@ -352,15 +364,15 @@ class CctvVodDetailDialog(
 
             fun bind(episode: CctvEpisode, position: Int) {
                 // 集号不补零，与红果选集格同款（"1" 而非 "01"）
-                episodeText.text = episode.index.toString()
+                episodeText.text = NumberUtils.formatInteger(episode.index)
                 root.contentDescription = episode.title
                 val isLast = episode.index == lastEpisodeIndex
                 lastWatchedTag.visibility = if (isLast) View.VISIBLE else View.GONE
-                // 角标胶囊占右上角，集号下移几像素避免贴碰
-                episodeText.translationY = if (isLast) {
-                    root.resources.getDimension(R.dimen.px6)
+                if (root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    root.isSelected = isLast
                 } else {
-                    0f
+                    // 竖屏保留右上角标的偏移。
+                    episodeText.translationY = if (isLast) root.resources.getDimension(R.dimen.px6) else 0f
                 }
                 root.setOnClickListener {
                     val current = bindingAdapterPosition

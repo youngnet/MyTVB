@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false">
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/top_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="0dp"
+        android:paddingTop="@dimen/px15"
+        android:paddingBottom="@dimen/px10"
+        android:text="@string/app_name"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="@dimen/px36"
+        android:textStyle="bold"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginTop="@dimen/px12"
+        app:layout_constrainedWidth="true"
+        app:layout_goneMarginEnd="@dimen/px96"
+        android:maxLines="1"
+        android:ellipsize="end"
+        app:layout_constraintHorizontal_chainStyle="packed"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintEnd_toStartOf="@id/button_order" />
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/button_order"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px24"
+        android:background="@drawable/spotlight_detail_action"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/px20"
+        android:paddingTop="@dimen/px10"
+        android:paddingEnd="@dimen/px20"
+        android:paddingBottom="@dimen/px10"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/top_title"
+        app:layout_constraintStart_toEndOf="@id/top_title"
+        app:layout_constraintTop_toTopOf="@id/top_title"
+        android:layout_marginEnd="@dimen/px96"
+        app:layout_constraintEnd_toEndOf="parent"
+        android:defaultFocusHighlightEnabled="false">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:layout_width="@dimen/px30"
+            android:layout_height="@dimen/px30"
+            app:srcCompat="@drawable/ic_order"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_order"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px10"
+            android:text="@string/negative_sequence"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="@dimen/px26" />
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/px80"
+        app:layout_constraintTop_toBottomOf="@id/top_title"
+        android:paddingEnd="@dimen/px80"
+        android:paddingBottom="@dimen/px10"
+        android:paddingTop="@dimen/px6" />
+</androidx.constraintlayout.widget.ConstraintLayout>

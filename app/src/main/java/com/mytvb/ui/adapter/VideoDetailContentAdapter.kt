@@ -4,6 +4,7 @@ import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +43,7 @@ import com.mytvb.core.ui.base.AppToast
 import com.mytvb.feature.player.comment.VideoCommentsAdapter
 
 internal class VideoDetailContentAdapter(
+    private val onHeaderBound: () -> Unit,
     private val onPlayClick: () -> Unit,
     private val onUploaderClick: () -> Unit,
     private val onLikeClick: () -> Unit,
@@ -203,11 +205,10 @@ internal class VideoDetailContentAdapter(
 
             VIEW_TYPE_COMMENT_HINT -> {
                 val text = AppCompatTextView(parent.context).apply {
-                    setPadding(
-                        parent.resources.getDimensionPixelSize(R.dimen.px30), 0,
-                        parent.resources.getDimensionPixelSize(R.dimen.px30),
-                        parent.resources.getDimensionPixelSize(R.dimen.px24)
+                    val inset = resources.getDimensionPixelSize(
+                        if (resources.isPortraitScreen()) R.dimen.px30 else R.dimen.px96
                     )
+                    setPadding(inset, 0, inset, resources.getDimensionPixelSize(R.dimen.px24))
                     setTextColor(resolveThemedTextColor(context, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt()))
                     setTextSize(0, parent.resources.getDimension(R.dimen.px28))
                     isFocusable = false
@@ -230,10 +231,13 @@ internal class VideoDetailContentAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = getItem(position)) {
-            is Row.Header -> (holder as VideoDetailHeadViewHolder).bind(
-                row.view, row.tags, row.isLiked, row.isCoined, row.isFavorited,
-                row.likeDelta, row.coinDelta, row.favoriteDelta
-            )
+            is Row.Header -> {
+                (holder as VideoDetailHeadViewHolder).bind(
+                    row.view, row.tags, row.isLiked, row.isCoined, row.isFavorited,
+                    row.likeDelta, row.coinDelta, row.favoriteDelta
+                )
+                onHeaderBound()
+            }
             is Row.Pages -> (holder as PagesLaneViewHolder).bind(row.items, row.currentCid)
             is Row.Staff -> (holder as StaffLaneViewHolder).bind(row.members)
             is Row.UgcSeason -> (holder as UgcSeasonLaneViewHolder).bind(row.title, row.items, row.isReverse, row.currentAid)
@@ -270,6 +274,7 @@ internal class VideoDetailContentAdapter(
         private val context: Context
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val wideHeader = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         private var currentTags: List<Tag> = emptyList()
         private var currentDescription: CharSequence = ""
         private var relationAttribute = 0
@@ -285,7 +290,7 @@ internal class VideoDetailContentAdapter(
             binding.viewTripleProgress.start()
         }
 
-        init {
+        private fun sizePortraitPlayIcon() {
             binding.cardCover.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                 override fun onGlobalLayout() {
                     val cardHeight = binding.cardCover.height
@@ -304,7 +309,10 @@ internal class VideoDetailContentAdapter(
                     }
                 }
             })
+        }
 
+        init {
+            if (!wideHeader) sizePortraitPlayIcon()
             binding.buttonPlay.setOnClickListener { onPlayClick() }
             @SuppressLint("ClickableViewAccessibility")
             binding.buttonPlay.setOnTouchListener { _, event ->
@@ -389,6 +397,12 @@ internal class VideoDetailContentAdapter(
                 if (hasFocus) {
                     (itemView.parent as? RecyclerView)?.smoothScrollToPosition(0)
                 }
+                if (wideHeader) {
+                    binding.viewPlayRing.isActivated = hasFocus
+                    val scale = if (hasFocus) 1.05f else 1f
+                    binding.viewPlayRing.animate().scaleX(scale).scaleY(scale).setDuration(160).start()
+                    return@OnFocusChangeListener
+                }
                 val scale = if (hasFocus) 1.3f else 1.0f
                 val iconColor = if (hasFocus) accentColor else white
                 binding.iconPlayButton.animate().scaleX(scale).scaleY(scale).setDuration(200).start()
@@ -407,6 +421,11 @@ internal class VideoDetailContentAdapter(
         }
 
         private fun animatePlayPress(scale: Float) {
+            if (wideHeader) {
+                val target = if (scale == 1f) 0.96f else if (binding.buttonPlay.hasFocus()) 1.05f else 1f
+                binding.viewPlayRing.animate().scaleX(target).scaleY(target).setDuration(100).start()
+                return
+            }
             binding.viewPlayRing.animate().scaleX(scale).scaleY(scale).setDuration(100).start()
             binding.iconPlayButton.animate().scaleX(scale).scaleY(scale).setDuration(100).start()
         }
@@ -421,12 +440,14 @@ internal class VideoDetailContentAdapter(
             coinDelta: Int = 0,
             favoriteDelta: Int = 0
         ) {
-            ImageLoader.loadVideoCover(
-                imageView = binding.imageCover,
-                url = view.pic,
-                placeholder = R.drawable.default_video,
-                error = R.drawable.default_video
-            )
+            if (wideHeader) {
+                ImageLoader.loadWideBanner(
+                    binding.imageCover, view.pic, R.drawable.default_video, R.drawable.default_video,
+                    priority = ImageLoader.Priority.VISIBLE_HIGH
+                )
+            } else {
+                ImageLoader.loadVideoCover(binding.imageCover, view.pic)
+            }
 
             binding.textTitle.text = view.title
 
@@ -496,16 +517,16 @@ internal class VideoDetailContentAdapter(
         }
 
         private fun updateUploaderNextFocusDown() {
-            val targetId = if (binding.buttonDetail.visibility == View.VISIBLE) {
+            val targetId = if (!wideHeader && binding.buttonDetail.visibility == View.VISIBLE) {
                 R.id.button_detail
             } else if (binding.viewFlexLayout.visibility == View.VISIBLE && binding.viewFlexLayout.childCount > 0) {
-                R.id.view_flex_layout
+                if (wideHeader) binding.viewFlexLayout.getChildAt(0).id else R.id.view_flex_layout
             } else {
                 0
             }
-            if (targetId != 0) {
-                binding.buttonUploader.nextFocusDownId = targetId
-                binding.buttonFollow.nextFocusDownId = targetId
+            if (targetId != 0 || wideHeader) {
+                binding.buttonUploader.nextFocusDownId = targetId.takeIf { it != 0 } ?: View.NO_ID
+                binding.buttonFollow.nextFocusDownId = binding.buttonUploader.nextFocusDownId
             }
         }
 
@@ -526,8 +547,11 @@ internal class VideoDetailContentAdapter(
                 val availableWidth = binding.textDescription.width -
                         binding.textDescription.paddingLeft - binding.textDescription.paddingRight
                 if (availableWidth > 0) {
-                    val textWidth = binding.textDescription.paint.measureText(displayText.toString())
-                    binding.buttonDetail.visibility = if (textWidth > availableWidth) View.VISIBLE else View.GONE
+                    val clipped = if (wideHeader) {
+                        val layout = binding.textDescription.layout
+                        layout != null && layout.lineCount > 0 && layout.getEllipsisCount(layout.lineCount - 1) > 0
+                    } else binding.textDescription.paint.measureText(displayText.toString()) > availableWidth
+                    binding.buttonDetail.visibility = if (clipped) View.VISIBLE else View.GONE
                     updateUploaderNextFocusDown()
                 }
             }
@@ -549,27 +573,32 @@ internal class VideoDetailContentAdapter(
         }
 
         private fun createTagView(text: String): AppCompatTextView {
-            val textSizePx = context.resources.getDimension(R.dimen.px26)
-            val ta = context.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary))
-            val textColor = ta.getColor(0, 0)
-            ta.recycle()
             return AppCompatTextView(context).apply {
                 this.text = text
                 tag = text
-                setTextSize(0, textSizePx)
-                setTextColor(textColor)
-                setBackgroundResource(R.drawable.button_common)
-                setPadding(15, 3, 15, 3)
-                layoutParams = FlexboxLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = 5
-                    bottomMargin = 3
-                    rightMargin = 8
-                }
                 isClickable = true
                 isFocusable = true
+                setTextSize(0, resources.getDimension(R.dimen.px26))
+                val params = FlexboxLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                if (wideHeader) {
+                    id = View.generateViewId()
+                    setTextColor(context.getColorStateList(R.color.tv_setting_dialog_text))
+                    setBackgroundResource(R.drawable.tv_setting_dialog_button)
+                    val x = resources.getDimensionPixelSize(R.dimen.px24)
+                    val y = resources.getDimensionPixelSize(R.dimen.px10)
+                    setPadding(x, y, x, y)
+                    params.marginEnd = resources.getDimensionPixelSize(R.dimen.px14)
+                    params.bottomMargin = resources.getDimensionPixelSize(R.dimen.px12)
+                } else {
+                    setTextColor(resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0))
+                    setBackgroundResource(R.drawable.button_common)
+                    setPadding(15, 3, 15, 3)
+                    params.setMargins(0, 5, 8, 3)
+                }
+                layoutParams = params
             }
         }
 
@@ -672,6 +701,10 @@ internal class VideoDetailContentAdapter(
             binding.recyclerView.adapter = adapter
             binding.recyclerView.isFocusable = false
             binding.buttonOrder.visibility = View.GONE
+            if (!binding.root.resources.isPortraitScreen()) {
+                val inset = binding.root.resources.getDimensionPixelSize(R.dimen.px96)
+                binding.recyclerView.setPaddingRelative(inset, 0, inset, binding.recyclerView.paddingBottom)
+            }
             // 「分集（N）」标题与格子之间留一档间距（共享布局默认贴在一起）
             (binding.recyclerView.layoutParams as? android.view.ViewGroup.MarginLayoutParams)
                 ?.let { params ->
@@ -700,7 +733,7 @@ internal class VideoDetailContentAdapter(
             itemWidthPx = if (binding.root.resources.isPortraitScreen()) {
                 (ScreenUtils.getScreenWidth(binding.root.context) * 0.46f).toInt()
             } else {
-                ScreenUtils.getScreenWidth(binding.root.context) / 5
+                binding.recyclerView.detailCardWidth(columns = 5)
             },
             onItemFocusedWithView = { view, position ->
                 tvFocusController?.onItemFocused(view, position)
@@ -791,7 +824,7 @@ internal class VideoDetailContentAdapter(
             if (currentIndex < 0) return
             val llm = binding.recyclerView.layoutManager as? LinearLayoutManager ?: return
             if (currentIndex > 0) {
-                val halfItemWidth = (ScreenUtils.getScreenWidth(binding.root.context) / 5) / 3
+                val halfItemWidth = (binding.recyclerView.detailCardWidth(columns = 5)) / 3
                 llm.scrollToPositionWithOffset(currentIndex - 1, -halfItemWidth)
             } else {
                 llm.scrollToPosition(0)
@@ -813,7 +846,7 @@ internal class VideoDetailContentAdapter(
             itemWidthPx = if (binding.root.resources.isPortraitScreen()) {
                 (ScreenUtils.getScreenWidth(binding.root.context) * 0.46f).toInt()
             } else {
-                ScreenUtils.getScreenWidth(binding.root.context) / 5
+                binding.recyclerView.detailCardWidth(columns = 5)
             },
             onItemFocusedWithView = { view, position ->
                 tvFocusController?.onItemFocused(view, position)
@@ -1110,12 +1143,7 @@ internal class VideoDetailContentAdapter(
         }
     }
 
-    /**
-     * 内容 Tab 栏。交互对齐首页 tab（实测）：**焦点移动只提亮文字不切选中，
-     * 横条恒跟随选中态，OK/点击激活才移动**（首页 TabLayout 同款：焦点胶囊在热门、
-     * 粉色横条留在选中的推荐下）。横条为单条共享 view，切换时平移动画滑过去
-     * （同首页 SlidingTabStrip 观感）。
-     */
+    /** 横屏使用胶囊区分焦点和当前分类，竖屏保留滑动指示线。 */
     class TabBarViewHolder(
         private val binding: com.mytvb.databinding.CellVideoDetailTabBarBinding,
         private val onTabSelected: (commentTab: Boolean) -> Unit,
@@ -1125,47 +1153,34 @@ internal class VideoDetailContentAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var commentTabSelected = false
-        private var autoSwitchToken = 0
+        private val tabSwitch = FocusAutoSwitch.Pending()
 
         /** 上一次绑定的选中态：null=首次绑定（横条直接定位），翻转=切换（滑动动画）。 */
         private var lastSelected: Boolean? = null
 
         init {
             binding.tabContent.setOnClickListener {
-                autoSwitchToken++
+                tabSwitch.cancel()
                 onTabSelected(false)
             }
             binding.tabComment.setOnClickListener {
-                autoSwitchToken++
+                tabSwitch.cancel()
                 onTabSelected(true)
             }
             fun bindTabFocus(tabView: View, targetCommentTab: Boolean) {
                 tabView.setOnFocusChangeListener { v, hasFocus ->
                     applyTextColors()
-                    if (hasFocus) {
-                        if (FocusAutoSwitch.enabled() && commentTabSelected != targetCommentTab) {
-                            val token = ++autoSwitchToken
-                            v.postDelayed({
-                                if (token != autoSwitchToken) return@postDelayed
-                                if (!v.isAttachedToWindow || !v.hasFocus()) return@postDelayed
-                                if (commentTabSelected != targetCommentTab) {
-                                    onTabSelected(targetCommentTab)
-                                }
-                            }, FocusAutoSwitch.DWELL_DELAY_MS)
+                    if (!hasFocus) {
+                        tabSwitch.cancel(v)
+                    } else if (commentTabSelected != targetCommentTab && FocusAutoSwitch.enabled()) {
+                        tabSwitch.schedule(v) {
+                            if (commentTabSelected != targetCommentTab) onTabSelected(targetCommentTab)
                         }
-                    } else {
-                        autoSwitchToken++
                     }
                 }
             }
             bindTabFocus(binding.tabContent, targetCommentTab = false)
             bindTabFocus(binding.tabComment, targetCommentTab = true)
-            binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = Unit
-                override fun onViewDetachedFromWindow(v: View) {
-                    autoSwitchToken++
-                }
-            })
             val downNavigation = View.OnKeyListener { _, keyCode, event ->
                 if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
                     event.action != android.view.KeyEvent.ACTION_DOWN
@@ -1197,6 +1212,12 @@ internal class VideoDetailContentAdapter(
             this.commentTabSelected = commentTabSelected
             binding.textTabContent.text = contentTabText
             binding.textTabCommentCount.text = commentCountText
+            if (binding.tabIndicator == null) {
+                binding.tabContent.isSelected = !commentTabSelected
+                binding.tabComment.isSelected = commentTabSelected
+                binding.textTabCommentCount.visibility = if (commentCountText.isBlank()) View.GONE else View.VISIBLE
+                return
+            }
             applyTextColors()
             // 横条纯选中态：OK 激活切换后才移动；首次/复用定位不动画，状态翻转滑动
             val animate = lastSelected != null && lastSelected != commentTabSelected
@@ -1207,8 +1228,8 @@ internal class VideoDetailContentAdapter(
         /** 横条移到选中 tab 下方居中；切换时平移动画。 */
         private fun moveIndicator(animate: Boolean) {
             val target = if (commentTabSelected) binding.tabComment else binding.tabContent
+            val indicator = binding.tabIndicator ?: return
             binding.root.post {
-                val indicator = binding.tabIndicator
                 if (indicator.width <= 0 || target.width <= 0) {
                     indicator.translationX = target.left.toFloat()
                     return@post
@@ -1226,6 +1247,7 @@ internal class VideoDetailContentAdapter(
 
         /** 焦点 tab 文字提亮白（同首页惯例）；失焦按各自选中态取色。 */
         private fun applyTextColors() {
+            if (binding.tabIndicator == null) return
             val context = binding.root.context
             val focusedColor = resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
             val unselectedColor = resolveThemedTextColor(context, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt())
@@ -1290,10 +1312,11 @@ internal class VideoDetailContentAdapter(
         }
 
         fun bind(sortNewSelected: Boolean) {
-            val selected = resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-            val unselected = resolveThemedTextColor(binding.root.context, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt())
             binding.sortHot.isSelected = !sortNewSelected
             binding.sortNew.isSelected = sortNewSelected
+            if (!binding.root.resources.isPortraitScreen()) return
+            val selected = resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
+            val unselected = resolveThemedTextColor(binding.root.context, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt())
             binding.sortHot.setTextColor(if (sortNewSelected) unselected else selected)
             binding.sortNew.setTextColor(if (sortNewSelected) selected else unselected)
         }
@@ -1309,6 +1332,16 @@ internal class VideoDetailContentAdapter(
         onCommentMenuKey: (com.mytvb.feature.player.comment.VideoCommentItem) -> Unit,
         itemAtPosition: (Int) -> com.mytvb.feature.player.comment.VideoCommentItem?
     ) : RecyclerView.ViewHolder(binding.root) {
+
+        init {
+            if (!itemView.resources.isPortraitScreen()) {
+                // 评论保留原有的左侧焦点条，横屏时头像与上方的排序栏对齐。
+                val inset = itemView.resources.getDimensionPixelSize(R.dimen.px80)
+                val params = itemView.layoutParams as RecyclerView.LayoutParams
+                params.marginStart = inset
+                params.marginEnd = inset
+            }
+        }
 
         private val vh = VideoCommentsAdapter.Vh(
             binding,

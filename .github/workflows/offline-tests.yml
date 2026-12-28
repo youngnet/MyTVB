@@ -26,6 +26,8 @@ jobs:
         if: always()
         shell: bash
         run: python3 scripts/release_checks.py report | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compile device tests and check Android compatibility
+        run: ./gradlew :app:compileDebugAndroidTestKotlin :app:lintDebug
       - name: Offline script tests
         run: |
           bash scripts/test_release_assets.sh

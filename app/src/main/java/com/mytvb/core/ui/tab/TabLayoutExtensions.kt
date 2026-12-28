@@ -3,7 +3,9 @@ package com.mytvb.core.ui.tab
 import com.mytvb.core.ui.focus.SpatialFocusNavigator
 import com.mytvb.core.common.log.AppLog
 
+import android.content.ContextWrapper
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -16,22 +18,123 @@ import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.tabs.TabLayout
 import com.mytvb.R
 import com.mytvb.core.ui.focus.FocusAutoSwitch
+import com.mytvb.ui.activity.MainActivity
+import java.util.WeakHashMap
+
+private const val TV_SECTION_HEADER = "tv_section_header"
+private const val TV_SECTION_TABS = "tv_section_tabs"
 
 private const val TAB_DIRECT_SWITCH_OUT_DURATION_MS = 120L
 private const val TAB_DIRECT_SWITCH_IN_DURATION_MS = 150L
 private const val TAB_DIRECT_SWITCH_TOTAL_DURATION_MS =
     TAB_DIRECT_SWITCH_OUT_DURATION_MS + TAB_DIRECT_SWITCH_IN_DURATION_MS
 
-private class TabAutoSwitchState(
-    var autoSwitchToken: Int = 0,
-    var layoutChangeListener: View.OnLayoutChangeListener? = null,
-    var suppressFocusLostCancel: Boolean = false
-)
+private class TabNavigation(private val bar: TabLayout) : View.OnAttachStateChangeListener {
+    val pending = FocusAutoSwitch.Pending()
+    var autoSwitchToken = 0
+    var suppressFocusLostCancel = false
+    var layoutChangeListener: View.OnLayoutChangeListener? = null
+    private var installTask: Runnable? = null
+    private var restore: Runnable? = null
+    private val backgrounds = WeakHashMap<View, Drawable>()
+    private var tvSection = bar.isTvSection
 
-private fun TabLayout.getOrCreateAutoSwitchState(): TabAutoSwitchState {
-    val existing = getTag(R.id.tag_tab_auto_switch_state) as? TabAutoSwitchState
-    if (existing != null) return existing
-    return TabAutoSwitchState().also { setTag(R.id.tag_tab_auto_switch_state, it) }
+    val isCurrent get() = bar.getTag(R.id.tag_tab_auto_switch_state) === this
+    val canRestore get() = isCurrent && bar.isAttachedToWindow && bar.hasWindowFocus() && !bar.isInTouchMode
+
+    init {
+        bar.addOnAttachStateChangeListener(this)
+    }
+
+    override fun onViewAttachedToWindow(v: View) = Unit
+
+    override fun onViewDetachedFromWindow(v: View) {
+        // 分页或弹层可能重新挂载同一组控件。保留导航绑定，撤销上一次显示时的请求。
+        cancelSwitch()
+        cancelRestore()
+    }
+
+    fun cancelSwitch() {
+        pending.cancel()
+        autoSwitchToken++
+    }
+
+    fun cancelRestore() {
+        restore?.let { bar.removeCallbacks(it) }
+        restore = null
+    }
+
+    fun release() {
+        bar.removeOnAttachStateChangeListener(this)
+        cancelSwitch()
+        cancelRestore()
+        layoutChangeListener?.let { bar.removeOnLayoutChangeListener(it) }
+        layoutChangeListener = null
+        installTask?.let { bar.removeCallbacks(it) }
+        installTask = null
+        backgrounds.clear()
+    }
+
+    fun postInstall(install: () -> Unit) {
+        val task = object : Runnable {
+            override fun run() {
+                if (installTask !== this) return
+                installTask = null
+                install()
+            }
+        }
+        installTask = task
+        if (!bar.post(task)) installTask = null
+    }
+
+    // Material 可能重建子项或替换背景。只对仍使用本次安装的独立背景的原控件跳过重绑。
+    fun prepare(tab: View, focusable: Boolean): Boolean {
+        if (bar.isTvSection != tvSection) {
+            tvSection = bar.isTvSection
+            backgrounds.clear()
+        }
+        val background = tab.background
+        if (background != null && backgrounds[tab] === background &&
+            tab.isClickable && tab.isFocusable == focusable
+        ) {
+            if (tab.hasFocus()) bar.applyTabTextColor(tab, true)
+            return false
+        }
+        tab.isClickable = true
+        tab.isFocusable = focusable
+        suppressLongPressTooltip(tab)
+        bar.applyTabBackground(tab)
+        tab.background?.let { backgrounds[tab] = it }
+        bar.bindTabTouchTextColor(tab)
+        return true
+    }
+
+    /** 下一帧检查一次，分页动画结束时再检查一次。新指令或窗口切换会同时撤销两次检查。 */
+    fun restoreAfterSwitch(animated: Boolean, checkFocus: () -> Unit) {
+        cancelRestore()
+        if (!canRestore) return
+        val task = object : Runnable {
+            var remaining = if (animated) 2 else 1
+            override fun run() {
+                if (restore !== this) return
+                if (!canRestore) {
+                    cancelRestore()
+                    return
+                }
+                if (--remaining == 0) restore = null
+                checkFocus()
+            }
+        }
+        restore = task
+        if (!bar.post(task)) task.remaining--
+        if (animated && !bar.postDelayed(task, TAB_DIRECT_SWITCH_TOTAL_DURATION_MS + 32L)) task.remaining--
+        if (task.remaining == 0) restore = null
+    }
+}
+
+private fun TabLayout.startNavigation(): TabNavigation {
+    (getTag(R.id.tag_tab_auto_switch_state) as? TabNavigation)?.release()
+    return TabNavigation(this).also { setTag(R.id.tag_tab_auto_switch_state, it) }
 }
 
 fun TabLayout.enableTouchNavigation(
@@ -46,15 +149,13 @@ fun TabLayout.enableTouchNavigation(
     autoSwitchOnFocus: Boolean = false
 ) {
     viewPager.isUserInputEnabled = true
-    val state = getOrCreateAutoSwitchState()
-    state.layoutChangeListener?.let { removeOnLayoutChangeListener(it) }
-    state.layoutChangeListener = null
-    state.autoSwitchToken++
+    val state = startNavigation()
     // 立即装一遍（tab 已填充时生效）+ post 补装（mediator 异步填充）+ layout 时重装：
     // mediator 在数据集变化（如分类页设置改动后 refreshVisibleCategories → notifyDataSetChanged）
     // 会 removeAllTabs+addTab 重建 TabView（tabViewPool 还会复用旧实例），单次绑定会丢/错位
     fun install() {
         installTabNavigation(
+            state = state,
             viewPager = viewPager,
             tabFocusable = tabFocusable,
             smoothScrollOnSelection = smoothScrollOnSelection,
@@ -67,11 +168,12 @@ fun TabLayout.enableTouchNavigation(
                 { index ->
                     if (FocusAutoSwitch.enabled()) {
                         val token = ++state.autoSwitchToken
-                        postDelayed({
-                            if (token != state.autoSwitchToken) return@postDelayed
-                            if (!isAttachedToWindow || !hasWindowFocus()) return@postDelayed
-                            val tabStrip = getChildAt(0) as? ViewGroup ?: return@postDelayed
-                            if (tabStrip.getChildAt(index)?.hasFocus() != true) return@postDelayed
+                        val strip = getChildAt(0) as? ViewGroup
+                        val focused = strip?.getChildAt(index)
+                        if (focused != null) state.pending.schedule(focused) {
+                            if (token != state.autoSwitchToken) return@schedule
+                            val tabStrip = getChildAt(0) as? ViewGroup ?: return@schedule
+                            if (tabStrip.getChildAt(index) !== focused) return@schedule
                             if (viewPager.currentItem != index) {
                                 try {
                                     state.suppressFocusLostCancel = true
@@ -83,6 +185,7 @@ fun TabLayout.enableTouchNavigation(
                                     state.suppressFocusLostCancel = false
                                 }
                                 keepSelectedTabFocused(
+                                    state = state,
                                     tabStrip = tabStrip,
                                     index = index,
                                     viewPager = viewPager,
@@ -91,21 +194,21 @@ fun TabLayout.enableTouchNavigation(
                                     }
                                 )
                             }
-                        }, FocusAutoSwitch.DWELL_DELAY_MS)
+                        }
                     }
                 }
             } else null,
             onAutoSwitchFocusLost = if (autoSwitchOnFocus) {
                 {
                     if (!state.suppressFocusLostCancel) {
-                        state.autoSwitchToken++
+                        state.cancelSwitch()
                     }
                 }
             } else null
         )
     }
     install()
-    post { install() }
+    state.postInstall(::install)
     val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> install() }
     state.layoutChangeListener = listener
     addOnLayoutChangeListener(listener)
@@ -118,6 +221,7 @@ fun TabLayout.enableTouchNavigation(
  * 捕获的 index 会让复用实例带着旧位置的监听（边缘判断/OK 切页索引全错）。
  */
 private fun TabLayout.installTabNavigation(
+    state: TabNavigation,
     viewPager: ViewPager2,
     tabFocusable: Boolean,
     smoothScrollOnSelection: Boolean,
@@ -133,11 +237,7 @@ private fun TabLayout.installTabNavigation(
     if (tabStrip.childCount == 0) return
     for (childIndex in 0 until tabStrip.childCount) {
         val tabView = tabStrip.getChildAt(childIndex)
-        tabView.isClickable = true
-        tabView.isFocusable = tabFocusable
-        suppressLongPressTooltip(tabView)
-        applyTabBackground(tabView)
-        bindTabTouchTextColor(tabView)
+        if (!state.prepare(tabView, tabFocusable)) continue
         if (!tabFocusable) continue
         bindTabFocusTextColor(
             tabView = tabView,
@@ -149,8 +249,12 @@ private fun TabLayout.installTabNavigation(
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             val index = tabStrip.indexOfChild(v)
             if (index < 0) return@setOnKeyListener false
+            if (keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
+                keyCode == KeyEvent.KEYCODE_ENTER
+            ) state.cancelRestore()
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    state.cancelSwitch()
                     if (viewPager.currentItem != index) {
                         viewPager.setCurrentItemFromTab(
                             item = index,
@@ -159,13 +263,13 @@ private fun TabLayout.installTabNavigation(
                     } else {
                         onTabReselected?.invoke(index)
                     }
-                    keepSelectedTabFocused(tabStrip, index, viewPager)
+                    keepSelectedTabFocused(state, tabStrip, index, viewPager)
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_UP -> {
                     // 无回调时返回 false 走框架默认（历史行为）；
                     // 复杂布局下默认导航会越层乱飞，调用方应显式传入落点
-                    val result = onNavigateUp?.invoke() ?: false
+                    val result = navigateUpFromTab(onNavigateUp)
                     AppLog.d("TabNav", "DPAD_UP tab[$index] result=$result")
                     result
                 }
@@ -200,7 +304,9 @@ private fun TabLayout.installTabNavigation(
         }
         tabView.setOnClickListener { v ->
             val index = tabStrip.indexOfChild(v)
-            if (index < 0) return@setOnClickListener
+            if (index < 0 || !state.isCurrent) return@setOnClickListener
+            state.cancelRestore()
+            state.cancelSwitch()
             if (viewPager.currentItem != index) {
                 viewPager.setCurrentItemFromTab(
                     item = index,
@@ -209,7 +315,7 @@ private fun TabLayout.installTabNavigation(
             } else {
                 onTabReselected?.invoke(index)
             }
-            keepSelectedTabFocused(tabStrip, index, viewPager)
+            keepSelectedTabFocused(state, tabStrip, index, viewPager)
         }
     }
 }
@@ -242,15 +348,12 @@ fun TabLayout.enableTouchNavigation(
     onNavigateLeft: (() -> Boolean)? = null,
     onNavigateRight: (() -> Boolean)? = null
 ) {
-    post {
-        val tabStrip = getChildAt(0) as? ViewGroup ?: return@post
+    val state = startNavigation()
+    state.postInstall {
+        val tabStrip = getChildAt(0) as? ViewGroup ?: return@postInstall
         for (index in 0 until tabStrip.childCount) {
             val tabView = tabStrip.getChildAt(index)
-            tabView.isClickable = true
-            tabView.isFocusable = tabFocusable
-            suppressLongPressTooltip(tabView)
-            applyTabBackground(tabView)
-            bindTabTouchTextColor(tabView)
+            if (!state.prepare(tabView, tabFocusable)) continue
             if (tabFocusable) {
                 bindTabFocusTextColor(tabView)
                 tabView.setOnKeyListener { _, keyCode, event ->
@@ -295,6 +398,7 @@ fun TabLayout.enableTouchNavigation(
                 }
             }
             tabView.setOnClickListener {
+                if (!state.isCurrent) return@setOnClickListener
                 if (viewPager.currentItem != index) {
                     viewPager.setCurrentItem(index, smoothScrollOnSelection)
                 } else {
@@ -318,8 +422,7 @@ fun TabLayout.enableDirectTabNavigation(
     onEdgeRight: (() -> Boolean)? = null,
     autoSwitchOnFocus: Boolean = false
 ) {
-    val state = getOrCreateAutoSwitchState()
-    state.autoSwitchToken++
+    val state = startNavigation()
     // 立即同步装一遍再 post 补装（幂等）：只 post 的话 addTab 到下一帧之间存在窗口期，
     // 此间按方向键会被 FocusFinder 几何搜索把焦点送到不可预期的位置
     fun installToTabStrip() {
@@ -327,13 +430,8 @@ fun TabLayout.enableDirectTabNavigation(
         if (tabStrip.childCount == 0) return
         for (index in 0 until tabStrip.childCount) {
             val tabView = tabStrip.getChildAt(index)
-            tabView.isClickable = true
-            tabView.isFocusable = true
-            // 勿设 focusableInTouchMode：触摸模式下首次 tap 会只聚焦不点击（点两次才能切换 tab）；
-            // 遥控方向键按下时系统自动退出 touch mode，isFocusable 已足够支撑焦点导航
-            suppressLongPressTooltip(tabView)
-            applyTabBackground(tabView)
-            bindTabTouchTextColor(tabView)
+            // 触摸与遥控器共用。不要开启 focusableInTouchMode，否则第一次轻触只聚焦。
+            if (!state.prepare(tabView, true)) continue
             // scrollable tab 栏超一屏时（UP 主合集多，tab 可达几十个）屏外 tab 仍在焦点候选里，
             // material 只在选中时才滚动：必须显式步进 + 获焦滚进视口，否则焦点跑出屏幕=丢焦
             bindTabFocusTextColor(
@@ -343,39 +441,36 @@ fun TabLayout.enableDirectTabNavigation(
                     {
                         if (FocusAutoSwitch.enabled()) {
                             val token = ++state.autoSwitchToken
-                            postDelayed({
-                                if (token != state.autoSwitchToken) return@postDelayed
-                                if (!tabView.isAttachedToWindow || !hasWindowFocus() || !tabView.hasFocus()) {
-                                    return@postDelayed
-                                }
+                            state.pending.schedule(tabView) {
+                                if (token != state.autoSwitchToken) return@schedule
                                 val liveIndex = tabStrip.indexOfChild(tabView)
-                                if (liveIndex < 0 || selectedTabPosition == liveIndex) return@postDelayed
+                                if (liveIndex < 0 || selectedTabPosition == liveIndex) return@schedule
                                 try {
                                     state.suppressFocusLostCancel = true
                                     getTabAt(liveIndex)?.select()
-                                    if (!tabView.hasFocus()) {
+                                    if (state.canRestore && !tabView.hasFocus()) {
                                         tabView.requestFocus()
                                     }
                                 } finally {
                                     state.suppressFocusLostCancel = false
                                 }
-                                post {
+                                state.restoreAfterSwitch(animated = false) {
                                     if (token == state.autoSwitchToken &&
-                                        tabView.isAttachedToWindow &&
-                                        hasWindowFocus() &&
+                                        tabStrip.getChildAt(liveIndex) === tabView &&
+                                        selectedTabPosition == liveIndex && tabView.isShown &&
                                         !tabView.hasFocus()
                                     ) {
                                         tabView.requestFocus()
                                     }
                                 }
-                            }, FocusAutoSwitch.DWELL_DELAY_MS)
+                            }
                         }
                     }
                 } else null,
                 onFocusLost = if (autoSwitchOnFocus) {
                     {
                         if (!state.suppressFocusLostCancel) {
-                            state.autoSwitchToken++
+                            state.cancelSwitch()
                         }
                     }
                 } else null
@@ -386,9 +481,16 @@ fun TabLayout.enableDirectTabNavigation(
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 val liveIndex = tabStrip.indexOfChild(v)
                 if (liveIndex < 0) return@setOnKeyListener false
+                if (keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
+                    keyCode == KeyEvent.KEYCODE_ENTER
+                ) state.cancelRestore()
                 when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        state.cancelSwitch()
+                        false // 交给 TabView 原生点击逻辑
+                    }
                     KeyEvent.KEYCODE_DPAD_DOWN -> onNavigateDown?.invoke() ?: false
-                    KeyEvent.KEYCODE_DPAD_UP -> onNavigateUp?.invoke() ?: false
+                    KeyEvent.KEYCODE_DPAD_UP -> navigateUpFromTab(onNavigateUp)
                     // 首/末 tab 的越界左右键：回调接管去向；未提供回调则一律消费——
                     // 放行会被 FocusFinder 几何搜索把焦点送到关注按钮等不可预期的位置
                     KeyEvent.KEYCODE_DPAD_LEFT ->
@@ -404,7 +506,7 @@ fun TabLayout.enableDirectTabNavigation(
         reapplyTextColorOnSelectionChange()
     }
     installToTabStrip()
-    post { installToTabStrip() }
+    state.postInstall(::installToTabStrip)
 }
 
 fun TabLayout.focusSelectedTab(): Boolean {
@@ -457,9 +559,22 @@ private fun suppressLongPressTooltip(tabView: View) {
  * drawableStateChanged 互相覆盖状态，带 selector 的背景会串台（一个 tab 焦点 → 全部 tab 高亮）。
  * 这里给每个 tabView 各加载一份独立实例，焦点/按压状态互不影响；tabBackground 须保持透明。
  */
-private fun applyTabBackground(tabView: View) {
-    tabView.background =
-        ContextCompat.getDrawable(tabView.context, R.drawable.tab_item_round_background)
+private fun TabLayout.applyTabBackground(tabView: View) {
+    val backgroundId = if (isTvSection) R.drawable.tv_section_tab else R.drawable.tab_item_round_background
+    tabView.background = ContextCompat.getDrawable(tabView.context, backgroundId)
+}
+
+private val TabLayout.isTvSection: Boolean
+    get() = tag == TV_SECTION_HEADER || tag == TV_SECTION_TABS
+
+/** 仅横屏首行上接全局导航；搜索结果、筛选等嵌套页签仍回到各自上方的控件。 */
+private fun TabLayout.navigateUpFromTab(fallback: (() -> Boolean)?): Boolean {
+    if (tag == TV_SECTION_HEADER) {
+        val host = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<MainActivity>().firstOrNull()
+        if (host?.focusSidebarCurrentTab() == true) return true
+    }
+    return fallback?.invoke() ?: false
 }
 
 /**
@@ -542,6 +657,11 @@ private fun TabLayout.applyTabTextColor(tabView: View, hasFocus: Boolean) {
     if (textView == null || colors == null) {
         return
     }
+    if (isTvSection) {
+        if (hasFocus) textView.setTextColor(ContextCompat.getColor(context, R.color.tv_section_ink))
+        else textView.setTextColor(colors)
+        return
+    }
     val selectedColor = colors.getColorForState(
         intArrayOf(android.R.attr.state_selected),
         colors.defaultColor
@@ -562,24 +682,24 @@ private fun findFirstTextView(view: View): TextView? {
 }
 
 private fun TabLayout.keepSelectedTabFocused(
+    state: TabNavigation,
     tabStrip: ViewGroup,
     index: Int,
     viewPager: ViewPager2,
     shouldStillKeepFocus: (() -> Boolean)? = null
 ) {
+    // 选中回调可以同步更换整个导航或把操作交给触屏。
+    if (!state.canRestore) return
     val target = tabStrip.getChildAt(index) ?: return
     if (!target.isShown || !target.isFocusable) {
         return
     }
     target.requestFocus()
-    post {
-        if (shouldStillKeepFocus?.invoke() == false) return@post
-        requestSelectedTabFocusIfNeeded(tabStrip, index, viewPager)
+    state.restoreAfterSwitch(animated = true) {
+        if (shouldStillKeepFocus?.invoke() != false && getChildAt(0) === tabStrip &&
+            tabStrip.getChildAt(index) === target
+        ) requestSelectedTabFocusIfNeeded(tabStrip, index, viewPager)
     }
-    postDelayed({
-        if (shouldStillKeepFocus?.invoke() == false) return@postDelayed
-        requestSelectedTabFocusIfNeeded(tabStrip, index, viewPager)
-    }, TAB_DIRECT_SWITCH_TOTAL_DURATION_MS + 32L)
 }
 
 private fun TabLayout.requestSelectedTabFocusIfNeeded(

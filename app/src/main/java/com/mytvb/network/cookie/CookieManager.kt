@@ -1,7 +1,17 @@
 package com.mytvb.network.cookie
 
 import android.content.Context
-import android.os.SystemClock
+import android.content.SharedPreferences
+import com.mytvb.network.security.EncryptedFields
+import com.mytvb.network.security.BiliTokens
+import com.mytvb.core.common.log.DeviceProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.settings.AppSettingsDataStore
 import com.mytvb.network.security.SessionStorageCipher
@@ -13,7 +23,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import org.koin.mp.KoinPlatform
 
-class CookieManager : CookieJar {
+class CookieManager internal constructor(
+    private val scope: CoroutineScope,
+    private val seal: (String) -> String?,
+    private val open: (String) -> String
+) : CookieJar {
+    constructor() : this(CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        SessionStorageCipher::encrypt, SessionStorageCipher::decrypt)
 
     private val webCookieManager: android.webkit.CookieManager by lazy {
         android.webkit.CookieManager.getInstance().apply {
@@ -23,7 +39,24 @@ class CookieManager : CookieJar {
     
     private val appSettings: AppSettingsDataStore get() = KoinPlatform.getKoin().get()
     private val cookieCache = ConcurrentHashMap<String, CopyOnWriteArrayList<Cookie>>()
-    private var appContext: Context? = null
+    private var legacyCleanup: (() -> Unit)? = null
+    private var recovery: Job? = null
+    private var pending: Job? = null
+    private lateinit var fields: EncryptedFields
+    private var locked = false
+    @Volatile private var generation = 0L
+    private val requestGeneration = ThreadLocal<Long>()
+
+    // OkHttp's bridge applies response cookies on this same call thread.
+    internal val sessionGuard = okhttp3.Interceptor { chain ->
+        val previous = requestGeneration.get()
+        requestGeneration.set(generation)
+        try {
+            chain.proceed(chain.request())
+        } finally {
+            if (previous == null) requestGeneration.remove() else requestGeneration.set(previous)
+        }
+    }
 
     @Volatile
     private var lastCookieCleanupTime = 0L
@@ -31,46 +64,156 @@ class CookieManager : CookieJar {
     companion object {
         private const val TAG = "CookieManager"
         private const val KEY_COOKIES = "cookies"
+        private const val JAR = "cookie_jar"
+        private const val MIGRATED = "jar_version"
         private const val SESSION_PREFS_NAME = "network_session_store"
         private const val KEY_PROTECTED_COOKIE_BACKUP = "protected_cookie_backup"
         private const val COOKIE_CLEANUP_INTERVAL_MS = 5 * 60 * 1000L
         private val PROTECTED_COOKIE_NAMES = setOf(
-            "SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5"
+            "SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "x-bili-gaia-vtoken"
         )
     }
     
+    @Synchronized
     fun init(context: Context, syncWebViewCookies: Boolean = true) {
-        appContext = context.applicationContext
-        loadCookiesFromPrefs(requireNotNull(appContext))
-        if (syncWebViewCookies) {
-            syncFromWebView()
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences("bili_cookies", Context.MODE_PRIVATE)
+        val backup = app.getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
+        val tokens = BiliTokens.open(app)
+        val legacy = appSettings.getCachedStringSet(KEY_COOKIES)
+        restore(prefs, backup, tokens, legacy) {
+            appSettings.remove(KEY_COOKIES, DeviceProfile.Source.LEGACY)
+        }
+        if (syncWebViewCookies && !tokens.getBoolean(BiliTokens.LOGGED_OUT, false) && !locked) syncFromWebView()
+    }
+
+    @Synchronized internal fun restore(
+        prefs: SharedPreferences, backup: SharedPreferences, tokens: SharedPreferences,
+        legacy: Set<String>, removeLegacy: suspend () -> Unit
+    ) {
+        fields = EncryptedFields(prefs, seal, open, scope)
+        val loggedOut = tokens.getBoolean(BiliTokens.LOGGED_OUT, false)
+        val copy = backup.getStringSet(KEY_PROTECTED_COOKIE_BACKUP, null).orEmpty()
+        if (copy.isNotEmpty() || legacy.isNotEmpty()) legacyCleanup = {
+            if (copy.isNotEmpty()) backup.edit().remove(KEY_PROTECTED_COOKIE_BACKUP).commit()
+            if (legacy.isNotEmpty()) scope.launch {
+                runCatching { removeLegacy() }.onFailure { AppLog.w(TAG, "legacy cookie cleanup deferred") }
+            }
+        }
+        fun load() {
+            cookieCache.clear()
+            locked = false
+            if (prefs.contains(MIGRATED)) {
+                val payload = fields.read(JAR)
+                locked = prefs.contains(JAR) && payload == null
+                if (payload != null) {
+                    runCatching {
+                        val array = JSONArray(payload)
+                        for (i in 0 until array.length()) parseCookie(array.getString(i))?.let(::upsertCookie)
+                    }.onFailure {
+                        locked = true
+                        cookieCache.clear()
+                    }
+                }
+            } else {
+                val token = tokens.getString(BiliTokens.KEY_APP_ACCESS_TOKEN, null).orEmpty()
+                val local = copy.isNotEmpty() || (token.startsWith("v1:") && open(token).isNotEmpty())
+                importLegacy(legacy, local)
+                if (!hasSessionCookie() && copy.isNotEmpty()) importLegacy(copy, true)
+                if (hasSessionCookie()) locked = false
+                if (!locked && (legacy.isNotEmpty() || copy.isNotEmpty())) {
+                    val payload = snapshot()
+                    DeviceProfile.requested(DeviceProfile.Source.SESSION, DeviceProfile.Write.SET)
+                    if (!store(payload) || fields.read(JAR) != payload) return
+                }
+            }
+            if (!locked && prefs.contains(MIGRATED)) finishLegacyCleanup()
+        }
+        if (loggedOut) {
+            if (prefs.contains(JAR) || !prefs.contains(MIGRATED)) clearCookies()
+            finishLegacyCleanup()
+            return
+        }
+        load()
+        if (locked) recovery = scope.launch {
+            for (wait in listOf(1_000L, 5_000L, 30_000L)) {
+                delay(wait)
+                synchronized(this@CookieManager) {
+                    if (!locked || recovery !== coroutineContext[Job]) return@launch
+                    load()
+                }
+            }
         }
     }
 
-    private fun loadCookiesFromPrefs(context: Context) {
-        val startMs = SystemClock.elapsedRealtime()
-        cookieCache.clear()
-        val cookieStrings = appSettings.getCachedStringSet(KEY_COOKIES)
-        cookieStrings.forEach { cookieString ->
-            parseCookie(cookieString)?.let(::upsertCookie)
+    private fun finishLegacyCleanup() {
+        legacyCleanup?.invoke()
+        legacyCleanup = null
+    }
+
+    private fun importLegacy(records: Set<String>, local: Boolean) {
+        val decoded = mutableMapOf<String, String>()
+        for (encoded in records) {
+            val name = encoded.substringBefore('=')
+            val raw = encoded.substringBefore(';').substringAfter('=', "")
+            if (name in PROTECTED_COOKIE_NAMES && raw.startsWith("v1:")) {
+                val value = open(raw)
+                if (value.isEmpty()) {
+                    if (name == "SESSDATA") locked = true
+                } else decoded[encoded] = encoded.replaceFirst("=$raw", "=$value")
+            }
         }
-        val restoredBackupCount = restoreProtectedCookiesFromBackupIfNeeded(context)
-        AppLog.i(TAG, "loadCookiesFromPrefs elapsed=${SystemClock.elapsedRealtime() - startMs}ms raw=${cookieStrings.size} domains=${cookieCache.size}")
-        if (restoredBackupCount > 0) {
-            AppLog.i(TAG, "restored protected cookies from backup count=$restoredBackupCount")
+        // Do not import plaintext device identifiers from old settings-only backups.
+        if (!local && decoded.isEmpty()) return
+        for (encoded in records) {
+            val name = encoded.substringBefore('=')
+            if (name in PROTECTED_COOKIE_NAMES && encoded.startsWith("$name=v1:") && encoded !in decoded) continue
+            parseCookie(decoded[encoded] ?: encoded)?.let(::upsertCookie)
         }
     }
 
-    fun saveCookies(cookieStrings: List<String>) {
-        cookieStrings.forEach { cookieString ->
-            parseCookie(cookieString)?.let(::upsertCookie)
-        }
-        persistCookieCache(blocking = shouldPersistBlocking(cookieStrings))
-    }
+    @Synchronized internal fun isPersisted() = ::fields.isInitialized && !locked && !fields.hasPending()
 
+    fun saveCookies(cookieStrings: List<String>) = saveCookieObjects(cookieStrings.mapNotNull(::parseCookie))
+
+    @Synchronized
     fun saveCookieObjects(cookies: List<Cookie>) {
-        cookies.forEach(::upsertCookie)
-        persistCookieCache(blocking = shouldPersistCookiesBlocking(cookies))
+        DeviceProfile.requested(DeviceProfile.Source.SESSION, DeviceProfile.Write.SET)
+        if (locked && cookies.none { it.name == "SESSDATA" && isCookieActive(it) }) {
+            DeviceProfile.skipped(DeviceProfile.Write.SET, DeviceProfile.Source.SESSION)
+            return
+        }
+        locked = false
+        var changed = false
+        var identity = false
+        for (cookie in cookies) {
+            if (!upsertCookie(cookie)) continue
+            changed = true
+            if (cookie.name in PROTECTED_COOKIE_NAMES) identity = true
+        }
+        // 影视 :web 进程只初始化 UI，响应 Cookie 留在本进程内存中即可。
+        // 持久化存储未就绪时也不能安排延迟写入，以免覆盖稍后恢复的主进程会话。
+        if (!changed || !::fields.isInitialized) {
+            DeviceProfile.skipped(DeviceProfile.Write.SET, DeviceProfile.Source.SESSION)
+            return
+        }
+        if (identity) {
+            pending?.cancel()
+            pending = null
+            val payload = snapshot()
+            if (store(payload) && legacyCleanup != null && fields.read(JAR) == payload) finishLegacyCleanup()
+        } else if (pending == null) {
+            val owner = generation
+            pending = scope.launch {
+                delay(1_000)
+                synchronized(this@CookieManager) {
+                    if (owner == generation && pending === coroutineContext[Job]) {
+                        pending = null
+                        store(snapshot())
+                    }
+                }
+            }
+        }
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
@@ -80,7 +223,7 @@ class CookieManager : CookieJar {
 
         cookieCache.forEach { (cookieDomain, domainCookies) ->
             if (domain == cookieDomain || domain.endsWith(".$cookieDomain")) {
-                resultCookies.addAll(domainCookies.filter(::isCookieActive))
+                resultCookies.addAll(domainCookies.filter { it.matches(url) && isCookieActive(it) })
             }
         }
 
@@ -90,8 +233,10 @@ class CookieManager : CookieJar {
     }
     
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        val cookieStrings = cookies.map { encodeCookie(it) }
-        saveCookies(cookieStrings)
+        synchronized(this) {
+            if (requestGeneration.get()?.let { it != generation } == true) return
+            saveCookieObjects(cookies)
+        }
     }
     
     fun getCsrfToken(): String {
@@ -117,18 +262,33 @@ class CookieManager : CookieJar {
         return cookies.joinToString("; ") { "${it.name}=${it.value}" }
     }
 
-    fun clearCookies() {
+    @Synchronized internal fun replaceLogin(cookies: List<Cookie>) {
+        val deviceCookies = activeCookies().filter { it.name !in PROTECTED_COOKIE_NAMES }
+        clearCookies()
+        saveCookieObjects(deviceCookies + cookies)
+    }
+
+    @Synchronized fun clearCookies() {
+        generation++
+        recovery?.cancel()
+        recovery = null
+        pending?.cancel()
+        pending = null
+        locked = false
         com.mytvb.network.session.RequestSessionScope.invalidate()
         cookieCache.clear()
-        appSettings.putStringSetBlocking(KEY_COOKIES, emptySet())
-        clearProtectedCookieBackup()
+        if (::fields.isInitialized) {
+            DeviceProfile.requested(DeviceProfile.Source.SESSION, DeviceProfile.Write.REMOVE)
+            val cleared = DeviceProfile.measureWrite(DeviceProfile.Write.REMOVE, DeviceProfile.Source.SESSION) {
+                fields.save(JAR, mapOf(JAR to null), mapOf(MIGRATED to 1L))
+            }
+            if (cleared) finishLegacyCleanup()
+        }
         // WebView 已独立到 :web 进程、数据目录独立，CCTV 站点 cookie 不随 B 站登出清除（避免主进程触发 webkit 加载）
     }
 
-    fun syncFromWebView() {
-        val protectedValues = PROTECTED_COOKIE_NAMES.mapNotNull { name ->
-            findCookie(name)?.let { name to it.value }
-        }.toMap()
+    @Synchronized fun syncFromWebView() {
+        val changes = mutableListOf<Cookie>()
         knownCookieUrls.forEach { targetUrl ->
             val rawCookies = runCatching {
                 webCookieManager.getCookie(targetUrl)
@@ -142,16 +302,11 @@ class CookieManager : CookieJar {
                 .filter { it.isNotBlank() && it.contains('=') }
                 .forEach { cookiePair ->
                     val parsed = parseWebViewCookie(host, cookiePair) ?: return@forEach
-                    if (parsed.name in PROTECTED_COOKIE_NAMES) {
-                        val currentValue = protectedValues[parsed.name]
-                        if (currentValue != null && currentValue != parsed.value) {
-                            return@forEach
-                        }
-                    }
-                    upsertCookie(parsed)
+                    if (parsed.name in PROTECTED_COOKIE_NAMES) return@forEach
+                    changes += parsed
                 }
         }
-        persistCookieCache(blocking = true)
+        saveCookieObjects(changes)
     }
     
     private fun parseCookie(cookieString: String): Cookie? {
@@ -164,7 +319,7 @@ class CookieManager : CookieJar {
 
             val builder = Cookie.Builder()
                 .name(nameValue[0])
-                .value(decryptProtectedValue(nameValue[0], nameValue[1]))
+                .value(nameValue[1])
             
             parts.drop(1).forEach { part ->
                 when {
@@ -174,6 +329,10 @@ class CookieManager : CookieJar {
                     part.startsWith("path=", ignoreCase = true) -> {
                         builder.path(part.substring(5))
                     }
+                    part.equals("httpOnly", ignoreCase = true) -> builder.httpOnly()
+                    part.equals("hostOnly", ignoreCase = true) -> builder.hostOnlyDomain(
+                        parts.first { it.startsWith("domain=") }.substringAfter('=')
+                    )
                     part.equals("secure", ignoreCase = true) -> {
                         builder.secure()
                     }
@@ -216,28 +375,16 @@ class CookieManager : CookieJar {
     
     private fun encodeCookie(cookie: Cookie): String {
         val sb = StringBuilder()
-        sb.append(cookie.name).append("=").append(encryptProtectedValue(cookie.name, cookie.value))
+        sb.append(cookie.name).append("=").append(cookie.value)
         sb.append("; domain=").append(normalizeDomain(cookie.domain))
         sb.append("; path=").append(cookie.path)
+        if (cookie.httpOnly) sb.append("; httpOnly")
+        if (cookie.hostOnly) sb.append("; hostOnly")
         if (cookie.secure) sb.append("; secure")
-        if (cookie.expiresAt != Long.MAX_VALUE) {
+        if (cookie.persistent) {
             sb.append("; expires=").append(cookie.expiresAt)
         }
         return sb.toString()
-    }
-
-    /**
-     * 身份 cookie（SESSDATA 等）落盘前加密；历史明文不带 v1: 前缀，decrypt 原样透传，
-     * 下一次写盘自然升级为密文。Keystore 抖动导致加密失败时保留明文写盘，不丢会话。
-     */
-    private fun encryptProtectedValue(name: String, value: String): String {
-        if (name !in PROTECTED_COOKIE_NAMES) return value
-        return SessionStorageCipher.encrypt(value) ?: value
-    }
-
-    private fun decryptProtectedValue(name: String, value: String): String {
-        if (name !in PROTECTED_COOKIE_NAMES) return value
-        return SessionStorageCipher.decrypt(value)
     }
 
     private fun normalizeDomain(domain: String): String {
@@ -268,14 +415,9 @@ class CookieManager : CookieJar {
             .firstOrNull { it.name == name && isCookieActive(it) }
     }
 
-    private fun upsertCookie(cookie: Cookie) {
+    private fun upsertCookie(cookie: Cookie): Boolean {
         val domain = normalizeDomain(cookie.domain)
-        if (domain.isBlank()) {
-            return
-        }
-        if (isProtectedCookieBeingCleared(cookie)) {
-            return
-        }
+        if (domain.isBlank() || isProtectedCookieBeingCleared(cookie)) return false
         val cookies = cookieCache.getOrPut(domain) { CopyOnWriteArrayList() }
         val existingIndex = cookies.indexOfFirst {
             it.name == cookie.name && it.path == cookie.path
@@ -287,16 +429,21 @@ class CookieManager : CookieJar {
             if (cookies.isEmpty()) {
                 cookieCache.remove(domain)
             }
-            return
+            return existingIndex >= 0
         }
+        if (existingIndex >= 0 && cookies[existingIndex] == cookie) return false
         if (cookie.name == "SESSDATA" &&
             (existingIndex < 0 || cookies[existingIndex].value != cookie.value)
-        ) com.mytvb.network.session.RequestSessionScope.invalidate()
+        ) {
+            generation++
+            com.mytvb.network.session.RequestSessionScope.invalidate()
+        }
         if (existingIndex >= 0) {
             cookies[existingIndex] = cookie
         } else {
             cookies.add(cookie)
         }
+        return true
     }
 
     private fun isProtectedCookieBeingCleared(cookie: Cookie): Boolean {
@@ -306,80 +453,15 @@ class CookieManager : CookieJar {
         return existing != null && isCookieActive(existing)
     }
 
-    private fun persistCookieCache(blocking: Boolean = false) {
-        removeExpiredCookies()
-        val cookieStrings = cookieCache.values
-            .asSequence()
-            .flatten()
-            .filter(::isCookieActive)
-            .map(::encodeCookie)
-            .toSet()
-        if (blocking) {
-            appSettings.putStringSetBlocking(KEY_COOKIES, cookieStrings)
-        } else {
-            appSettings.putStringSetBlocking(KEY_COOKIES, cookieStrings)
-        }
-        persistProtectedCookieBackup(cookieStrings, blocking)
+    private fun activeCookies() = cookieCache.values.flatten().filter(::isCookieActive).toSet()
+
+    private fun snapshot(): String = JSONArray(activeCookies().map(::encodeCookie)).toString()
+
+    private fun store(payload: String) = DeviceProfile.measureWrite(DeviceProfile.Write.SET, DeviceProfile.Source.SESSION) {
+        fields.save(JAR, mapOf(JAR to payload), mapOf(MIGRATED to 1L))
     }
 
-    private fun restoreProtectedCookiesFromBackupIfNeeded(context: Context): Int {
-        if (hasSessionCookie()) return 0
-        val backup = context.getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
-            .getStringSet(KEY_PROTECTED_COOKIE_BACKUP, emptySet())
-            .orEmpty()
-        if (backup.isEmpty()) return 0
-        var restored = 0
-        backup.forEach { cookieString ->
-            val cookie = parseCookie(cookieString) ?: return@forEach
-            if (cookie.name !in PROTECTED_COOKIE_NAMES) return@forEach
-            upsertCookie(cookie)
-            if (isCookieActive(cookie)) restored++
-        }
-        if (restored > 0) {
-            persistCookieCache(blocking = true)
-        }
-        return restored
-    }
-
-    private fun persistProtectedCookieBackup(cookieStrings: Set<String>, blocking: Boolean) {
-        val protectedCookies = cookieStrings.filterTo(mutableSetOf()) { cookieString ->
-            val name = cookieString.substringBefore('=', missingDelimiterValue = "").trim()
-            name in PROTECTED_COOKIE_NAMES
-        }
-        val prefs = appContext?.getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
-            ?: return
-        val editor = prefs.edit()
-        if (protectedCookies.isEmpty()) {
-            editor.remove(KEY_PROTECTED_COOKIE_BACKUP)
-        } else {
-            editor.putStringSet(KEY_PROTECTED_COOKIE_BACKUP, protectedCookies)
-        }
-        if (blocking) {
-            editor.commit()
-        } else {
-            editor.apply()
-        }
-    }
-
-    private fun clearProtectedCookieBackup() {
-        appContext?.getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
-            ?.edit()
-            ?.remove(KEY_PROTECTED_COOKIE_BACKUP)
-            ?.commit()
-    }
-
-    private fun shouldPersistBlocking(cookieStrings: List<String>): Boolean {
-        return cookieStrings.any { cookieString ->
-            val name = cookieString.substringBefore('=', missingDelimiterValue = "").trim()
-            name in PROTECTED_COOKIE_NAMES
-        }
-    }
-
-    private fun shouldPersistCookiesBlocking(cookies: List<Cookie>): Boolean {
-        return cookies.any { it.name in PROTECTED_COOKIE_NAMES }
-    }
-
-    private fun removeExpiredCookies() {
+    @Synchronized private fun removeExpiredCookies() {
         val now = System.currentTimeMillis()
         if (now - lastCookieCleanupTime < COOKIE_CLEANUP_INTERVAL_MS) return
         lastCookieCleanupTime = now

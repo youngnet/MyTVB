@@ -1,6 +1,7 @@
 package com.mytvb.feature.hongguo
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.Gravity
@@ -9,6 +10,7 @@ import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import com.mytvb.R
@@ -33,7 +35,9 @@ internal class HongguoSeekPreviewView(context: Context) : FrameLayout(context) {
     private val hideRunnable = Runnable { hideNow() }
 
     init {
-        background = context.getDrawable(R.drawable.timeline_thumb_preview_bg)
+        val tv = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        setBackgroundResource(if (tv) R.drawable.seek_preview_surface else R.drawable.timeline_thumb_preview_bg)
+        if (tv) foreground = AppCompatResources.getDrawable(context, R.drawable.seek_preview_card)
         clipToOutline = true
         imageView = AppCompatImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -44,7 +48,7 @@ internal class HongguoSeekPreviewView(context: Context) : FrameLayout(context) {
             setTextColor(0xFFFFFFFF.toInt())
             setShadowLayer(2f, 1f, 1f, 0xFF000000.toInt())
             val hpad = resources.getDimensionPixelSize(R.dimen.px12)
-            val vpad = resources.getDimensionPixelSize(R.dimen.px4)
+            val vpad = resources.getDimensionPixelSize(if (tv) R.dimen.px12 else R.dimen.px4)
             setPadding(hpad, vpad, hpad, vpad)
         }
         addView(

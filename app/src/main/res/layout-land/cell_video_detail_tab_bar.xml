@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/px96"
+    android:paddingTop="@dimen/px24"
+    android:paddingEnd="@dimen/px96"
+    android:paddingBottom="@dimen/px12">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/spotlight_nav"
+        android:orientation="horizontal"
+        android:padding="@dimen/px6">
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/tab_content"
+            style="@style/TvDetailTab">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_tab_content"
+                style="@style/TvDetailTabText" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/tab_comment"
+            style="@style/TvDetailTab">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_tab_comment"
+                style="@style/TvDetailTabText"
+                android:text="@string/player_comment_title" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_tab_comment_count"
+                style="@style/TvDetailTabText"
+                android:layout_marginStart="@dimen/px10"
+                android:textSize="@dimen/px26" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+    </LinearLayout>
+</FrameLayout>

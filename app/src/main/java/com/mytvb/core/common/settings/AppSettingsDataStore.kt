@@ -17,165 +17,133 @@ import android.os.SystemClock
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.log.DeviceProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import java.io.IOException
 
 private val Context.appDataStore by preferencesDataStore(
     name = "app_settings",
     produceMigrations = { context ->
         if (MyBLBLApplication.isWebProcess()) emptyList()
-        else listOf(BiliTokenMigration(BiliTokens.open(context)))
+        else listOf(
+            BiliTokenMigration(BiliTokens.open(context), hasLocalCopy = {
+                context.getSharedPreferences("network_session_store", Context.MODE_PRIVATE)
+                    .getStringSet("protected_cookie_backup", null).orEmpty().isNotEmpty()
+            }),
+            PortableSettings(PortableSettings.open(context))
+        )
     }
 )
 
-class AppSettingsDataStore(private val context: Context) {
+class AppSettingsDataStore internal constructor(
+    private val context: Context,
+    openStore: () -> DataStore<Preferences>
+) {
+    constructor(context: Context) : this(context, { context.appDataStore })
 
-    private val dataStore: DataStore<Preferences> get() = context.appDataStore
+    private val dataStore by lazy(openStore)
+    private val portable by lazy { PortableSettings(PortableSettings.open(context)) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cache = ConcurrentHashMap<String, Any>()
-    private val cacheInitialized = AtomicBoolean(false)
-    private var initJob: kotlinx.coroutines.Job? = null
+    private val cacheLock = Any()
+    private val editedBeforeLoad = mutableSetOf<String>()
+    @Volatile private var cacheReady = false
+    private var loading: Deferred<Unit>? = null
 
     companion object {
         private const val TAG = "AppSettingsDataStore"
     }
 
-    /**
-     * 非阻塞：启动后台协程从 DataStore 读取全部设置到 [cache]。
-     * DataStore 首次 `data.first()` 在电视上约 30~80ms（磁盘 IO + XML 解析），
-     * 放到后台不阻塞 app.onCreate 主线程。
-     * `getCached...` 在 cache miss 时会同步 fallback，保证正确性。
-     */
-    fun initCache() {
-        if (cacheInitialized.get()) return
-        if (initJob != null) return
-        synchronized(this) {
-            if (cacheInitialized.get()) return
-            if (initJob != null) return
-            initJob = scope.launch {
+    // 预热、首个页面和挂起读取共享一次首读。等待不能持有 cacheLock。
+    private fun loadIfNeeded(): Deferred<Unit>? {
+        if (cacheReady) return null
+        return synchronized(cacheLock) {
+            if (cacheReady) return null
+            loading?.takeUnless { it.isCancelled } ?: scope.async {
                 val startMs = SystemClock.elapsedRealtime()
-                val prefs = dataStore.data.first()
-                prefs.asMap().forEach { (key, value) ->
-                    cache[key.name] = value
+                val snapshot = dataStore.data.first().asMap()
+                synchronized(cacheLock) {
+                    // 首读拿到旧快照后，用户可能已经修改或删除了某项。
+                    snapshot.forEach { (key, value) ->
+                        if (key.name !in editedBeforeLoad) cache[key.name] = value
+                    }
+                    editedBeforeLoad.clear()
+                    cacheReady = true
                 }
-                cacheInitialized.set(true)
-                AppLog.i(TAG, "initCache async loaded keys=${cache.size} elapsed=${SystemClock.elapsedRealtime() - startMs}ms")
-            }
+                AppLog.i(TAG, "initCache loaded keys=${cache.size} elapsed=${SystemClock.elapsedRealtime() - startMs}ms")
+            }.also { loading = it }
         }
     }
 
-    /**
-     * Application 启动阶段的显式同步初始化。这样所有 getCachedXxx 都只读内存，
-     * 不再在任意页面/任意主线程 getter 中随机等待 DataStore 首读。
-     */
+    fun initCache() {
+        loadIfNeeded()
+    }
+
+    /** 主题、字号、方向、保护设置必须在首个界面创建前就绪。只等待后台首读的剩余时间。 */
     fun initCacheBlocking(reason: String = "startup") {
-        if (cacheInitialized.get()) return
+        val pending = loadIfNeeded() ?: return
         val startMs = SystemClock.elapsedRealtime()
-        synchronized(this) {
-            if (cacheInitialized.get()) return
-            // BaseActivity 阶段 initCache() 可能已在后台读盘：join 它而不是取消重读，
-            // 避免同一份 XML 读两次，且读盘已与其他启动步骤重叠。
-            val pending = initJob
-            if (pending != null) {
-                runBlocking { pending.join() }
-                if (cacheInitialized.get()) return
-                // 异步读失败（如读盘异常）时仍走下面的同步兜底
-                initJob = null
+        runBlocking {
+            try {
+                pending.await()
+            } catch (failure: IOException) {
+                AppLog.w(TAG, "initCache retry after ${failure.javaClass.simpleName}")
+                loadIfNeeded()?.await()
             }
-            runBlocking(Dispatchers.IO) {
-                val prefs = dataStore.data.first()
-                prefs.asMap().forEach { (key, value) ->
-                    cache[key.name] = value
-                }
-            }
-            cacheInitialized.set(true)
         }
         AppLog.i(TAG, "initCacheBlocking reason=$reason keys=${cache.size} elapsed=${SystemClock.elapsedRealtime() - startMs}ms")
     }
 
-    private fun ensureCacheReady(key: String) {
-        if (cacheInitialized.get()) return
-        AppLog.w(TAG, "getCached($key) before cache ready on thread=${Thread.currentThread().name}; starting async cache load and returning fallback if cache miss")
-        initCache()
+    private fun cached(key: String): Any? {
+        if (!cacheReady) initCache()
+        return cache[key]
     }
 
-    fun getCachedString(key: String, defaultValue: String? = null): String? {
-        cache[key]?.let { return it as? String ?: defaultValue }
-        ensureCacheReady(key)
-        return cache[key] as? String ?: defaultValue
+    // 未设置也是一次完整首读的有效结果。默认值由本次调用决定，不写进缓存。
+    private suspend fun read(key: String): Any? {
+        if (!cacheReady) loadIfNeeded()?.await()
+        return cache[key]
     }
 
-    fun getCachedInt(key: String, defaultValue: Int = 0): Int {
-        val cached = cache[key]
-        if (cached != null) return cached as? Int ?: defaultValue
-        ensureCacheReady(key)
-        return cache[key] as? Int ?: defaultValue
-    }
+    fun getCachedString(key: String, defaultValue: String? = null): String? =
+        cached(key) as? String ?: defaultValue
 
-    fun getCachedBoolean(key: String, defaultValue: Boolean = false): Boolean {
-        val cached = cache[key]
-        if (cached != null) return cached as? Boolean ?: defaultValue
-        ensureCacheReady(key)
-        return cache[key] as? Boolean ?: defaultValue
-    }
+    fun getCachedInt(key: String, defaultValue: Int = 0): Int =
+        cached(key) as? Int ?: defaultValue
 
-    fun getCachedLong(key: String, defaultValue: Long = 0L): Long {
-        val cached = cache[key]
-        if (cached != null) return cached as? Long ?: defaultValue
-        ensureCacheReady(key)
-        return cache[key] as? Long ?: defaultValue
-    }
+    fun getCachedBoolean(key: String, defaultValue: Boolean = false): Boolean =
+        cached(key) as? Boolean ?: defaultValue
 
-    fun getCachedStringSet(key: String, defaultValue: Set<String> = emptySet()): Set<String> {
-        @Suppress("UNCHECKED_CAST")
-        cache[key]?.let { return it as? Set<String> ?: defaultValue }
-        ensureCacheReady(key)
-        @Suppress("UNCHECKED_CAST")
-        return cache[key] as? Set<String> ?: defaultValue
-    }
+    fun getCachedLong(key: String, defaultValue: Long = 0L): Long =
+        cached(key) as? Long ?: defaultValue
 
-    suspend fun getString(key: String, defaultValue: String? = null): String? {
-        cache[key]?.let { return it as? String ?: defaultValue }
-        return dataStore.data.first()[stringPreferencesKey(key)]?.also { cache[key] = it } ?: defaultValue
-    }
+    @Suppress("UNCHECKED_CAST")
+    fun getCachedStringSet(key: String, defaultValue: Set<String> = emptySet()): Set<String> =
+        cached(key) as? Set<String> ?: defaultValue
 
-    /**
-     * 挂起读 StringSet：缓存未命中时**等待首读完成**再返回磁盘真值。
-     * 不能用 [getCachedStringSet] 的兜底路径读收藏并据此写回——缓存未就绪时会读到空集合，
-     * 一次收藏动作就能把历史收藏整体覆盖掉（2026-12-01 实测 DataStore 里 8 个收藏被写成 1 个）。
-     */
-    suspend fun getStringSet(key: String, defaultValue: Set<String> = emptySet()): Set<String> {
-        @Suppress("UNCHECKED_CAST")
-        cache[key]?.let { return it as? Set<String> ?: defaultValue }
-        @Suppress("UNCHECKED_CAST")
-        return (dataStore.data.first()[stringSetPreferencesKey(key)]?.also { cache[key] = it }
-            ?: defaultValue)
-    }
+    suspend fun getString(key: String, defaultValue: String? = null): String? =
+        read(key) as? String ?: defaultValue
 
-    suspend fun getInt(key: String, defaultValue: Int = 0): Int {
-        val cached = cache[key]
-        if (cached != null) return cached as? Int ?: defaultValue
-        return (dataStore.data.first()[intPreferencesKey(key)] ?: defaultValue).also { cache[key] = it }
-    }
+    /** 收藏等读取后会写回的集合必须等首读，不能用临时空集合覆盖已有内容。 */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun getStringSet(key: String, defaultValue: Set<String> = emptySet()): Set<String> =
+        read(key) as? Set<String> ?: defaultValue
 
-    suspend fun getLong(key: String, defaultValue: Long = 0L): Long {
-        val cached = cache[key]
-        if (cached != null) return cached as? Long ?: defaultValue
-        return (dataStore.data.first()[longPreferencesKey(key)] ?: defaultValue).also { cache[key] = it }
-    }
+    suspend fun getInt(key: String, defaultValue: Int = 0): Int =
+        read(key) as? Int ?: defaultValue
 
-    suspend fun getBoolean(key: String, defaultValue: Boolean = false): Boolean {
-        val cached = cache[key]
-        if (cached != null) return cached as? Boolean ?: defaultValue
-        return (dataStore.data.first()[booleanPreferencesKey(key)] ?: defaultValue).also { cache[key] = it }
-    }
+    suspend fun getLong(key: String, defaultValue: Long = 0L): Long =
+        read(key) as? Long ?: defaultValue
+
+    suspend fun getBoolean(key: String, defaultValue: Boolean = false): Boolean =
+        read(key) as? Boolean ?: defaultValue
 
     fun getStringFlow(key: String, defaultValue: String? = null): Flow<String?> {
         return dataStore.data.map { it[stringPreferencesKey(key)] ?: defaultValue }
@@ -185,101 +153,67 @@ class AppSettingsDataStore(private val context: Context) {
         return dataStore.data.map { it[intPreferencesKey(key)] ?: defaultValue }
     }
 
+    // 缓存可能包含尚未落盘的编辑。是否需要写入仍要在 DataStore 事务内判断。
+    private suspend fun <T : Any> editValue(key: Preferences.Key<T>, value: T?): Boolean? {
+        var changed = false
+        dataStore.edit { prefs ->
+            changed = if (value == null) key in prefs else prefs[key] != value
+            if (changed) {
+                if (value == null) prefs.remove(key) else prefs[key] = value
+            }
+        }
+        return if (changed) true else null
+    }
+
+    private inline fun <T : Any> write(
+        key: Preferences.Key<T>, value: T?, type: DeviceProfile.Write,
+        source: DeviceProfile.Source = DeviceProfile.Source.SETTINGS, commit: () -> Boolean?
+    ) {
+        DeviceProfile.requested(source, type)
+        synchronized(cacheLock) {
+            if (!cacheReady) editedBeforeLoad.add(key.name)
+            if (value == null) cache.remove(key.name) else cache[key.name] = value
+        }
+        DeviceProfile.measureWrite(type, source) { commit() }
+        portable.mirror(key.name, value)
+    }
+
+    // Synchronous settings calls still wait for DataStore, including retries after failed writes.
+    private fun <T : Any> blocking(key: Preferences.Key<T>, value: T?, type: DeviceProfile.Write) {
+        val source = if (key.name == "cdn_profile_v2") DeviceProfile.Source.CDN else DeviceProfile.Source.SETTINGS
+        write(key, value, type, source) {
+            runBlocking(Dispatchers.IO) { editValue(key, value) }
+        }
+    }
+
+    fun putStringSetBlocking(key: String, value: Set<String>) =
+        blocking(stringSetPreferencesKey(key), value, DeviceProfile.Write.SET)
+
+    fun putStringBlocking(key: String, value: String?) =
+        blocking(stringPreferencesKey(key), value, DeviceProfile.Write.STRING)
+
+    fun putIntBlocking(key: String, value: Int) =
+        blocking(intPreferencesKey(key), value, DeviceProfile.Write.INT)
+
+    fun putLongBlocking(key: String, value: Long) =
+        blocking(longPreferencesKey(key), value, DeviceProfile.Write.LONG)
+
+    fun putBooleanBlocking(key: String, value: Boolean) =
+        blocking(booleanPreferencesKey(key), value, DeviceProfile.Write.BOOLEAN)
+
+    // Preference keys compare by name. Deletion never casts the removed value to a String.
+    fun removeBlocking(key: String) =
+        blocking(stringPreferencesKey(key), null, DeviceProfile.Write.REMOVE)
+
     suspend fun putString(key: String, value: String?) {
-        if (value != null) cache[key] = value else cache.remove(key)
-        dataStore.edit { prefs ->
-            if (value != null) prefs[stringPreferencesKey(key)] = value
-            else prefs.remove(stringPreferencesKey(key))
-        }
+        val pref = stringPreferencesKey(key)
+        write(pref, value, DeviceProfile.Write.STRING) { editValue(pref, value) }
     }
 
-    fun putStringSetBlocking(key: String, value: Set<String>) {
-        cache[key] = value
-        DeviceProfile.measureWrite(DeviceProfile.Write.SET) {
-            runBlocking(Dispatchers.IO) {
-                dataStore.edit { prefs ->
-                    prefs[stringSetPreferencesKey(key)] = value
-                }
-            }
-        }
+    suspend fun remove(key: String) = remove(key, DeviceProfile.Source.SETTINGS)
+
+    internal suspend fun remove(key: String, source: DeviceProfile.Source) {
+        val pref = stringPreferencesKey(key)
+        write(pref, null, DeviceProfile.Write.REMOVE, source) { editValue(pref, null) }
     }
-
-    // —— 同步落盘写入（issue#144 验收发现）——
-    // 原 putXxxAsync 为「更新内存缓存 + scope.launch 异步写盘」，进程被强杀（force-stop）
-    // 时协程未执行完的写会随进程蒸发，磁盘留旧值，重启后设置回退（实测切主题后立刻
-    // 强杀一次保住一次丢失）。全量调用点（94 处）均为低频用户动作（设置点击、播放器
-    // 画质记忆、青少年模式 15s tick 等），改为同步落盘：主线程单次阻塞 ~1-30ms 可接受，
-    // 换取「写函数返回即已落盘」，彻底消除丢写窗口。
-
-    fun putStringBlocking(key: String, value: String?) {
-        if (value != null) cache[key] = value else cache.remove(key)
-        DeviceProfile.measureWrite(DeviceProfile.Write.STRING) {
-            runBlocking(Dispatchers.IO) {
-                dataStore.edit { prefs ->
-                    if (value != null) prefs[stringPreferencesKey(key)] = value
-                    else prefs.remove(stringPreferencesKey(key))
-                }
-            }
-        }
-    }
-
-    fun putIntBlocking(key: String, value: Int) {
-        cache[key] = value
-        DeviceProfile.measureWrite(DeviceProfile.Write.INT) {
-            runBlocking(Dispatchers.IO) {
-                dataStore.edit { prefs ->
-                    prefs[intPreferencesKey(key)] = value
-                }
-            }
-        }
-    }
-
-    fun putLongBlocking(key: String, value: Long) {
-        cache[key] = value
-        DeviceProfile.measureWrite(DeviceProfile.Write.LONG) {
-            runBlocking(Dispatchers.IO) {
-                dataStore.edit { prefs ->
-                    prefs[longPreferencesKey(key)] = value
-                }
-            }
-        }
-    }
-
-    fun removeBlocking(key: String) {
-        cache.remove(key)
-        DeviceProfile.measureWrite(DeviceProfile.Write.REMOVE) {
-            runBlocking(Dispatchers.IO) {
-                dataStore.edit { prefs ->
-                    prefs.remove(stringPreferencesKey(key))
-                    prefs.remove(intPreferencesKey(key))
-                    prefs.remove(longPreferencesKey(key))
-                    prefs.remove(booleanPreferencesKey(key))
-                    prefs.remove(stringSetPreferencesKey(key))
-                }
-            }
-        }
-    }
-
-    fun putBooleanBlocking(key: String, value: Boolean) {
-        cache[key] = value
-        DeviceProfile.measureWrite(DeviceProfile.Write.BOOLEAN) {
-            runBlocking(Dispatchers.IO) {
-                dataStore.edit { prefs ->
-                    prefs[booleanPreferencesKey(key)] = value
-                }
-            }
-        }
-    }
-
-    suspend fun remove(key: String) {
-        cache.remove(key)
-        dataStore.edit { prefs ->
-            prefs.remove(stringPreferencesKey(key))
-            prefs.remove(intPreferencesKey(key))
-            prefs.remove(longPreferencesKey(key))
-            prefs.remove(booleanPreferencesKey(key))
-            prefs.remove(stringSetPreferencesKey(key))
-        }
-    }
-
 }

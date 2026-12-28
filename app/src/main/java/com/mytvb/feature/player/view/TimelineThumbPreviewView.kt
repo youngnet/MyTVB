@@ -1,23 +1,20 @@
 package com.mytvb.feature.player.view
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.widget.AppCompatImageView
-import androidx.collection.LruCache
 import com.mytvb.R
-import com.mytvb.core.common.log.AppLog
-import com.mytvb.core.ui.image.ImageLoader
-import com.mytvb.core.ui.image.SimpleDisposable
+import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.model.player.VideoSnapshotData
 
 /**
  * 跟随进度条滑块移动的缩略图预览浮窗（对齐 blbl videoShotPreview 形态）：
  * 水平方向贴着进度条预览位置、垂直方向悬在进度条上方，tick/点按推进时跟随滑块移动。
- * 小窗尺寸约占屏宽 12%，纯黑圆角底 + clipToOutline 裁剪内容图（blbl 同款）。
+ * 横屏点播增加白色描边及时间标签，缩略图未到达时也能确认目标时间。
  *
  * 帧管线以「雪碧图」为缓存单位（blbl videoShotImageCache 同策略）：命中后主线程
  * 裁剪当前帧（~1ms）即可出图；未命中才发网络请求，且完成回调按"最新预览位置"
@@ -27,33 +24,44 @@ import com.mytvb.model.player.VideoSnapshotData
 class TimelineThumbPreviewView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
+    private val tvPreview: Boolean = false,
 ) : FrameLayout(context, attrs) {
 
     private val previewImage: AppCompatImageView
+    private val previewTime: TextView?
+    private val lastTrack = Rect()
+    private var lastDurationMs = 0L
+    private var lastLabelSecond = -1L
+    private var lastDeltaMs = 0L
     private var snapshot: VideoSnapshotData? = null
-    private val spriteCache = object : LruCache<String, Bitmap>(SPRITE_CACHE_SHEETS) {
-        override fun sizeOf(key: String, value: Bitmap): Int = 1
-    }
-    private var requestToken = 0
-    private var currentDisposable: SimpleDisposable? = null
-    private var inFlightUrl: String? = null
-    private var lastQuantizedFrameMs = -1L
-    private var currentFrameKey: String? = null
+    private val loader: SeekPreviewLoader
     private var latestPositionMs = -1L
 
     init {
-        View.inflate(context, R.layout.timeline_thumb_preview, this)
+        View.inflate(context, if (tvPreview) R.layout.player_seek_preview else R.layout.timeline_thumb_preview, this)
         previewImage = findViewById(R.id.image_timeline_thumb)
+        if (tvPreview) previewImage.clipToOutline = true
+        previewTime = findViewById(R.id.player_seek_time)
+        loader = SeekPreviewLoader(context, prefetch = true) { bitmap ->
+            previewImage.setImageBitmap(bitmap)
+            previewImage.visibility = View.VISIBLE
+            visibility = View.VISIBLE
+        }
         visibility = View.GONE
     }
 
     fun setSnapshot(newSnapshot: VideoSnapshotData?) {
         if (snapshot === newSnapshot) return
         snapshot = newSnapshot
-        cancelRequest(resetFrameKey = true)
-        spriteCache.evictAll()
+        loader.clear()
         if (newSnapshot == null) {
             hideNow()
+            return
+        }
+        previewImage.setImageDrawable(null)
+        if (lastDurationMs > 0) {
+            // 元数据可能晚于第一次快进。只更新当前预览，不延长收起倒计时。
+            requestFrame(newSnapshot, latestPositionMs)
         }
     }
 
@@ -61,39 +69,41 @@ class TimelineThumbPreviewView @JvmOverloads constructor(
      * 显示 [positionMs] 对应帧并定位到进度条上方。
      * [trackBounds] 是进度条 track 在宿主 MyPlayerView 坐标系下的矩形。
      */
-    fun show(positionMs: Long, durationMs: Long, trackBounds: Rect) {
+    fun show(positionMs: Long, durationMs: Long, trackBounds: Rect, deltaMs: Long = 0L) {
         val data = snapshot
-        if (data == null || durationMs <= 0L) {
+        if ((!tvPreview && data == null) || durationMs <= 0L || trackBounds.width() <= 0) {
             hideNow()
             return
         }
-        latestPositionMs = positionMs
-        positionToTrack(trackBounds, positionMs, durationMs)
-        // 旧帧可能是上一次快进落点的画面（hideAfter 500ms 内连按不会清），不能先露脸：
-        // 只有当前已显示的帧就是目标帧才保持可见，否则先转 INVISIBLE（黑底空窗不露脸），
-        // 由 requestFrame 的同步裁剪命中、或下载回调里的 applyLatestFrame 再转 VISIBLE。
-        val targetFrameKey = data.resolveFrame(positionMs)?.cacheKey
-        val frameMatches = targetFrameKey != null && targetFrameKey == currentFrameKey
-        visibility = if (frameMatches) {
-            View.VISIBLE
-        } else {
-            View.INVISIBLE
+        removeHideCallback()
+        latestPositionMs = positionMs.coerceIn(0L, durationMs)
+        lastDurationMs = durationMs
+        lastTrack.set(trackBounds)
+        if (previewTime != null && (lastLabelSecond != latestPositionMs / 1000L || lastDeltaMs != deltaMs)) {
+            lastLabelSecond = latestPositionMs / 1000L
+            lastDeltaMs = deltaMs
+            val time = NumberUtils.formatTimeMs(latestPositionMs)
+            val seconds = kotlin.math.abs(deltaMs / 1000L).toInt()
+            previewTime.text = if (seconds == 0) {
+                time
+            } else {
+                val sign = if (deltaMs > 0) "+" else "−"
+                val amount = resources.getQuantityString(R.plurals.quick_seek_x_second, seconds, seconds)
+                "$time $sign$amount"
+            }
         }
-        if (!frameMatches) {
-            AppLog.d(
-                "SeekHead",
-                "thumb_hold pos=${positionMs}ms target=$targetFrameKey current=$currentFrameKey"
-            )
-        }
-        requestFrame(data, positionMs)
+        if (tvPreview) visibility = View.VISIBLE
+        positionToTrack()
+        if (data != null) requestFrame(data, latestPositionMs)
     }
 
     fun hideNow() {
         removeHideCallback()
-        cancelRequest(resetFrameKey = false)
+        loader.cancel()
         visibility = View.GONE
         previewImage.setImageDrawable(null)
-        currentFrameKey = null
+        if (tvPreview) previewImage.visibility = View.INVISIBLE
+        lastDurationMs = 0L
     }
 
     /** 提交 seek 后延迟收起（等渲染稳定，对齐 controller endSeekPreview 的淡出节奏）。 */
@@ -108,122 +118,39 @@ class TimelineThumbPreviewView @JvmOverloads constructor(
         removeCallbacks(hideRunnable)
     }
 
-    private fun positionToTrack(trackBounds: Rect, positionMs: Long, durationMs: Long) {
-        if (width <= 0 || trackBounds.width() <= 0) return
-        val progressRatio = (positionMs.coerceIn(0L, durationMs).toDouble() / durationMs.toDouble())
-        val hostWidth = (parent as? View)?.width ?: trackBounds.right
-        val rawOffset = trackBounds.left + trackBounds.width() * progressRatio - width / 2.0
-        val clamped = rawOffset.coerceIn(0.0, (hostWidth - width).coerceAtLeast(0).toDouble())
-        translationX = clamped.toFloat()
-        // 悬浮在进度条上方，留 px20 间距（blbl 实测 ~25px@1440p）
-        val gap = resources.getDimension(R.dimen.px20)
-        translationY = (trackBounds.top - height - gap).toFloat()
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        // 首次显示时整个浮窗才刚从 GONE 恢复，show() 内还拿不到尺寸。
+        positionToTrack()
+    }
+
+    private fun positionToTrack() {
+        if (width <= 0 || height <= 0 || lastDurationMs <= 0L) return
+        val host = parent as? View ?: return
+        val progress = latestPositionMs.toDouble() / lastDurationMs
+        val midpoint = lastTrack.left + lastTrack.width() * progress
+        val gap = resources.getDimension(if (tvPreview) R.dimen.px36 else R.dimen.px20)
+        val safeEdge = if (tvPreview) minOf(lastTrack.left, host.width - lastTrack.right) else 0
+        x = seekPreviewLeft(midpoint, width, host.width, safeEdge)
+        y = (lastTrack.top - height - gap).coerceIn(0f, (host.height - height).coerceAtLeast(0).toFloat())
     }
 
     private fun requestFrame(data: VideoSnapshotData, positionMs: Long) {
-        latestPositionMs = positionMs
-        val quantizedMs = data.quantizeToFrameMs(positionMs)
-        if (quantizedMs != null && quantizedMs == lastQuantizedFrameMs && previewImage.drawable != null) {
-            return
-        }
-        if (quantizedMs != null) {
-            lastQuantizedFrameMs = quantizedMs
-        }
-
-        if (applyLatestFrame(data)) return
-
-        val frame = data.resolveFrame(positionMs) ?: return
-        // 同一张雪碧图的请求已在路上：不取消不重发，等完成回调按最新位置裁剪
-        if (inFlightUrl == frame.imageUrl) return
-        fetchSprite(data, frame.imageUrl)
+        if (loader.show(data, positionMs)) return
+        // 等待新图片时旧帧不能和新时间同时露出，横屏保留时间提示。
+        if (tvPreview) previewImage.visibility = View.INVISIBLE else visibility = View.INVISIBLE
     }
 
-    /** 用已缓存的雪碧图按最新预览位置即时出图；未命中返回 false。 */
-    private fun applyLatestFrame(data: VideoSnapshotData): Boolean {
-        val frame = data.resolveFrame(latestPositionMs) ?: return false
-        if (frame.cacheKey == currentFrameKey && previewImage.drawable != null) return true
-        val sprite = spriteCache.get(frame.imageUrl) ?: return false
-        currentFrameKey = frame.cacheKey
-        previewImage.setImageBitmap(cropFrameBitmap(sprite, frame))
-        if (visibility != View.VISIBLE) visibility = View.VISIBLE
-        AppLog.d("SeekHead", "thumb_show pos=$latestPositionMs key=${frame.cacheKey}")
-        return true
+    override fun onDetachedFromWindow() {
+        hideNow()
+        loader.clear()
+        super.onDetachedFromWindow()
     }
+}
 
-    private fun fetchSprite(data: VideoSnapshotData, url: String) {
-        val token = ++requestToken
-        inFlightUrl = url
-        currentDisposable?.dispose()
-        currentDisposable = ImageLoader.loadBitmap(
-            context = context,
-            url = url,
-            applyBilibiliHeaders = true,
-            // 雪碧图是 jpg 视频帧截图（不透明），RGB_565 单张减半内存（整张 1600×900 约 5.5MB→2.8MB）；
-            // decodeMaxSide 保持 0：裁帧按原始像素坐标，采样会错位
-            rgb565 = true,
-            onSuccess = { sprite ->
-                if (token != requestToken) return@loadBitmap
-                spriteCache.put(url, sprite)
-                if (inFlightUrl == url) inFlightUrl = null
-                // 完成时按"当前想看的位置"裁剪——发起请求时的位置多半已过时
-                applyLatestFrame(data)
-                prefetchAdjacentSheets(data)
-            },
-            onFailed = {
-                if (token == requestToken && inFlightUrl == url) inFlightUrl = null
-            }
-        )
-    }
-
-    /** 预取相邻雪碧图（快进/回滑大概率用到），不阻塞显示链。 */
-    private fun prefetchAdjacentSheets(data: VideoSnapshotData) {
-        val current = data.resolveFrame(latestPositionMs) ?: return
-        for (delta in intArrayOf(1, -1)) {
-            val nextUrl = data.images.getOrNull(current.imageIndex + delta) ?: continue
-            val normalized = nextUrl.let {
-                when {
-                    it.startsWith("https://") -> it
-                    it.startsWith("http://") -> "https://${it.removePrefix("http://")}"
-                    it.startsWith("//") -> "https:$it"
-                    else -> it
-                }
-            }
-            if (spriteCache.get(normalized) != null) continue
-            ImageLoader.loadBitmap(
-                context = context,
-                url = normalized,
-                applyBilibiliHeaders = true,
-                // 与 fetchSprite 同款：jpg 雪碧图 RGB_565，不采样（裁帧坐标）
-                rgb565 = true,
-                onSuccess = { sprite ->
-                    if (snapshot === data) spriteCache.put(normalized, sprite)
-                },
-                onFailed = {}
-            )
-        }
-    }
-
-    private fun cancelRequest(resetFrameKey: Boolean) {
-        requestToken += 1
-        currentDisposable?.dispose()
-        currentDisposable = null
-        inFlightUrl = null
-        if (resetFrameKey) {
-            currentFrameKey = null
-            lastQuantizedFrameMs = -1L
-        }
-    }
-
-    private fun cropFrameBitmap(source: Bitmap, frame: VideoSnapshotData.Frame): Bitmap {
-        val boundedX = frame.offsetX.coerceIn(0, (source.width - 1).coerceAtLeast(0))
-        val boundedY = frame.offsetY.coerceIn(0, (source.height - 1).coerceAtLeast(0))
-        val boundedWidth = frame.width.coerceAtMost(source.width - boundedX).coerceAtLeast(1)
-        val boundedHeight = frame.height.coerceAtMost(source.height - boundedY).coerceAtLeast(1)
-        return Bitmap.createBitmap(source, boundedX, boundedY, boundedWidth, boundedHeight)
-    }
-
-    companion object {
-        /** 雪碧图缓存张数：单张约几 MB，4 张覆盖滑动来回的活动集合 */
-        private const val SPRITE_CACHE_SHEETS = 4
-    }
+/** 预览优先保持与轨道两端对齐，窗口过窄时先减小安全边距。 */
+internal fun seekPreviewLeft(midpoint: Double, width: Int, hostWidth: Int, safeEdge: Int): Float {
+    val available = (hostWidth - width).coerceAtLeast(0)
+    val inset = safeEdge.coerceIn(0, available / 2)
+    return (midpoint - width / 2.0).coerceIn(inset.toDouble(), (available - inset).toDouble()).toFloat()
 }

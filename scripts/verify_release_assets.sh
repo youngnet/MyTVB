@@ -21,7 +21,7 @@ if [[ ${GITHUB_ACTIONS:-} == true ]]; then candidates=("$base"); fi
 args=(-fsSL --connect-timeout 8 --max-time 20 --proto '=https')
 if [[ -n ${1:-} ]]; then args+=(-x "$1"); fi
 tmp=$(mktemp -d "${TMPDIR:-${TEMP:-/tmp}}/mytvb.XXXXXXXX") || exit 1
-trap 'rm -f "$tmp/version.json" "$tmp/headers"; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp/version.json" "$tmp/headers" "$tmp/$apk" "$tmp/$apk.sha256"; rmdir "$tmp"' EXIT
 
 for url in "${candidates[@]}"; do
     echo "检查 $url"
@@ -34,15 +34,24 @@ for url in "${candidates[@]}"; do
         continue
     fi
     # 重定向的 Content-Length 不属于最终文件。拒绝伪装成 200 的错误页。
-    if awk '
+    if size=$(awk '
         /^HTTP\// { size=0; html=0 }
         tolower($1)=="content-length:" { size=$2+0 }
         tolower($1)=="content-type:" && tolower($2) ~ /^text\/|^application\/json/ { html=1 }
-        END { exit !(size>=1048576 && size<=1073741824 && !html) }
-    ' "$tmp/headers"; then
-        echo "PASS v$version version.json + $apk"
+        END { if (size<1048576 || size>1073741824 || html) exit 1; printf "%.0f", size }
+    ' "$tmp/headers"); then
+        if ! status=$(curl "${args[@]}" --max-filesize 1024 -o "$tmp/$apk.sha256" -w '%{http_code}' "$url/$apk.sha256") ||
+           [[ $status != 200 ]]; then
+            continue
+        fi
+        if ! status=$(curl "${args[@]}" --max-time 300 --max-filesize 1073741824 -o "$tmp/$apk" -w '%{http_code}' "$url/$apk") ||
+           [[ $status != 200 ]] || [[ $(wc -c < "$tmp/$apk") -ne $size ]] ||
+           ! "$python_bin" scripts/release_checks.py verify-download "$tmp" "${MYTVB_BUILT_APK:-}"; then
+            continue
+        fi
+        echo "PASS v$version version.json + $apk + SHA-256"
         exit 0
     fi
 done
-echo "FAIL v$version 版本信息或 APK 不可用，请检查 latest 的两个附件" >&2
+echo "FAIL v$version 版本信息或 APK 不可用，请检查 latest 的三个附件和摘要" >&2
 exit 1

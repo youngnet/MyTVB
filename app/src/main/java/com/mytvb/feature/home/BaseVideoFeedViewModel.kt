@@ -4,30 +4,26 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mytvb.core.common.content.ContentFilter
-import com.mytvb.core.common.log.AppLog
 import com.mytvb.model.video.VideoModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 
 /**
- * 视频 Feed 分页骨架：初始加载/刷新/追加、状态流转、本地内容过滤与缓存回写。
- * 子类只负责 [fetchPage]（含各自的去重/fetchRow/首页共享逻辑）与缓存参数。
+ * 视频 Feed 分页骨架：初始加载/刷新/追加、状态流转和本地内容过滤。
+ * 子类只负责 [fetchPage]（含各自的去重/fetchRow/首页共享逻辑）。
  */
 abstract class BaseVideoFeedViewModel(
     context: Context,
     private val dislikeFeedback: RecommendDislikeFeedback
 ) : ViewModel(), VideoFeedViewModel {
-
-    companion object {
-        private const val TAG = "VideoFeedVM"
-    }
 
     protected val appContext = context.applicationContext
     protected val _uiState = MutableStateFlow(FeedUiState<VideoModel>())
@@ -35,6 +31,8 @@ abstract class BaseVideoFeedViewModel(
 
     protected var currentPage = 0
     private var initialLoadRequested = false
+    private var activeJob: Job? = null
+    private var requestId = 0L
 
     override val hasLoadedInitial: Boolean
         get() = initialLoadRequested
@@ -56,8 +54,6 @@ abstract class BaseVideoFeedViewModel(
 
     protected abstract fun errorMessage(throwable: Throwable): String
 
-    protected abstract suspend fun writeCache(items: List<VideoModel>)
-
     protected open fun onInitialLaunched() {}
 
     protected open fun onPageFailed(page: Int, throwable: Throwable) {}
@@ -66,26 +62,20 @@ abstract class BaseVideoFeedViewModel(
         if (initialLoadRequested) return
         initialLoadRequested = true
         onInitialLaunched()
-        viewModelScope.launch(start = initialLaunchStart) {
-            loadPage(page = 1, replace = true, fromInitial = true)
-        }
+        requestPage(page = 1, fromInitial = true)
     }
 
     final override fun refresh() {
-        viewModelScope.launch {
-            loadPage(page = 1, replace = true, fromRefresh = true)
-        }
+        // 登录或菜单刷新可能比首帧后的 loadInitial 更早到达。
+        initialLoadRequested = true
+        requestPage(page = 1, fromRefresh = true)
     }
 
     final override fun loadMore() {
         val state = _uiState.value
-        if (state.loadingInitial || state.refreshing || state.appending || !state.hasMore) {
-            return
-        }
-        val nextPage = (currentPage + 1).coerceAtLeast(1)
-        viewModelScope.launch {
-            loadPage(page = nextPage, replace = false)
-        }
+        if (state.loadingInitial || state.refreshing || state.appending || !state.hasMore) return
+        if (!initialLoadRequested) return loadInitial()
+        requestPage(page = currentPage + 1)
     }
 
     final override fun consumeListChange() {
@@ -95,13 +85,22 @@ abstract class BaseVideoFeedViewModel(
         }
     }
 
-    protected suspend fun loadPage(
-        page: Int,
-        replace: Boolean,
-        fromInitial: Boolean = false,
-        fromRefresh: Boolean = false
-    ) {
+    protected fun resetFeed() {
+        requestId++
+        activeJob?.cancel()
+        activeJob = null
+        currentPage = 0
+        initialLoadRequested = false
+        _uiState.value = FeedUiState()
+    }
+
+    private fun requestPage(page: Int, fromInitial: Boolean = false, fromRefresh: Boolean = false) {
+        // 先登记新请求再取消旧任务，旧任务的退出逻辑不能收掉新请求的加载提示。
+        val id = ++requestId
+        activeJob?.cancel()
+        val replace = fromInitial || fromRefresh
         val current = _uiState.value
+        // 在启动协程前占用分页，拦住同一帧内的连续滚动回调。
         _uiState.value = current.copy(
             loadingInitial = fromInitial,
             refreshing = fromRefresh,
@@ -109,17 +108,14 @@ abstract class BaseVideoFeedViewModel(
             errorMessage = null,
             listChange = FeedListChange.NONE
         )
-
-        // 登录瞬间推荐刷新"永久转圈"排查：finally 必然执行（含协程在挂起点被取消），
-        // active=false 即协程被取消——onSuccess/onFailure 都不跑，refreshing 状态残留
-        try {
-            fetchPage(page, replace, fromInitial, fromRefresh)
-                .onSuccess { result ->
-                    val mergedItems = if (replace) {
-                        result.items
-                    } else {
-                        current.items + result.items
-                    }
+        val start = if (fromInitial) initialLaunchStart else CoroutineStart.DEFAULT
+        activeJob = viewModelScope.launch(start = start) {
+            try {
+                val response = fetchPage(page, replace, fromInitial, fromRefresh)
+                ensureActive()
+                if (id != requestId) return@launch
+                response.onSuccess { result ->
+                    val mergedItems = if (replace) result.items else current.items + result.items
                     currentPage = page
                     _uiState.value = FeedUiState(
                         items = mergedItems,
@@ -127,10 +123,8 @@ abstract class BaseVideoFeedViewModel(
                         listChange = if (replace) FeedListChange.REPLACE else FeedListChange.APPEND,
                         hasMore = result.hasMore
                     )
-                    if (mergedItems.isNotEmpty()) {
-                        writeCache(mergedItems)
-                    }
                 }.onFailure { throwable ->
+                    if (throwable is CancellationException) throw throwable
                     _uiState.value = current.copy(
                         loadingInitial = false,
                         refreshing = false,
@@ -140,11 +134,16 @@ abstract class BaseVideoFeedViewModel(
                     )
                     onPageFailed(page, throwable)
                 }
-        } finally {
-            AppLog.i(
-                TAG,
-                "loadPage finally page=$page replace=$replace refresh=$fromRefresh active=${coroutineContext.isActive} items=${_uiState.value.items.size}"
-            )
+            } catch (cancelled: CancellationException) {
+                if (id == requestId) {
+                    initialLoadRequested = currentPage > 0
+                    _uiState.value = current.copy(
+                        loadingInitial = false, refreshing = false, appending = false,
+                        listChange = FeedListChange.NONE, errorMessage = null
+                    )
+                }
+                throw cancelled
+            }
         }
     }
 

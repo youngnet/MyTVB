@@ -31,6 +31,7 @@ class AvatarBadgeView @JvmOverloads constructor(
     private var borderEnabled = true
     private var pendantDrawable: android.graphics.drawable.BitmapDrawable? = null
     private var pendantUrl: String? = null
+    private var pendantRequest: BitmapRequest? = null
 
     private val borderWidthPx = 1f
     private val gapPx = 1f
@@ -54,16 +55,7 @@ class AvatarBadgeView @JvmOverloads constructor(
     }
 
     fun setBadge(officialVerifyType: Int, vipStatus: Int = 0, vipType: Int = 0, vipAvatarSubscript: Int = 0) {
-        val newBadgeType = resolveBadgeType(officialVerifyType, vipStatus, vipType, vipAvatarSubscript)
-        if (newBadgeType == badgeType) return
-        badgeType = newBadgeType
-        badgeDrawable = when (badgeType) {
-            BADGE_YELLOW_V -> ResourcesCompat.getDrawable(resources, R.drawable.ic_avatar_badge_yellow_v, context.theme)
-            BADGE_BLUE_V -> ResourcesCompat.getDrawable(resources, R.drawable.ic_avatar_badge_blue_v, context.theme)
-            BADGE_VIP -> ResourcesCompat.getDrawable(resources, R.drawable.ic_comment_vip_badge, context.theme)
-            else -> null
-        }
-        invalidate()
+        setBadgeType(resolveBadgeType(officialVerifyType, vipStatus, vipType, vipAvatarSubscript))
     }
 
     fun setBadgeType(type: Int) {
@@ -86,14 +78,35 @@ class AvatarBadgeView @JvmOverloads constructor(
 
     /** 头像框（pendant 装扮图，画布外圈环）。有框时头像内缩到框内径（对齐官方 0.78 比例）。 */
     fun setPendant(url: String?) {
-        if (url == pendantUrl) return
-        val hadPendant = pendantDrawable != null
-        pendantUrl = url
-        pendantDrawable = null
-        if (url.isNullOrBlank()) {
-            if (hadPendant) invalidate()
-            return
+        if (url != pendantUrl) {
+            cancelPendantRequest()
+            pendantUrl = url
+            if (pendantDrawable != null) {
+                pendantDrawable = null
+                invalidate()
+            }
         }
+        if (isAttachedToWindow) loadPendantIfNeeded()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        loadPendantIfNeeded()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelPendantRequest()
+        super.onDetachedFromWindow()
+    }
+
+    private fun cancelPendantRequest() {
+        pendantRequest?.cancel()
+        pendantRequest = null
+    }
+
+    private fun loadPendantIfNeeded() {
+        val url = pendantUrl
+        if (url.isNullOrBlank() || pendantDrawable != null || pendantRequest != null) return
         // 挂件原图 400~800px（ARGB_8888 全尺寸单张 0.6~2.5MB），而本 view 各处显示只有头像大小
         // （关注 px70 / 搜索用户 px90 / 动态 UP px50 等）。按显示宽 ×2 降采样（留透明环细节余量），
         // 封顶 320；bind 时 width 尚未布局，取 layoutParams.width，再取不到用 320 兜底
@@ -103,16 +116,22 @@ class AvatarBadgeView @JvmOverloads constructor(
         } else {
             layoutParams?.width?.takeIf { it > 0 } ?: PENDANT_DECODE_MAX_SIDE_FALLBACK
         }
-        ImageLoader.loadBitmap(
-            context,
-            url,
-            decodeMaxSide = (displayPx * 2).coerceAtMost(PENDANT_DECODE_MAX_SIDE_FALLBACK),
-            onSuccess = { bmp ->
-                if (url != pendantUrl) return@loadBitmap
+        val request = BitmapRequest { bmp ->
+            pendantRequest = null
+            if (bmp != null) {
                 pendantDrawable = android.graphics.drawable.BitmapDrawable(resources, bmp)
                 invalidate()
-            },
-        )
+            }
+        }
+        pendantRequest = request
+        request.start { complete ->
+            ImageLoader.loadBitmap(
+                context, url,
+                decodeMaxSide = (displayPx * 2).coerceAtMost(PENDANT_DECODE_MAX_SIDE_FALLBACK),
+                onSuccess = complete,
+                onFailed = { complete(null) }
+            )
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

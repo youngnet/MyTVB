@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="player_vod_episode_index">第 %1$d 集</string>
+    <string name="player_super_chat_price" translatable="false">¥%1$d</string>
+    <string name="player_choice_countdown">%1$d 秒</string>
+    <string name="player_episodes_count">选集(%1$d)</string>
+    <string name="player_chapter_position">视频章节(%1$d/%2$d)</string>
+    <string name="player_current_total" translatable="false">%1$d / %2$d</string>
+    <string name="player_episode_group" translatable="false">%1$d–%2$d</string>
+    <string name="player_comment_up_badge" translatable="false">UP</string>
+    <string name="player_epg_time_title" translatable="false">%1$s-%2$s %3$s</string>
     <!-- 播放器：加载/播放错误 -->
     <string name="player_load_failed">加载失败</string>
     <string name="player_error_all_routes_unavailable">当前清晰度下所有线路与编码器都不可用</string>
@@ -28,7 +37,7 @@
     <string name="player_charge_ended_hint">试看结束，充电后可继续观看</string>
 
     <!-- 播放器：推荐/连播/选集 -->
-    <string name="player_loading_recommendations">加载推荐中...</string>
+    <string name="player_loading_recommendations">加载推荐中…</string>
     <string name="player_repeat_mode_one">单集循环</string>
     <string name="player_repeat_mode_all">顺序播放</string>
     <string name="player_no_episodes_toast">当前暂无可选分集</string>

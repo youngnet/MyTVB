@@ -1,5 +1,6 @@
 package com.mytvb.repository
 
+import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.model.BaseResponse
 import com.mytvb.model.common.ArchiveRelationModel
 import com.mytvb.model.common.CheckGiveCoinModel
@@ -110,7 +111,7 @@ class VideoRepository(
     }
 
     suspend fun checkWatchLater(aid: Long?, bvid: String? = null): Boolean {
-        return runCatching {
+        return catchingRequest {
             delegate.checkWatchLater(aid, bvid).getOrThrow()
         }.getOrDefault(false)
     }

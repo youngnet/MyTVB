@@ -32,11 +32,7 @@ data class VideoSnapshotData(
 
     fun quantizeToFrameMs(targetPositionMs: Long): Long? {
         if (index.size <= 1 || imgXLen <= 0 || imgYLen <= 0) return null
-        val timeline = index.drop(1)
-        if (timeline.isEmpty()) return null
-        val targetSecond = targetPositionMs.coerceAtLeast(0L) / 1000L
-        val frameIndex = findNearestFrameIndex(timeline, targetSecond)
-        return timeline[frameIndex] * 1000L
+        return index[nearestTimestampIndex(targetPositionMs)] * 1000L
     }
 
     fun resolveFrame(targetPositionMs: Long): Frame? {
@@ -44,20 +40,14 @@ data class VideoSnapshotData(
             return null
         }
 
-        val timeline = index.drop(1)
-        if (timeline.isEmpty()) {
-            return null
-        }
-
-        val targetSecond = (targetPositionMs.coerceAtLeast(0L) / 1000L)
-        val frameIndex = findNearestFrameIndex(timeline, targetSecond)
+        val frameIndex = nearestTimestampIndex(targetPositionMs) - 1
         val tilesPerImage = imgXLen * imgYLen
         if (tilesPerImage <= 0) {
             return null
         }
 
         val imageIndex = frameIndex / tilesPerImage
-        val sheetUrl = images.getOrNull(imageIndex)?.normalizeUrl() ?: return null
+        val sheetUrl = imageUrlAt(imageIndex) ?: return null
         val tileIndexInImage = frameIndex % tilesPerImage
         val column = tileIndexInImage % imgXLen
         val row = tileIndexInImage / imgXLen
@@ -75,25 +65,29 @@ data class VideoSnapshotData(
         )
     }
 
-    private fun findNearestFrameIndex(timeline: List<Long>, targetSecond: Long): Int {
-        val directIndex = timeline.binarySearch(targetSecond)
+    // index[0] 是头信息，时间戳从 1 开始。直接在原列表二分，避免每次拖动都复制整个索引。
+    private fun nearestTimestampIndex(positionMs: Long): Int {
+        val targetSecond = positionMs.coerceAtLeast(0L) / 1000L
+        val directIndex = index.binarySearch(targetSecond, fromIndex = 1)
         if (directIndex >= 0) {
             return directIndex
         }
 
         val insertionPoint = -directIndex - 1
         return when {
-            insertionPoint <= 0 -> 0
-            insertionPoint >= timeline.size -> timeline.lastIndex
+            insertionPoint <= 1 -> 1
+            insertionPoint >= index.size -> index.lastIndex
             else -> {
                 val previousIndex = insertionPoint - 1
                 val nextIndex = insertionPoint
-                val previousDelta = abs(timeline[previousIndex] - targetSecond)
-                val nextDelta = abs(timeline[nextIndex] - targetSecond)
+                val previousDelta = abs(index[previousIndex] - targetSecond)
+                val nextDelta = abs(index[nextIndex] - targetSecond)
                 if (previousDelta <= nextDelta) previousIndex else nextIndex
             }
         }
     }
+
+    internal fun imageUrlAt(sheet: Int): String? = images.getOrNull(sheet)?.normalizeUrl()
 
     private fun String.normalizeUrl(): String {
         return when {

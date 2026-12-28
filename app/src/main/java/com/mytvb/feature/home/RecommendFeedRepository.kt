@@ -9,13 +9,15 @@ import com.mytvb.feature.kids.KidMode
 import com.mytvb.model.video.VideoModel
 import com.mytvb.network.api.BiliApi
 import com.mytvb.network.NetworkManager
-import com.mytvb.repository.cache.HomeCacheStore
 import com.mytvb.core.common.cache.OnDemandRequestCache
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.network.session.RequestSessionScope
 import com.mytvb.network.session.RequestSessionSnapshot
 import com.mytvb.network.session.StaleSessionException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 class RecommendFeedRepository(
@@ -26,19 +28,16 @@ class RecommendFeedRepository(
 
     companion object {
         private const val TAG = "RecommendFeedRepository"
-        private const val CACHE_KEY = "recommendCacheList"
-        private const val MAX_CACHED_RECOMMEND_ITEMS = 24
         private const val PRELOAD_PAGE_SIZE = 24
     }
 
     private data class FirstPageKey(val session: RequestSessionSnapshot, val pageSize: Int)
     private val firstPages = OnDemandRequestCache<FirstPageKey, NetworkPage>(2, 0)
-    @Volatile
-    private var preloadedFirstPage: Pair<RequestSessionSnapshot, NetworkPage>? = null
+    private val preloadedFirstPage = AtomicReference<Pair<FirstPageKey, NetworkPage>?>(null)
 
     fun clearForModeSwitch() {
         firstPages.clear()
-        preloadedFirstPage = null
+        preloadedFirstPage.set(null)
     }
 
     private fun requireNormalFeed(session: RequestSessionSnapshot) {
@@ -46,24 +45,14 @@ class RecommendFeedRepository(
         RequestSessionScope.requireCurrent(session)
     }
 
-    // 旧版未分账号的缓存不再读取。无法确定登录用户时禁用磁盘缓存。
-    private fun cacheKey(): String? {
-        if (!NetworkManager.isLoggedIn()) {
-            return if (NetworkManager.getAppAccessToken().isBlank()) "${CACHE_KEY}_normal_guest" else null
-        }
-        return NetworkManager.currentMid()?.let { "${CACHE_KEY}_normal_$it" }
-    }
-
     suspend fun preloadFirstPage() {
         if (KidMode.active(appContext)) return
-        val session = RequestSessionScope.capture()
         val startMs = SystemClock.elapsedRealtime()
         AppLog.i(TAG, "STARTUP T2 preloadFirstPage start")
         catchingRequest {
             loadSharedFirstPage(pageSize = PRELOAD_PAGE_SIZE, reason = "preload")
         }.onSuccess { page ->
             AppLog.i(TAG, "STARTUP T3 preload api done items=${page.items.size} hasMore=${page.hasMore}")
-            writeCache(page.items, session)
         }.onFailure { throwable ->
             AppLog.w(TAG, "STARTUP preloadFirstPage failed: ${throwable.message}")
         }
@@ -75,14 +64,24 @@ class RecommendFeedRepository(
         reason: String
     ): NetworkPage {
         ensureDataRuntimeReady("sharedFirstPage/$reason")
+        return getOrLoadFirstPage(pageSize) { loadNetworkPage(1, pageSize, 1, 1).getOrThrow() }
+    }
+
+    internal suspend fun getOrLoadFirstPage(pageSize: Int, load: suspend () -> NetworkPage): NetworkPage {
+        currentCoroutineContext().ensureActive()
         val session = RequestSessionScope.capture()
         requireNormalFeed(session)
-        preloadedFirstPage?.takeIf { it.first == session }?.let { return it.second }
-        return firstPages.getOrLoad(FirstPageKey(session, pageSize)) {
-            loadNetworkPage(1, pageSize, 1, 1).getOrThrow().also { page ->
-                requireNormalFeed(session)
-                preloadedFirstPage = session to page
-            }
+        val key = FirstPageKey(session, pageSize)
+        preloadedFirstPage.get()?.takeIf { it.first == key }?.let { return it.second }
+        return firstPages.getOrLoad(key) {
+            val before = preloadedFirstPage.get()
+            if (before?.first == key) return@getOrLoad before.second
+            val page = load()
+            currentCoroutineContext().ensureActive()
+            requireNormalFeed(session)
+            // 用户主动刷新可能比启动预取先结束。迟到的预取不能盖掉新首页。
+            if (page.items.isNotEmpty() && preloadedFirstPage.compareAndSet(before, key to page)) page
+            else preloadedFirstPage.get()?.takeIf { it.first == key }?.second ?: page
         }.also { requireNormalFeed(session) }
     }
 
@@ -93,12 +92,6 @@ class RecommendFeedRepository(
         }
     }
 
-    data class CachedFeed(
-        val items: List<VideoModel>,
-        val savedAtMs: Long,
-        val schemaVersion: Int
-    )
-
     data class NetworkPage(
         val items: List<VideoModel>,
         val hasMore: Boolean,
@@ -107,24 +100,6 @@ class RecommendFeedRepository(
         val requestFetchRow: Int,
         val source: String
     )
-
-    suspend fun readCachedFeed(): CachedFeed {
-        val startMs = SystemClock.elapsedRealtime()
-        AppLog.i(TAG, "APP_STARTUP recommend cache read start")
-        val session = RequestSessionScope.capture()
-        requireNormalFeed(session)
-        val cached = HomeCacheStore.readCachedVideos(cacheKey() ?: return CachedFeed(emptyList(), 0, 0))
-        requireNormalFeed(session)
-        AppLog.i(
-            TAG,
-            "APP_STARTUP recommend cache read end elapsed=${SystemClock.elapsedRealtime() - startMs}ms count=${cached.items.size} ageMs=${HomeCacheStore.cacheAgeMs(cached.savedAtMs)} schema=${cached.schemaVersion}"
-        )
-        return CachedFeed(
-            items = cached.items.take(MAX_CACHED_RECOMMEND_ITEMS),
-            savedAtMs = cached.savedAtMs,
-            schemaVersion = cached.schemaVersion
-        )
-    }
 
     suspend fun loadNetworkPage(
         page: Int,
@@ -215,11 +190,11 @@ class RecommendFeedRepository(
      * loadSharedFirstPage 优先吃 preloadedFirstPage；若不更新，用户刚刷出来的
      * 新内容会被启动时的旧首页顶掉（重新登录后复现：刷新→切走→切回变旧数据）。
      */
-    fun updatePreloadedFirstPage(page: NetworkPage, session: RequestSessionSnapshot) {
+    fun updatePreloadedFirstPage(page: NetworkPage, session: RequestSessionSnapshot, pageSize: Int) {
         requireNormalFeed(session)
         if (page.items.isEmpty()) return
         AppLog.i(TAG, "updatePreloadedFirstPage items=${page.items.size} source=${page.source}")
-        preloadedFirstPage = session to page
+        preloadedFirstPage.set(FirstPageKey(session, pageSize) to page)
     }
 
     private suspend fun loadWebFeedPage(
@@ -275,18 +250,4 @@ class RecommendFeedRepository(
             source = recommendResult.source
         )
     }
-
-    suspend fun writeCache(items: List<VideoModel>, session: RequestSessionSnapshot) {
-        val key = cacheKey() ?: return
-        requireNormalFeed(session)
-        HomeCacheStore.writeVideos(
-            cacheKey = key,
-            videos = items.take(MAX_CACHED_RECOMMEND_ITEMS)
-        )
-    }
-
-    fun trimCacheItems(items: List<VideoModel>): List<VideoModel> {
-        return items.take(MAX_CACHED_RECOMMEND_ITEMS)
-    }
-
 }

@@ -7,7 +7,8 @@ import com.mytvb.BuildConfig
 
 /** 仅独立采样包使用。不要向这里传递业务日志、地址、标题、设置键或设置值。 */
 internal object DeviceProfile {
-    private const val TAG = "MyTVBProfile"
+    const val TAG = "MyTVBProfile"
+
     private val tracePattern = Regex("play-[0-9]{1,19}-[0-9]{1,19}")
     private val steps = setOf(
         "play_confirm", "live_switch", "live_webview", "playinfo_ready",
@@ -36,15 +37,36 @@ internal object DeviceProfile {
 
     enum class Write { STRING, SET, INT, LONG, BOOLEAN, REMOVE }
 
-    inline fun <T> measureWrite(type: Write, block: () -> T): T {
+    enum class Source { SETTINGS, SESSION, CDN, PROGRESS, LEGACY }
+
+    fun requested(source: Source, type: Write) {
+        if (BuildConfig.DEVICE_PROFILE) emit("settings_request source=$source type=$type")
+    }
+
+    fun migrationCommitted() {
+        if (BuildConfig.DEVICE_PROFILE) emit("settings_migrated source=LEGACY type=REMOVE")
+    }
+
+    fun skipped(type: Write, source: Source) {
+        if (BuildConfig.DEVICE_PROFILE) emit("settings_skip type=$type source=$source")
+    }
+
+    /** True = storage accepted a change, false/exception = failure, null = already current. */
+    inline fun <T : Boolean?> measureWrite(
+        type: Write, source: Source, backgroundFlush: Boolean = false, block: () -> T
+    ): T {
         if (!BuildConfig.DEVICE_PROFILE) return block()
         val start = SystemClock.uptimeMillis()
+        var ok: Boolean? = false
         try {
-            return block()
+            val result = block()
+            ok = result
+            return result
         } finally {
             val elapsed = SystemClock.uptimeMillis() - start
             val main = Looper.myLooper() == Looper.getMainLooper()
-            emit("settings_write type=$type main=$main +${elapsed}ms")
+            if (ok == null) skipped(type, source)
+            else emit("settings_write type=$type main=$main +${elapsed}ms source=$source ok=$ok flush=$backgroundFlush")
         }
     }
 

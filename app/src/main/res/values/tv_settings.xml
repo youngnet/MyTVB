@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_settings_quick">常用</string>
+    <string name="tv_settings_common">通用</string>
+    <string name="tv_settings_play">播放</string>
+    <string name="tv_settings_dm">弹幕</string>
+    <string name="tv_settings_teen">青少年</string>
+    <string name="tv_settings_quick_title">常用设置</string>
+</resources>

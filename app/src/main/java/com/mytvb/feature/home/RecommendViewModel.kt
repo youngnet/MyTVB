@@ -6,8 +6,10 @@ import com.mytvb.R
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.model.video.VideoModel
-import kotlinx.coroutines.CoroutineStart
 import com.mytvb.network.session.RequestSessionScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 class RecommendViewModel(
     private val repository: RecommendFeedRepository,
@@ -24,6 +26,17 @@ class RecommendViewModel(
     private var feedSession = RequestSessionScope.capture()
     private var nextRecommendFetchRow = 1
     private val seenVideoIds = mutableSetOf<String>()
+
+    /** 停止期间可能错过切换事件。重复通知同一次登录不打断已经开始的首屏。 */
+    internal fun resetIfAccountChanged(): Boolean {
+        val current = RequestSessionScope.capture()
+        if (current == feedSession) return false
+        feedSession = current
+        nextRecommendFetchRow = 1
+        seenVideoIds.clear()
+        resetFeed()
+        return true
+    }
 
     override val initialLaunchStart: CoroutineStart = CoroutineStart.UNDISPATCHED
 
@@ -60,12 +73,13 @@ class RecommendViewModel(
                 TAG,
                 "STARTUP T7 network page=$page freshIdx=$freshIdx fetchRow=$fetchRow source=${result.source} raw=${result.rawCount} ready items=${result.items.size}"
             )
+            val filteredItems = filterForDisplay(result.items)
+            currentCoroutineContext().ensureActive()
+            RequestSessionScope.requireCurrent(session)
             if (page == 1 && replace) {
                 // 同步内存预加载首页，避免下次 loadInitial（切 tab 重建）回退到旧数据
-                repository.updatePreloadedFirstPage(result, session)
+                repository.updatePreloadedFirstPage(result, session, pageSize)
             }
-            val filteredItems = filterForDisplay(result.items)
-            RequestSessionScope.requireCurrent(session)
             feedSession = session
             if (replace) {
                 seenVideoIds.clear()
@@ -79,10 +93,6 @@ class RecommendViewModel(
 
     override fun errorMessage(throwable: Throwable): String {
         return throwable.message ?: appContext.getString(R.string.home_recommend_load_failed)
-    }
-
-    override suspend fun writeCache(items: List<VideoModel>) {
-        repository.writeCache(repository.trimCacheItems(items), feedSession)
     }
 
     override fun onPageFailed(page: Int, throwable: Throwable) {
@@ -108,6 +118,7 @@ class RecommendViewModel(
             )
             val filterStart = SystemClock.elapsedRealtime()
             val filteredItems = filterForDisplay(firstPage.items)
+            currentCoroutineContext().ensureActive()
             RequestSessionScope.requireCurrent(session)
             feedSession = session
             AppLog.i(TAG, "STARTUP sharedFirstPage filterForInitial=${SystemClock.elapsedRealtime() - filterStart}ms")

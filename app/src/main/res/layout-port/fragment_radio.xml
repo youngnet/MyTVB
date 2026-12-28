@@ -14,7 +14,7 @@
         android:focusable="false"
         android:paddingStart="@dimen/px16"
         android:paddingEnd="@dimen/px16"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/btn_radio_sleep"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:tabBackground="@android:color/transparent"
@@ -28,6 +28,22 @@
         app:tabRippleColor="@android:color/transparent"
         app:tabSelectedTextColor="?android:attr/textColorPrimary"
         app:tabTextAppearance="@style/TopPageTabText" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/btn_radio_sleep"
+        style="@style/TvMediaChip"
+        android:layout_marginEnd="@dimen/px16"
+        android:drawableStart="@drawable/ic_sleep_timer"
+        android:drawablePadding="@dimen/px8"
+        android:drawableTint="@color/tv_media_chip_text"
+        android:paddingStart="@dimen/px16"
+        android:paddingEnd="@dimen/px16"
+        android:text="@string/sleep_timer"
+        android:textSize="@dimen/px24"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/tab_radio"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/tab_radio" />
 
     <TextClock
         android:id="@+id/text_clock"

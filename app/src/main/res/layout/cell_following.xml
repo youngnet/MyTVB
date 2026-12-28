@@ -5,16 +5,13 @@
     android:id="@+id/click_view"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/list_background"
+    android:background="@drawable/tv_section_row"
     android:stateListAnimator="@animator/scale_focus_press"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
-    <!-- 原选中指示竖条（indicator/colorAccent）已删：焦点态左条由 list_background 的
-         focus_fill_edge 承担（issue#179 方案B），selected 态仅灰底不再叠竖线（2026-12-04 用户反馈）；
-         头像 marginStart px13→px20 补偿原竖条占位 -->
     <!-- 行聚焦/按压放大 1.02/1.04:溢出由左栏列表 recyclerViewLeft 的 paddingStart/End px12 吸收(fragment_dynamic),行不再贴列表边缘 -->
 
     <com.mytvb.core.ui.image.AvatarBadgeView

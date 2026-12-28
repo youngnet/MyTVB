@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/px280"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/px12"
+    android:clipChildren="false"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/px158"
+        android:background="@drawable/player_episode_frame"
+        android:duplicateParentState="true"
+        android:padding="@dimen/px5">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/player_episode_cover"
+            android:clipToOutline="true">
+
+            <ImageView
+                android:id="@+id/cover"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no"/>
+
+            <TextView
+                android:id="@+id/playing"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="@dimen/px10"
+                android:background="@drawable/player_episode_badge"
+                android:text="@string/chapter_playing"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px22"
+                android:textStyle="bold"/>
+
+            <TextView
+                android:id="@+id/duration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="@dimen/px10"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:background="@drawable/player_episode_badge"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px22"
+                android:textStyle="bold"/>
+
+            <View
+                android:id="@+id/progress"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/px7"
+                android:layout_gravity="bottom"
+                android:background="@android:color/white"/>
+        </FrameLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px5"
+        android:layout_marginEnd="@dimen/px5"
+        android:layout_marginTop="@dimen/px10"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:singleLine="true"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/px27"
+        android:textStyle="bold"/>
+</LinearLayout>

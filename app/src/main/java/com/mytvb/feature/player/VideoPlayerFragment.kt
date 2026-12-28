@@ -32,7 +32,6 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.databinding.FragmentVideoPlayerBinding
 import com.mytvb.event.AppEventHub
@@ -45,7 +44,6 @@ import com.mytvb.model.video.quality.VideoQuality
 import com.mytvb.ui.activity.GaiaVgateActivity
 import com.mytvb.ui.activity.MainActivity
 import com.mytvb.ui.activity.PlayerActivity
-import com.mytvb.ui.adapter.VideoAdapter
 import com.mytvb.feature.player.interaction.InteractionOverlayView
 import com.mytvb.feature.player.view.MyPlayerView
 import com.mytvb.feature.player.view.OnPlayerSettingChange
@@ -61,6 +59,7 @@ import com.mytvb.feature.player.settings.PlayerSettings
 import com.mytvb.feature.player.settings.PlayerSettingsStore
 import com.mytvb.feature.player.session.PlaybackService
 import com.mytvb.feature.player.session.PlaybackSessionCoordinator
+import com.mytvb.feature.player.sleep.bind
 import com.mytvb.feature.player.session.PlaybackSessionInfo
 import com.mytvb.feature.player.settings.AfterPlayMode
 import com.mytvb.core.common.time.TimeUtils
@@ -154,16 +153,12 @@ class VideoPlayerFragment : Fragment() {
     private var latestOnlineWatchingText: String? = null
     private var lastOnlineWatchingShown: Boolean? = null
     private lateinit var viewNext: View
-    private lateinit var viewRelated: View
-    private lateinit var recyclerViewRelated: RecyclerView
-    private lateinit var textMoreTitle: TextView
-    private lateinit var buttonCloseRelated: View
     private lateinit var imageNext: AppCompatImageView
     private lateinit var textNext: TextView
     private lateinit var countdownView: com.mytvb.feature.player.view.CountdownView
     private lateinit var interactionView: InteractionOverlayView
 
-    private lateinit var relatedAdapter: VideoAdapter
+    private lateinit var relatedTray: PlayerRelatedTray
     private lateinit var autoPlayController: VideoPlayerAutoPlayController
     private lateinit var playbackEndPanelController: PlaybackEndPanelController
     private lateinit var overlayUiController: VideoPlayerOverlayController
@@ -386,10 +381,9 @@ class VideoPlayerFragment : Fragment() {
             // 超过约一帧时长（按 60fps 取 16ms 阈值）视为明显异常。
             val avgOffsetMs = totalProcessingOffsetUs / 1000.0 / frameCount
             if (avgOffsetMs > 16.0) {
-                AppLog.w(
-                    "PlaybackPerf",
-                    "frame_processing_offset avg=${String.format("%.1f", avgOffsetMs)}ms frames=$frameCount (late, possible judder)"
-                )
+                AppLog.w("PlaybackPerf") {
+                    "frame_processing_offset avg=${String.format(Locale.ROOT, "%.1f", avgOffsetMs)}ms frames=$frameCount (late, possible judder)"
+                }
             }
         }
     }
@@ -450,7 +444,7 @@ class VideoPlayerFragment : Fragment() {
                     // 心跳循环随 isPlaying=false 已停，不补发的话最后一条停在结束前。
                     progressCoordinator.syncNow()
                     viewModel.reportPlaybackHeartbeat(force = true, videoEnded = true)
-                    handlePlaybackEnded()
+                    if (!viewModel.sleep.onEnded()) handlePlaybackEnded()
                 }
                 Player.STATE_IDLE -> {
                     viewModel.setLoading(false)
@@ -472,6 +466,7 @@ class VideoPlayerFragment : Fragment() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying && viewModel.sleep.timer.expireIfDue()) return
             val isSeeking = playerView.seekSession?.isActive() == true
             if (isPlaying && !isSeeking) {
                 playerView.resumeDanmaku()
@@ -493,6 +488,7 @@ class VideoPlayerFragment : Fragment() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) viewModel.sleep.onPlayRequested()
             resumePlaybackWhenStarted = playWhenReady
             syncPlaybackEnvironment()
         }
@@ -516,12 +512,12 @@ class VideoPlayerFragment : Fragment() {
         playerSettings = PlayerSettingsStore.load(requireContext())
         uiCoordinator.addListener(coordinatorStateListener)
         consumeLaunchContext()
+        setupAdapters()
         setupOverlayController()
         setupPlayer()
         setupObservers()
         view.post {
             if (_binding == null) return@post
-            setupAdapters()
             setupBackHandler()
         }
 
@@ -563,6 +559,7 @@ class VideoPlayerFragment : Fragment() {
 
     private fun initViews(rootView: View) {
         playerView = binding.playerView
+        playerView.enableTvVodControls()
         playerView.setUiCoordinator(uiCoordinator)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             playerView.defaultFocusHighlightEnabled = false
@@ -580,16 +577,11 @@ class VideoPlayerFragment : Fragment() {
         viewOnlineWatching = binding.viewOnlineWatching
         textOnlineWatching = binding.textOnlineWatching
         viewNext = binding.viewNext
-        viewRelated = binding.viewRelated
-        recyclerViewRelated = binding.recyclerViewRelated
-        textMoreTitle = rootView.findViewById(R.id.title_more)
-        buttonCloseRelated = rootView.findViewById(R.id.button_close_related)
         imageNext = rootView.findViewById(R.id.imageView_next)
         textNext = rootView.findViewById(R.id.text_next)
         countdownView = rootView.findViewById(R.id.countdown_view)
         interactionView = playerView.findViewById(R.id.interaction_view)
 
-        viewRelated.visibility = View.GONE
         viewNext.visibility = View.GONE
         textSubtitle.visibility = View.GONE
         interactionView.visibility = View.GONE
@@ -601,7 +593,7 @@ class VideoPlayerFragment : Fragment() {
             }
 
             override fun onResumeVideo() {
-                player?.play()
+                if (viewModel.sleep.allowAutomaticPlay()) player?.play()
                 playerView.resumeDanmaku()
             }
 
@@ -630,10 +622,6 @@ class VideoPlayerFragment : Fragment() {
                 return android.graphics.Rect(loc[0], loc[1], loc[0] + surface.width, loc[1] + surface.height)
             }
         })
-
-        buttonCloseRelated.setOnClickListener {
-            hideContentPanel()
-        }
     }
 
     private fun setupAdapters() {
@@ -641,19 +629,15 @@ class VideoPlayerFragment : Fragment() {
             isVideoAllowed = { video -> !isVideoBlockedByMinorProtection(video) },
             isEpisodeAllowed = { episode -> !isEpisodeBlockedByMinorProtection(episode) }
         )
-        relatedAdapter = VideoAdapter(
-            itemWidthPx = (resources.displayMetrics.widthPixels / 5).coerceAtLeast(1),
-            // 推荐列表叠播放器深底，标题恒浅色（issue#176）
-            darkSurface = true
-        )
-        relatedAdapter.setOnItemClickListener { _, item ->
+        relatedTray = PlayerRelatedTray(binding.viewRelated) { hideContentPanel() }
+        relatedTray.adapter.setOnItemClickListener { _, item ->
             if (isVideoBlockedByMinorProtection(item)) {
                 requireContext().toast(getString(R.string.player_minor_protection_blocked))
             } else {
                 playerView.hideController()
-                hideContentPanel()
+                overlayUiController.hideContentPanel(restoreFocus = false)
                 hideNextPreview()
-                sessionCoordinator.replacePlayQueue(PlayerActivity.buildPlayQueue(relatedAdapter.getItemsSnapshot(), item))
+                sessionCoordinator.replacePlayQueue(PlayerActivity.buildPlayQueue(relatedTray.adapter.getItemsSnapshot(), item))
                 sessionCoordinator.updateCurrentVideo(item)
                 viewModel.playRelatedVideo(item)
             }
@@ -667,7 +651,9 @@ class VideoPlayerFragment : Fragment() {
             imageNext = imageNext,
             textNext = textNext,
             countdownView = countdownView,
-            canExecutePendingAction = { _binding != null && player?.playbackState == Player.STATE_ENDED },
+            canExecutePendingAction = {
+                _binding != null && player?.playbackState == Player.STATE_ENDED && !viewModel.sleep.onEnded()
+            },
             // 连播真正切换时才登记 currentVideo（倒计时取消则不登记），
             // 否则 detail 回调以旧视频为 base 合并，评论区仍指向上一个视频
             onExecutePendingSession = { sessionId ->
@@ -682,7 +668,7 @@ class VideoPlayerFragment : Fragment() {
             replayButton = binding.buttonReplay,
             relatedTitle = binding.titlePlayEndRelated,
             relatedProvider = {
-                if (::relatedAdapter.isInitialized) relatedAdapter.getItemsSnapshot() else emptyList()
+                relatedTray.adapter.getItemsSnapshot()
             },
             onReplay = { replayCurrentVideo() },
             onPlayVideo = { video ->
@@ -693,7 +679,7 @@ class VideoPlayerFragment : Fragment() {
                     playbackEndPanelController.hide()
                     hideNextPreview()
                     sessionCoordinator.replacePlayQueue(
-                        PlayerActivity.buildPlayQueue(relatedAdapter.getItemsSnapshot(), video)
+                        PlayerActivity.buildPlayQueue(relatedTray.adapter.getItemsSnapshot(), video)
                     )
                     sessionCoordinator.updateCurrentVideo(video)
                     viewModel.playRelatedVideo(video)
@@ -707,11 +693,7 @@ class VideoPlayerFragment : Fragment() {
             uiCoordinator = uiCoordinator,
             sessionCoordinator = sessionCoordinator,
             latestVideoInfoProvider = { latestVideoInfo },
-            relatedAdapter = relatedAdapter,
-            viewRelated = viewRelated,
-            dimBackground = binding.dimBackground,
-            recyclerViewRelated = recyclerViewRelated,
-            textMoreTitle = textMoreTitle,
+            relatedTray = relatedTray,
             onPlayEpisode = { index ->
                 if (!sessionCoordinator.canPlayEpisode(index)) {
                     requireContext().toast(getString(R.string.player_minor_protection_blocked))
@@ -771,6 +753,10 @@ class VideoPlayerFragment : Fragment() {
         // 首帧看门狗判因与 rebuffer 诊断读实时播放状态：lambda 每次读当前字段，player 释放后返回 null
         viewModel.livePlaybackDiagProvider = { player?.let(::snapshotPlaybackDiag) }
         playerView.setPlayer(player)
+        viewModel.sleep.bind(viewLifecycleOwner, requireNotNull(player), playerView, autoPlayController) {
+            resumePlaybackWhenStarted = false
+            playerView.removeCallbacks(resumePlaybackRunnable)
+        }
         startCdnAdaptiveScheduler()
         playerView.setRenderEventListener(object : MyPlayerView.RenderEventListener {
             override fun onRenderedFirstFrame() {
@@ -985,6 +971,10 @@ class VideoPlayerFragment : Fragment() {
             }
 
             override fun onRepeat() {
+                if (viewModel.sleep.timer.atEpisodeEnd) {
+                    AppToast.show(playerView.context, R.string.sleep_timer_episode)
+                    return
+                }
                 val currentPlayer = player ?: return
                 currentPlayer.repeatMode = if (currentPlayer.repeatMode == Player.REPEAT_MODE_ONE) {
                     Player.REPEAT_MODE_OFF
@@ -1051,7 +1041,7 @@ class VideoPlayerFragment : Fragment() {
                     )
                     uiCoordinator.handleBackPress(
                         isSettingShowing = playerView.isSettingViewShowing(),
-                        hideSetting = { playerView.showHideSettingView(false) },
+                        hideSetting = { playerView.backFromSettings() },
                         isEndPanelShowing = playbackEndPanelController.isShowing(),
                         // 播完推荐页按返回=收页回控制栏（issue#168）：ENDED 态常驻显示控制栏，
                         // 焦点落播放/暂停键，可继续操作（如 UP 头像进主页）；宿主关掉了
@@ -1068,7 +1058,7 @@ class VideoPlayerFragment : Fragment() {
                             playbackEndPanelController.show()
                         },
                         isControllerFullyVisible = playerView.isControllerFullyVisible(),
-                        hideController = { playerView.hideController() },
+                        hideController = { playerView.backFromControls() },
                         hidePanel = { hideContentPanel() },
                         exitPlayer = {
                             isEnabled = false
@@ -1094,7 +1084,12 @@ class VideoPlayerFragment : Fragment() {
                 val currentPlayer = player ?: return@collect
                 val playbackRequest = request ?: return@collect
                 viewModel.setErrorMessage(null)
-                resumePlaybackWhenStarted = playbackRequest.playWhenReady
+                val sleep = viewModel.sleep
+                if (sleep.onMedia(playbackRequest.cid)) {
+                    AppToast.show(playerView.context, R.string.sleep_timer_changed)
+                }
+                val shouldPlay = playbackRequest.playWhenReady && sleep.allowAutomaticPlay()
+                resumePlaybackWhenStarted = shouldPlay
 
                 if (playbackRequest.replaceInPlace) {
                     playerView.showController()
@@ -1135,7 +1130,7 @@ class VideoPlayerFragment : Fragment() {
                         )
                         currentPlayer.prepare()
                         currentPlayer.seekTo(startSeekPositionMs)
-                        currentPlayer.playWhenReady = playbackRequest.playWhenReady
+                        currentPlayer.playWhenReady = shouldPlay
                     } else {
                         currentPlayer.stop()
                         currentPlayer.setMediaSource(playbackRequest.mediaSource, startSeekPositionMs)
@@ -1153,9 +1148,9 @@ class VideoPlayerFragment : Fragment() {
                             traceId = activeStartupTraceId,
                             startElapsedMs = activeStartupTraceStartElapsedMs,
                             step = "player_prepare_called",
-                            message = "playWhenReady=${playbackRequest.playWhenReady}"
+                            message = "playWhenReady=$shouldPlay"
                         )
-                        currentPlayer.playWhenReady = playbackRequest.playWhenReady
+                        currentPlayer.playWhenReady = shouldPlay
                     }
                 } finally {
                     suppressPlaybackEnvironmentSync = false
@@ -1238,7 +1233,7 @@ class VideoPlayerFragment : Fragment() {
 
                 launch {
                     viewModel.selectedQuality.collect { quality ->
-                        quality?.let(playerView::selectQuality)
+                        playerView.selectQuality(quality)
                     }
                 }
 
@@ -1375,7 +1370,7 @@ class VideoPlayerFragment : Fragment() {
                         AppLog.i(TAG, "applyRelatedVideos raw=${rawRelated.size} filtered=${related.size}")
                         sessionCoordinator.updateRelatedVideos(related)
                         schedulePreloadAndHeaderRefresh()
-                        relatedAdapter.setData(related)
+                        relatedTray.setVideos(related)
                         playerView.showHideRelatedButton(related.isNotEmpty())
                     }
                 }
@@ -1629,6 +1624,9 @@ class VideoPlayerFragment : Fragment() {
         // 面板关闭后名义状态可能仍是 FullChrome（如 ProgressOnly 分支），而控制栏早已收起，
         // 旧逻辑会让字幕一直停在高位（px300）。
         val subtitleBottomMarginRes = when {
+            uiCoordinator.panelState == PlaybackUiCoordinator.PanelState.Related &&
+                relatedTray.isTv -> R.dimen.px500
+            playerView.tvVodControls && visibility == View.VISIBLE -> R.dimen.px450
             uiCoordinator.bottomOccupant == PlaybackUiCoordinator.BottomOccupant.BottomPanel ||
                 visibility == View.VISIBLE -> R.dimen.px300
 
@@ -1765,9 +1763,7 @@ class VideoPlayerFragment : Fragment() {
 
     private fun renderPlayerHeader() {
         val video = latestVideoInfo?.view ?: return
-        val selectedEpisode = sessionCoordinator.getSelectedEpisode()
-        playerView.setTitle(PlayerScreenLogic.buildHeaderTitle(video.title, selectedEpisode))
-        playerView.setSubTitle(PlayerScreenLogic.buildHeaderMetaParts(requireContext(), video).joinToString(" · "))
+        PlayerScreenLogic.renderHeader(playerView, video, sessionCoordinator)
     }
 
 
@@ -1781,6 +1777,7 @@ class VideoPlayerFragment : Fragment() {
     }
 
     private fun handlePlaybackEnded() {
+        overlayUiController.hideContentPanel(restoreFocus = false)
         val plan = sessionCoordinator.buildContinuationPlan(
             afterPlayMode = playerSettings.afterPlayMode,
             exitPlayerWhenPlaybackFinished = playerSettings.exitPlayerWhenPlaybackFinished,
@@ -1996,6 +1993,7 @@ class VideoPlayerFragment : Fragment() {
         playerView.removeCallbacks(resumePlaybackRunnable)
         stopProgressUpdates()
         resumeHintController.release()
+        relatedTray.release()
         backgroundListener?.let(AppBackgroundMonitor::removeListener)
         backgroundListener = null
         player?.removeListener(playerListener)
@@ -2014,7 +2012,6 @@ class VideoPlayerFragment : Fragment() {
         PlayerInstancePool.softDetach(player)
         lastKeepScreenOnState = false
         activity?.let { ViewUtils.keepScreenOn(it, false) }
-        viewRelated.clearAnimation()
         player = null
         progressCoordinator.reset()
         _binding = null
@@ -2074,7 +2071,7 @@ class VideoPlayerFragment : Fragment() {
 
     private fun resumePlaybackIfNeeded(reason: String) {
         val currentPlayer = player ?: return
-        if (!resumePlaybackWhenStarted) {
+        if (!viewModel.sleep.allowAutomaticPlay() || !resumePlaybackWhenStarted) {
             return
         }
         if (currentPlayer.playbackState == Player.STATE_ENDED) {

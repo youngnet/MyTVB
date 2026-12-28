@@ -13,7 +13,6 @@ import com.mytvb.core.ui.focus.FocusAutoSwitch
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.ui.user.UserBadgeText
 import com.mytvb.core.ui.user.UserBadgesStore
-import java.lang.ref.WeakReference
 
 class DynamicUpAdapter(
     private val onItemClick: (FollowingModel) -> Unit,
@@ -27,8 +26,7 @@ class DynamicUpAdapter(
     private val items = ArrayList<FollowingModel>()
     private var selectedPosition = 0
     private var avatarLoadsEnabled = false
-    private var autoSwitchToken = 0
-    private var pendingAutoSwitchHolder: WeakReference<ViewHolder>? = null
+    private val upSwitch = FocusAutoSwitch.Pending()
 
     /**
      * UP 列表朝向：横屏是左侧竖列（左右键=跨栏跳转），竖屏是顶部横条（左右键=条内移动）。
@@ -56,13 +54,14 @@ class DynamicUpAdapter(
     fun getData(): List<FollowingModel> = items.toList()
 
     fun setSelectedPosition(position: Int) {
+        if (position == selectedPosition) return
         val oldPosition = selectedPosition
         selectedPosition = position
         if (oldPosition in 0 until itemCount) {
-            notifyItemChanged(oldPosition)
+            notifyItemChanged(oldPosition, SelectionChanged)
         }
         if (position in 0 until itemCount) {
-            notifyItemChanged(position)
+            notifyItemChanged(position, SelectionChanged)
         }
     }
 
@@ -100,18 +99,25 @@ class DynamicUpAdapter(
         holder.bind(items[position], position == selectedPosition)
     }
 
+    private object SelectionChanged
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        // 未开放批量头像时，选择还决定当前行是否加载头像，必须保留完整绑定。
+        if (avatarLoadsEnabled && payloads.isNotEmpty() && payloads.all { it === SelectionChanged }) {
+            holder.itemView.isSelected = position == selectedPosition
+        } else {
+            onBindViewHolder(holder, position)
+        }
+    }
+
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
-        if (pendingAutoSwitchHolder?.get() === holder) {
-            pendingAutoSwitchHolder = null
-            autoSwitchToken++
-        }
+        upSwitch.cancel(holder.itemView)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
-        pendingAutoSwitchHolder = null
-        autoSwitchToken++
+        upSwitch.cancel()
     }
 
     inner class ViewHolder(
@@ -120,8 +126,7 @@ class DynamicUpAdapter(
 
         init {
             binding.root.setOnClickListener {
-                pendingAutoSwitchHolder = null
-                autoSwitchToken++
+                upSwitch.cancel()
                 val position = bindingAdapterPosition
                 if (position != RecyclerView.NO_POSITION) {
                     items.getOrNull(position)?.let(onItemClick)
@@ -132,6 +137,7 @@ class DynamicUpAdapter(
                 val up = position.takeIf { it != RecyclerView.NO_POSITION }
                     ?.let { items.getOrNull(it) }
                 if (up != null && up.mid > 0L && onItemLongClick != null) {
+                    upSwitch.cancel()
                     onItemLongClick.invoke(up)
                     true
                 } else {
@@ -143,28 +149,18 @@ class DynamicUpAdapter(
                 binding.textName.isSelected = hasFocus
                 if (hasFocus) {
                     onItemFocused?.invoke()
-                    if (FocusAutoSwitch.enabled()) {
-                        val pos = bindingAdapterPosition
-                        if (pos != RecyclerView.NO_POSITION && pos != selectedPosition) {
-                            val token = ++autoSwitchToken
-                            pendingAutoSwitchHolder = WeakReference(this)
-                            v.postDelayed({
-                                if (token != autoSwitchToken) return@postDelayed
-                                pendingAutoSwitchHolder = null
-                                if (!v.isAttachedToWindow || !v.hasFocus()) return@postDelayed
-                                val livePos = bindingAdapterPosition
-                                if (livePos == RecyclerView.NO_POSITION || livePos == selectedPosition) {
-                                    return@postDelayed
-                                }
-                                items.getOrNull(livePos)?.let(onItemClick)
-                            }, FocusAutoSwitch.DWELL_DELAY_MS)
+                    val pos = bindingAdapterPosition
+                    if (pos in items.indices && pos != selectedPosition && FocusAutoSwitch.enabled()) {
+                        val target = getItemId(pos)
+                        upSwitch.schedule(v) {
+                            val livePos = bindingAdapterPosition
+                            if (livePos in items.indices && livePos != selectedPosition && getItemId(livePos) == target) {
+                                onItemClick(items[livePos])
+                            }
                         }
                     }
                 } else {
-                    if (pendingAutoSwitchHolder?.get() === this) {
-                        pendingAutoSwitchHolder = null
-                        autoSwitchToken++
-                    }
+                    upSwitch.cancel(v)
                 }
             }
             binding.root.setOnKeyListener { _, keyCode, event ->

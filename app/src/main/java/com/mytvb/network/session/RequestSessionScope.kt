@@ -7,7 +7,9 @@ data class RequestSessionSnapshot(val generation: Long)
 
 class SessionScopeTracker {
     private var inputs: List<String>? = null
-    private var generation = 0L
+    @Volatile
+    internal var generation = 0L
+        private set
 
     @Synchronized
     fun capture(credentials: List<String>): RequestSessionSnapshot {
@@ -39,6 +41,9 @@ object RequestSessionScope {
     }
 
     fun capture(): RequestSessionSnapshot = tracker.capture(credentials())
+
+    /** 快速观察已经发生的登录变更，不扫描 Cookie。网络结果校验仍须调用 isCurrent。 */
+    internal val observedGeneration: Long get() = tracker.generation
 
     fun invalidate() = tracker.invalidate()
 

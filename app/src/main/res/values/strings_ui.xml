@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_list_ordinal" translatable="false">%1$d.</string>
+    <string name="ui_decoder_name_format" translatable="false">[%1$s] %2$s</string>
+    <string name="ui_label_and_stats" translatable="false">%1$s · %2$s</string>
+    <string name="hongguo_selected_filter">%1$s·%2$s</string>
     <!-- ===== dialog：操作弹窗（PlayerActionDialog / VideoCardMenuDialog / OwnerDetailDialog / UserInfoDialog） ===== -->
     <string name="dialog_action_failed">操作失败</string>
     <string name="dialog_action_failed_retry_later">操作失败，请稍后重试</string>
@@ -39,7 +43,7 @@
     <string name="adapter_sort_descending">↓ 降序</string>
     <string name="adapter_current_selection">当前</string>
     <string name="adapter_rating_format">评分 %1$s</string>
-    <string name="adapter_chase_count_format">%1$s %2$s</string>
+    <string name="adapter_chase_count_format" translatable="false">%1$s %2$s</string>
     <string name="adapter_play_count_format">%1$s 播放</string>
     <string name="adapter_danmaku_count_format">%1$s 弹幕</string>
     <string name="adapter_episode_unit_anime">话</string>
@@ -70,7 +74,7 @@
     <string name="activity_quality_downgraded_format">已降级到 %1$s</string>
     <string name="activity_cctv_script_update_failed">央视播放器脚本更新失败</string>
     <string name="activity_channel_load_failed">频道数据加载失败</string>
-    <string name="activity_channel_loading">频道数据加载中...</string>
+    <string name="activity_channel_loading">频道数据加载中…</string>
     <string name="activity_no_cctv_channels">无 CCTV 频道数据</string>
     <string name="activity_no_channels">无频道数据</string>
     <string name="activity_no_quality_options">当前频道暂无画质选项</string>
@@ -122,25 +126,24 @@
     <string name="core_teen_rest_needed_format">请关闭电视注意休息，还需休息 %1$d 分钟</string>
 
     <!-- ===== x5：X5 内核下载安装进度提示 ===== -->
-    <string name="x5_status_processing">正在处理中...</string>
+    <string name="x5_status_processing">正在处理中…</string>
     <string name="x5_server_error_format">服务器返回错误: %1$d</string>
     <string name="x5_downloading_percent_format">下载中 %1$d%%</string>
     <string name="x5_md5_check_failed">MD5 校验失败</string>
     <string name="x5_download_failed_format">下载失败: %1$s</string>
-    <string name="x5_installing">安装中...</string>
-    <string name="x5_installed_restart_countdown">✓ X5已安装！3秒后重启...</string>
+    <string name="x5_installing">安装中…</string>
+    <string name="x5_installed_restart_countdown">✓ X5已安装！3秒后重启…</string>
     <string name="x5_install_failed_code_format">安装失败(code:%1$d)，点击重试</string>
     <string name="x5_install_unsupported">安装后 canLoadX5 仍为 false，可能设备不支持</string>
     <string name="x5_install_error_format">安装异常: %1$s</string>
 
     <!-- ===== layout 占位/标题 ===== -->
-    <string name="cell_title_placeholder">标题标题标题标题标题标题标题标题标题</string>
     <string name="cell_fans_placeholder">0粉丝</string>
     <string name="cell_user_stat_placeholder">0粉丝 · 0个视频</string>
     <string name="setting_tv_live">电视直播</string>
-    <string name="core_count_k_format">%1$sK</string>
-    <string name="core_count_m_format">%1$sM</string>
-    <string name="core_count_b_format">%1$sB</string>
+    <string name="core_count_k_format" translatable="false">%1$sK</string>
+    <string name="core_count_m_format" translatable="false">%1$sM</string>
+    <string name="core_count_b_format" translatable="false">%1$sB</string>
     <!-- 数字分级开关：false=万/亿（中文习惯），true=K/M/B（千分位语言，由 values-en 覆盖） -->
     <bool name="count_scale_thousand">false</bool>
 

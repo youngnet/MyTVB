@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="?attr/focusFillColor"/>
+    <stroke android:width="@dimen/px1" android:color="?attr/buttonStrokeColor"/>
+    <corners android:radius="@dimen/px80"/>
+</shape>

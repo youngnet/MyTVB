@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="true"
+    android:focusable="false">
+
+    <!-- 只在底部铺渐变，上半屏保持原片亮度。 -->
+    <LinearLayout
+        android:id="@+id/related_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/player_related_shade"
+        android:clickable="true"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:paddingTop="@dimen/px140"
+        android:paddingBottom="@dimen/px24">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/px85"
+            android:paddingEnd="@dimen/px85">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/title_more"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/play_end_related_title"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px44"
+                android:textStyle="bold"/>
+
+            <TextView
+                android:id="@+id/related_counter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/px24"
+                android:textColor="#D2DBE7"
+                android:textSize="@dimen/px28"/>
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/button_close_related"
+                android:layout_width="@dimen/px64"
+                android:layout_height="@dimen/px64"
+                android:background="@drawable/spotlight_player_button"
+                android:clickable="true"
+                android:contentDescription="@string/close"
+                android:focusable="true"
+                android:padding="@dimen/px16"
+                app:srcCompat="@drawable/ic_close"
+                app:tint="@color/spotlight_control_tint"/>
+        </LinearLayout>
+
+        <!-- 卡片封面自带 15px 的侧边距，与标题对齐。 -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerViewRelated"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingStart="@dimen/px70"
+            android:paddingEnd="@dimen/px70"
+            android:scrollbars="none"/>
+    </LinearLayout>
+</FrameLayout>

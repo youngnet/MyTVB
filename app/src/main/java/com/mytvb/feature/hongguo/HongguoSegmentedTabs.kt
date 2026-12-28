@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.LinearLayout
 import androidx.appcompat.widget.AppCompatTextView
 import com.google.android.material.color.MaterialColors
+import androidx.appcompat.content.res.AppCompatResources
 import com.mytvb.R
 
 /**
@@ -50,7 +51,7 @@ class HongguoSegmentedTabs @JvmOverloads constructor(
                 // setTextSize(float) 是 sp 单位，px 池口径必须走 PX 显式单位
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimensionPixelSize(R.dimen.px26).toFloat())
                 setTextColor(Color.WHITE)
-                background = context.getDrawable(R.drawable.bg_hongguo_segment_tab)
+                background = AppCompatResources.getDrawable(context, R.drawable.bg_hongguo_segment_tab)
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true

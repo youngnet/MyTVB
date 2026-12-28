@@ -1,0 +1,16 @@
+<resources>
+    <style name="KidVideoCoverShape">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/px22</item>
+    </style>
+
+    <style name="KidAction" parent="TvCustomFocus">
+        <item name="android:background">@drawable/kid_pill</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:padding">@dimen/px18</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/kid_label</item>
+        <item name="android:textSize">@dimen/px28</item>
+    </style>
+</resources>

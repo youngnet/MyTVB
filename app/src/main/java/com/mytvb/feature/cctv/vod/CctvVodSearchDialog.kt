@@ -1,12 +1,12 @@
 package com.mytvb.feature.cctv.vod
 
-import android.view.LayoutInflater
-
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AppCompatDialog
 import com.mytvb.R
@@ -52,6 +52,9 @@ class CctvVodSearchDialog(
             binding.editQuery.setSelection(initialQuery.length)
         }
         binding.viewKeyboard.setKeySelectListener(this)
+        if (hostContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            binding.viewKeyboard.ensureBuilt(immersive = true)
+        }
         // 自绘键盘输入同步进输入框；输入框自身的文本变化（系统输入法/删除）统一走监听。
         // showSoftInputOnFocus=false：聚焦不自动弹系统键盘，由下方三通道显式呼出
         // （对齐 SearchNewFragment 已验证行为）：聚焦/点击/OK 都能唤出系统输入法，
@@ -100,7 +103,7 @@ class CctvVodSearchDialog(
             binding.viewKeyboard.requestFocus()
         }
         setOnShowListener {
-            // 键盘是懒构建的（requestPrimaryFocus 内部 ensure），不调它按键不渲染
+            // 竖屏仍在首次请求焦点时构建键盘。
             binding.viewKeyboard.requestPrimaryFocus()
             binding.editQuery.requestFocus()
         }

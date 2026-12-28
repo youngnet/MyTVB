@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="@dimen/px6" android:insetRight="@dimen/px6"
+    android:insetTop="@dimen/px6" android:insetBottom="@dimen/px6">
+    <shape>
+        <solid android:color="?attr/focusFillPressedColor"/>
+        <corners android:radius="@dimen/px60"/>
+    </shape>
+</inset>

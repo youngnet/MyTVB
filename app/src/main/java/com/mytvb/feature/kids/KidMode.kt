@@ -39,6 +39,7 @@ internal object KidMode {
         RequestSessionScope.invalidate()
         KoinPlatform.getKoin().get<RecommendFeedRepository>().clearForModeSwitch()
         if (enabled) {
+            com.mytvb.feature.player.sleep.SleepTimer.cancelActive()
             NvaCastController.get()?.shutdown()
             PlaybackSessionCoordinator.currentPlayer()?.stop()
             PlaybackSessionCoordinator.detach()

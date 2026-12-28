@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LiveGrid">
+        <item name="android:paddingStart">@dimen/px76</item>
+        <item name="android:paddingEnd">@dimen/px76</item>
+    </style>
+
+    <style name="LivePlaybackError">
+        <item name="android:background">@drawable/player_menu_surface</item>
+        <item name="android:maxWidth">@dimen/px900</item>
+        <item name="android:gravity">center</item>
+        <item name="android:padding">@dimen/px36</item>
+    </style>
+</resources>

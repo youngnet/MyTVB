@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="MediaAction">
+        <item name="android:background">@drawable/tv_media_chip</item>
+        <item name="android:textColor">@color/tv_media_chip_text</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">@dimen/px60</item>
+    </style>
+
+    <style name="MediaPrimaryAction" parent="MediaAction">
+        <item name="android:minHeight">@dimen/px70</item>
+        <item name="android:paddingTop">@dimen/px10</item>
+        <item name="android:paddingBottom">@dimen/px10</item>
+    </style>
+
+    <style name="MediaClose" parent="TvMediaBack">
+        <item name="android:layout_width">@dimen/px64</item>
+        <item name="android:layout_height">@dimen/px64</item>
+        <item name="android:padding">@dimen/px18</item>
+    </style>
+
+    <style name="MediaLoginTab">
+        <item name="android:background">@drawable/tv_section_tab</item>
+        <item name="android:textColor">@color/tv_detail_tab_text</item>
+        <item name="android:minHeight">@dimen/px60</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="MediaInput">
+        <item name="android:background">@drawable/tv_setting_dialog_input</item>
+    </style>
+
+    <style name="MediaLoginPanel">
+        <item name="android:background">@drawable/tv_setting_dialog_panel</item>
+        <item name="android:focusable">false</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="MediaLoginQr">
+        <item name="android:background">@drawable/tv_profile_qr</item>
+    </style>
+
+    <style name="MediaGroup">
+        <item name="android:padding">@dimen/px24</item>
+        <item name="android:background">@drawable/tv_section_panel</item>
+    </style>
+
+    <style name="MediaAccount">
+        <item name="android:padding">@dimen/px32</item>
+        <item name="android:background">@drawable/tv_profile_user_card</item>
+    </style>
+
+    <style name="MediaAccountButton" parent="MediaAction">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">@dimen/px24</item>
+        <item name="android:paddingTop">@dimen/px10</item>
+        <item name="android:paddingBottom">@dimen/px10</item>
+    </style>
+
+    <style name="MediaHistoryClear">
+        <item name="android:background">@drawable/tv_media_chip</item>
+        <item name="android:textColor">@color/tv_media_chip_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="MediaSearchBack" parent="TvMediaBack" />
+
+    <style name="MediaLoginHost">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/px350</item>
+        <item name="android:padding">@dimen/px12</item>
+    </style>
+
+    <style name="MediaGuest">
+        <item name="android:background">@drawable/tv_section_panel</item>
+        <item name="android:layout_marginTop">@dimen/px24</item>
+        <item name="android:padding">@dimen/px36</item>
+    </style>
+
+    <style name="MediaLoginPaste">
+        <item name="android:background">@drawable/tv_setting_dialog_input</item>
+    </style>
+
+    <style name="MediaProfileLabel">
+        <item name="android:textSize">@dimen/px24</item>
+    </style>
+
+    <style name="MediaSearchBoard">
+        <item name="android:background">@drawable/tv_section_panel</item>
+        <item name="android:padding">@dimen/px24</item>
+        <item name="android:layout_marginStart">@dimen/px10</item>
+        <item name="android:layout_marginEnd">@dimen/px10</item>
+    </style>
+
+    <style name="MediaPage">
+        <item name="android:background">@drawable/tv_profile_backdrop</item>
+    </style>
+
+    <style name="MediaSectionTitle">
+        <item name="android:textSize">@dimen/px36</item>
+    </style>
+
+    <style name="MediaDialogPanel">
+        <item name="android:background">@drawable/tv_setting_dialog_panel</item>
+        <item name="android:focusable">false</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="MediaCompactAction">
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">@dimen/px60</item>
+        <item name="android:background">@drawable/tv_media_chip</item>
+        <item name="android:textColor">@color/tv_media_chip_text</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="MediaShelfBack" parent="TvMediaBack" />
+
+    <style name="MediaSideInsets">
+        <item name="android:paddingStart">@dimen/px76</item>
+        <item name="android:paddingEnd">@dimen/px76</item>
+    </style>
+
+    <style name="MediaSearchHeader">
+        <item name="android:paddingStart">@dimen/px96</item>
+        <item name="android:paddingEnd">@dimen/px96</item>
+        <item name="android:paddingTop">@dimen/px36</item>
+    </style>
+
+    <style name="MediaRetry" parent="MediaAction">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/px68</item>
+        <item name="android:paddingTop">@dimen/px12</item>
+        <item name="android:paddingBottom">@dimen/px12</item>
+    </style>
+
+    <style name="MediaListTitle">
+        <item name="android:textSize">@dimen/px40</item>
+        <item name="android:paddingStart">@dimen/px40</item>
+        <item name="android:paddingTop">@dimen/px32</item>
+        <item name="android:paddingEnd">@dimen/px40</item>
+        <item name="android:paddingBottom">@dimen/px20</item>
+    </style>
+</resources>

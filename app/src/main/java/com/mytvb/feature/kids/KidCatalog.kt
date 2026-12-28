@@ -12,7 +12,15 @@ internal data class KidRegion(val id: Long, val name: String, val source: KidSou
     val paged get() = source == KidSource.DISCOVER || source == KidSource.PLAYLIST
 }
 
-internal data class KidEpisode(val seasonId: Long, val id: Long, val cid: Long, val title: String)
+internal data class KidEpisode(
+    val seasonId: Long,
+    val id: Long,
+    val cid: Long,
+    val title: String,
+    val aid: Long = 0L,
+    val cover: String = "",
+    val seconds: Long = 0L
+)
 
 internal enum class KidStyle { BANNER, SHORTCUT, RANK, PORTRAIT, PROGRAM, SPECIAL }
 internal enum class KidTarget { INDEX, TOPIC, RECENT }
@@ -164,8 +172,9 @@ internal object KidCatalog {
             val id = row.number("cid")?.takeIf { it > 0 } ?: return@mapNotNull null
             val ep = byEpisode[id]?.takeIf { it.aid > 0 && it.aid == row.number("aid") } ?: return@mapNotNull null
             val title = listOf(row.text("short_title"), row.text("title"), ep.badge)
-                .filter { it.isNotBlank() }.joinToString("  ").ifBlank { ep.title }
-            KidEpisode(seasonId, id, ep.cid, title)
+                .filter { it.isNotBlank() }.distinct().joinToString("  ").ifBlank { ep.title }
+            KidEpisode(seasonId, id, ep.cid, title, aid = ep.aid, cover = ep.cover.orEmpty(),
+                seconds = ep.duration.coerceAtLeast(0L) / 1000L)
         }.distinctBy { it.id }.toList()
     }
 }

@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import android.content.res.Configuration
 import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -51,6 +52,7 @@ class HongguoDetailDialog(
     // Dialog.getContext()（ContextThemeWrapper→DialogTheme 恒黑）会遮蔽构造参数 context，
     // 主题化 attr 必须用宿主 Activity context 解析
     private val hostContext = context
+    private val tvLayout = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private lateinit var binding: DialogHongguoDetailBinding
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -60,7 +62,7 @@ class HongguoDetailDialog(
     private var hasWatched = false
     private var pageStart = 0   // 当前页首集序（0-based）
     /** 「焦点自动切换」分页 chip 防抖 token：新获焦/失焦/点击/弹窗关闭时递增作废挂起。 */
-    private var pageChipAutoSwitchToken = 0
+    private val pageSwitch = FocusAutoSwitch.Pending()
     private val episodeAdapter = EpisodeAdapter()
     private val pageChipAdapter = PageChipAdapter()
 
@@ -83,7 +85,8 @@ class HongguoDetailDialog(
             dialog = this,
             content = binding.root,
             widthPx = context.resources.getDimensionPixelSize(R.dimen.px1400),
-            heightPx = context.resources.getDimensionPixelSize(R.dimen.px900),
+            heightPx = if (tvLayout) 0 else context.resources.getDimensionPixelSize(R.dimen.px900),
+            maxHeightPx = context.resources.getDimensionPixelSize(R.dimen.px900),
             tag = "hongguo_detail"
         )
         binding.imageCover.clipToOutline = true
@@ -120,7 +123,7 @@ class HongguoDetailDialog(
         binding.buttonFavorite.setOnClickListener { toggleFavorite() }
         // 弹窗关闭：取消协程并作废挂起的自动切页任务（原实现 scope 不 cancel 会泄漏）
         setOnDismissListener {
-            pageChipAutoSwitchToken++
+            pageSwitch.cancel()
             scope.cancel()
         }
         // 播放期间弹窗保持打开（对齐红果官方详情页语义：退出播放回详情），
@@ -423,6 +426,12 @@ class HongguoDetailDialog(
         val r = context.resources
         fun px(id: Int) = r.getDimensionPixelSize(id)
         val rows = (minOf(PAGE_SIZE, total) + EPISODE_COLUMNS - 1) / EPISODE_COLUMNS
+        if (tvLayout) {
+            // 页头、标题和页码条由布局按当前字号测量，给网格预留整页，翻到尾页弹窗不跳动。
+            binding.recyclerEpisodes.minimumHeight =
+                rows * px(R.dimen.px76) + (rows - 1).coerceAtLeast(0) * px(R.dimen.px16)
+            return
+        }
         var h = px(R.dimen.px30) + px(R.dimen.px320) + px(R.dimen.px24) + px(R.dimen.px76) +
             px(R.dimen.px28) + px(R.dimen.px40) + px(R.dimen.px8) + px(R.dimen.px30)
         if (pages > 1) h += px(R.dimen.px16) + px(R.dimen.px60)
@@ -595,37 +604,26 @@ class HongguoDetailDialog(
         override fun onBindViewHolder(holder: PageChipHolder, position: Int) {
             val range = ranges.getOrNull(position) ?: return
             val current = pageStart == range.first
-            holder.chip.text = "${range.first + 1}-${range.second}"
+            holder.chip.text = holder.chip.context.getString(R.string.player_episode_group, range.first + 1, range.second)
             holder.chip.isSelected = current
             // 文字色走 cell_hongguo_page_chip 的按态 CSL（常态主题字色/聚焦选中白字），
             // 硬编码白字在白主题浅灰底上不可读（2026-11-28 用户反馈）
             holder.chip.setOnClickListener {
-                pageChipAutoSwitchToken++
+                pageSwitch.cancel()
                 showPage(range.first)
             }
-            // 「焦点自动切换」（issue#172）：焦点停留在分页 chip 满 DWELL_DELAY_MS 自动切页；
-            // 失焦/快速划过时递增 token 取消挂起，触发前二次校验 hasFocus + isAttachedToWindow
+            // 只有当前仍绑定到同一页的入口可以触发自动切换。
             holder.chip.setOnFocusChangeListener { v, hasFocus ->
-                if (!hasFocus) {
-                    pageChipAutoSwitchToken++
-                    return@setOnFocusChangeListener
-                }
-                if (!FocusAutoSwitch.enabled()) return@setOnFocusChangeListener
                 val targetStart = range.first
-                if (targetStart == pageStart) {
-                    pageChipAutoSwitchToken++
-                    return@setOnFocusChangeListener
-                }
-                val token = ++pageChipAutoSwitchToken
-                v.postDelayed({
-                    if (token != pageChipAutoSwitchToken) return@postDelayed
-                    if (!isShowing || !v.isAttachedToWindow || !v.hasFocus()) return@postDelayed
-                    val boundPos = holder.bindingAdapterPosition
-                    if (ranges.getOrNull(boundPos)?.first != targetStart) return@postDelayed
-                    if (targetStart != pageStart) {
-                        showPage(targetStart)
+                if (!hasFocus) {
+                    pageSwitch.cancel(v)
+                } else if (targetStart != pageStart && FocusAutoSwitch.enabled()) {
+                    pageSwitch.schedule(v) {
+                        if (isShowing && targetStart != pageStart &&
+                            ranges.getOrNull(holder.bindingAdapterPosition)?.first == targetStart
+                        ) showPage(targetStart)
                     }
-                }, FocusAutoSwitch.DWELL_DELAY_MS)
+                }
             }
             // 顶行 ↑ 回按钮行；↓ 落该页目标集——进度页落正在看的集，其余页落首集
             holder.chip.setOnKeyListener { _, keyCode, event ->

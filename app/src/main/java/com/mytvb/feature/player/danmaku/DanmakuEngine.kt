@@ -17,6 +17,7 @@ import com.mytvb.feature.player.danmaku.model.DanmakuItem
 import com.mytvb.feature.player.danmaku.model.DanmakuKind
 import com.mytvb.feature.player.danmaku.model.RenderSnapshot
 import com.mytvb.feature.player.danmaku.model.RenderSnapshotStats
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -2055,7 +2056,7 @@ internal class DanmakuEngine(
                 TAG,
                 "admit kind=$kind t=${item.timeMs()}ms dmid=${item.data.dmid ?: item.data.midHash?.takeLast(6) ?: "-"} " +
                     "text='${item.data.text.take(12)}' " +
-                    "lane=$lane pxPerMs=${String.format("%.4f", pxPerMs)} dur=${durationMs}ms start=$startTimeMs active=${active.size}"
+                    "lane=$lane pxPerMs=${String.format(Locale.ROOT, "%.4f", pxPerMs)} dur=${durationMs}ms start=$startTimeMs active=${active.size}"
             )
         }
     }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 遥控器在 ListView 内移动时行是 selected，勾选状态是 checked。 -->
+    <item android:state_selected="true" android:drawable="@drawable/tv_setting_dialog_focus"/>
+    <item android:state_focused="true" android:drawable="@drawable/tv_setting_dialog_focus"/>
+    <item android:state_pressed="true" android:drawable="@drawable/tv_setting_dialog_focus"/>
+    <item android:state_checked="true">
+        <shape>
+            <solid android:color="#207FB7FF"/>
+            <corners android:radius="@dimen/px22"/>
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent"/>
+</selector>

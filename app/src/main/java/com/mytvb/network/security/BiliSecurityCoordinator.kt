@@ -47,7 +47,8 @@ class BiliSecurityCoordinator(
     private val refreshUserAgent: () -> String,
     private val syncUserSession: (BaseResponse<UserDetailInfoModel>, String) -> UserDetailInfoModel?,
     private val refreshTokenProvider: () -> String?,
-    private val refreshTokenSaver: (String) -> Unit,
+    private val ownerVersion: () -> Long,
+    private val refreshTokenSaver: (Long, String) -> Boolean,
     private val updateWbiKeys: (String, String) -> Unit
 ) {
 
@@ -537,6 +538,7 @@ class BiliSecurityCoordinator(
     }
 
     private suspend fun doCookieRefresh() {
+        val owner = ownerVersion()
         val oldRefreshToken = refreshTokenProvider()
         if (oldRefreshToken.isNullOrBlank()) {
             AppLog.w(tag, "doCookieRefresh: no refresh_token stored")
@@ -564,6 +566,7 @@ class BiliSecurityCoordinator(
             return
         }
 
+        if (owner != ownerVersion()) return
         val csrf = cookieManager.getCsrfToken()
         if (csrf.isBlank()) {
             AppLog.w(tag, "doCookieRefresh: no bili_jct found")
@@ -583,10 +586,12 @@ class BiliSecurityCoordinator(
             .post(formBody)
             .build()
         val refreshBody = withContext(Dispatchers.IO) {
+            if (owner != ownerVersion()) return@withContext null
             okHttpClient.newCall(refreshRequest).execute().use { resp ->
                 resp.body?.string().orEmpty()
             }
         }
+        if (refreshBody == null || owner != ownerVersion()) return
         val refreshJson = JSONObject(refreshBody)
         if (refreshJson.optInt("code", -1) != 0) {
             AppLog.w(tag, "doCookieRefresh failed: code=${refreshJson.optInt("code")} msg=${refreshJson.optString("message")}")
@@ -596,7 +601,7 @@ class BiliSecurityCoordinator(
         val newRefreshToken = refreshJson.optJSONObject("data")
             ?.optString("refresh_token", "").orEmpty().trim()
         if (newRefreshToken.isNotBlank()) {
-            refreshTokenSaver(newRefreshToken)
+            if (!refreshTokenSaver(owner, newRefreshToken)) return
         }
 
         catchingRequest {

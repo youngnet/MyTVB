@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/px96"
+    android:paddingTop="@dimen/px10"
+    android:paddingBottom="@dimen/px14">
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/sort_hot"
+        style="@style/TvDetailSort"
+        android:text="@string/player_comment_sort_hot" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/sort_new"
+        style="@style/TvDetailSort"
+        android:layout_marginStart="@dimen/px12"
+        android:text="@string/player_comment_sort_new" />
+</androidx.appcompat.widget.LinearLayoutCompat>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TvSectionTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/px80</item>
+        <item name="android:layout_marginStart">@dimen/px96</item>
+        <item name="android:layout_marginTop">@dimen/px20</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">@dimen/px48</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- 每个 TabView 独立绘制胶囊，避免共享 TabLayout 的选中背景状态。 -->
+    <style name="TvSectionTabs">
+        <item name="android:tag">tv_section_tabs</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:focusable">false</item>
+        <item name="tabBackground">@android:color/transparent</item>
+        <item name="tabIndicatorColor">@android:color/transparent</item>
+        <item name="tabIndicatorHeight">0dp</item>
+        <item name="tabRippleColor">@android:color/transparent</item>
+        <item name="tabTextAppearance">@style/SpotlightNavText</item>
+        <item name="tabSelectedTextAppearance">@style/SpotlightNavText</item>
+        <item name="tabTextColor">?android:attr/textColorSecondary</item>
+        <item name="tabSelectedTextColor">?android:attr/textColorPrimary</item>
+        <item name="tabPaddingStart">@dimen/px28</item>
+        <item name="tabPaddingEnd">@dimen/px28</item>
+        <item name="tabMode">scrollable</item>
+    </style>
+
+    <style name="TvSectionTabs.Header">
+        <item name="android:tag">tv_section_header</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/px64</item>
+        <item name="android:layout_marginStart">@dimen/px30</item>
+        <item name="android:layout_marginEnd">@dimen/px96</item>
+    </style>
+
+    <!-- 红果的子页同时服务横竖屏，竖屏保留原来的指示线。 -->
+    <style name="TvSectionFilters">
+        <item name="tabBackground">@android:color/transparent</item>
+        <item name="tabIndicator">@drawable/underline</item>
+        <item name="tabIndicatorColor">?attr/colorAccent</item>
+        <item name="tabIndicatorFullWidth">false</item>
+        <item name="tabIndicatorHeight">@dimen/px8</item>
+        <item name="tabMode">scrollable</item>
+        <item name="tabRippleColor">@android:color/transparent</item>
+        <item name="tabSelectedTextColor">?android:attr/textColorPrimary</item>
+        <item name="tabTextAppearance">@style/TopPageTabText</item>
+    </style>
+
+    <color name="tv_section_ink">#10121A</color>
+</resources>

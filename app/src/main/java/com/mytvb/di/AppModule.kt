@@ -2,6 +2,7 @@ package com.mytvb.di
 
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import com.mytvb.MyBLBLApplication
 import com.mytvb.core.common.settings.AppSettingsDataStore
 import com.mytvb.event.AppEventHub
 import com.mytvb.network.NetworkManager
@@ -23,6 +24,7 @@ import com.mytvb.repository.SearchRepository
 import com.mytvb.repository.SeriesRepository
 import com.mytvb.repository.UserRepository
 import com.mytvb.repository.VideoRepository
+import com.mytvb.repository.cache.WatchLaterStore
 import com.mytvb.feature.category.CategoryFeedRepository
 import com.mytvb.feature.category.CategoryViewModel
 import com.mytvb.feature.dynamic.DynamicViewModel
@@ -76,7 +78,8 @@ val repositoryModule = module {
     single { com.mytvb.repository.remote.LiveRepository(get(), get()) }
     single { com.mytvb.repository.remote.SearchRepository(get(), get()) }
     single { com.mytvb.repository.remote.SeriesRepository(get(), get(), get()) }
-    single { com.mytvb.repository.remote.VideoRepository(get(), get(), get()) }
+    single { WatchLaterStore(get(), get()) }
+    single { com.mytvb.repository.remote.VideoRepository(get(), get(), get(), get()) }
     single { AllSeriesRepository(get()) }
     single { AuthRepository(get()) }
     single { FavoriteRepository(get()) }
@@ -85,7 +88,7 @@ val repositoryModule = module {
     single { SearchRepository(get()) }
     single { SeriesRepository(get()) }
     single { VideoRepository(get(), get()) }
-    single { UserRepository(get(), get(), get()) }
+    single { UserRepository(get(), get(), get(), get()) }
     single { PersonalFeedPrewarmer(get(), get(), get()) }
     single { RecommendFeedRepository(androidContext()) }
     single { HotFeedRepository() }
@@ -115,7 +118,7 @@ val viewModelModule = module {
 
 val eventModule = module {
     single { AppEventHub() }
-    single { AppSettingsDataStore(androidContext()) }
+    single { (androidContext() as? MyBLBLApplication)?.settings ?: AppSettingsDataStore(androidContext()) }
     single { DouyinModeManager(androidContext(), get(), get()) }
 }
 

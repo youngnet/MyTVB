@@ -29,7 +29,8 @@ class SeriesAdapter(
     private val onVerticalKey: ((View, Int) -> Boolean)? = null,
     onItemFocusedWithView: ((View, Int) -> Unit)? = null,
     private val onItemDpad: ((View, Int, android.view.KeyEvent) -> Boolean)? = null,
-    private val cardWidth: Int = 0
+    private val cardWidth: Int = 0,
+    private val styleCard: (CellSeriesBinding) -> Unit = ::styleSeriesPoster
 ) : ListAdapter<SeriesModel, SeriesAdapter.SeriesViewHolder>(DIFF_CALLBACK), TvFocusableAdapter {
 
     private var focusedPosition = RecyclerView.NO_POSITION
@@ -90,6 +91,7 @@ class SeriesAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SeriesViewHolder {
         val binding = CellSeriesBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        styleCard(binding)
         return SeriesViewHolder(
             binding = binding,
             onItemClick = onItemClick,

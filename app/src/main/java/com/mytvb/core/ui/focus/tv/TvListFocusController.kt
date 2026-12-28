@@ -45,18 +45,8 @@ class TvListFocusController(
     private var refreshFocusTarget: Int? = null
     private var userNavigationToken = 0
 
-    // restoreFocusAfterReturn 轮询单飞行标志：同一 controller 同时只允许一轮恢复轮询。
-    private var returnFocusPollingActive = false
-
-    // 返回恢复仲裁：轮询窗口期间「正在恢复的目标位置」。窗口内 onDataChanged 只作为
-    // 「数据已落地」事件（挂起停泊/锚点/append 恢复——它们与轮询互派 RVFocusOp 重试链、
-    // focusToken 互踩 STALE，是返回焦点风暴的挤兑源）；外部恢复类请求
-    // （Fragment 层旧轮询的 restoreCapturedFocusPosition/requestFocusPosition）与该目标
-    // 不一致时并入当前意图、一致时幂等跳过，不再重复派生。
-    private var activeReturnRestorePosition: Int? = null
-
-    // onDataChanged 触发的「数据已落地」恢复去重：一次数据变化只 post 一帧恢复一次。
-    private var pendingRestoreAfterDataChange = false
+    // 每次返回保留原卡片和滚动偏移。用对象身份隔离上一轮排队中的布局与重试回调。
+    private var activeReturnRestore: ReturnFocusTarget? = null
     private var restoreOutsideFocusUntilMs = 0L
     private val focusParking = RvFocusParking(recyclerView, overrideRecyclerFocusable = true)
     private val globalFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { oldFocus, newFocus ->
@@ -188,6 +178,7 @@ class TvListFocusController(
         }
         val dirName = directionName(direction)
         userNavigationToken++
+        endReturnRestorePolling("userNavigated")
         // User pressed a key — cancel refresh suppression so navigation works normally
         if (refreshFocusTarget != null) {
             refreshFocusTarget = null
@@ -232,12 +223,11 @@ class TvListFocusController(
         // 返回恢复窗口期间，数据变化的处置由仲裁器决策：数据落地事件 post 一帧后单次
         // 恢复（停泊/锚点/append 恢复挂起，否则与恢复轮询互派重试链、focusToken 互踩
         // STALE——返回焦点风暴根因）；用户主动刷新则中止恢复，交由刷新焦点流程接管。
-        if (returnFocusPollingActive) {
+        activeReturnRestore?.let { target ->
             if (ReturnRestoreArbiter.shouldAbortForDataChange(reason)) {
                 clearAnchorForUserRefresh()
-                endReturnRestorePolling("userRefresh")
             } else {
-                scheduleRestoreAfterDataLanded()
+                scheduleRestoreAfterDataLanded(target)
             }
             return
         }
@@ -484,8 +474,9 @@ class TvListFocusController(
      *   是返回恢复焦点最可靠的入口。
      */
     fun restoreCapturedFocusPosition(): Boolean {
-        val anchor = capturedAnchor ?: currentAnchor ?: return false
-        val position = resolveAnchorPosition(anchor)
+        val target = activeReturnRestore
+        val anchor = target?.anchor ?: capturedAnchor ?: currentAnchor ?: return false
+        val position = target?.position ?: resolveAnchorPosition(anchor)
         if (position == RecyclerView.NO_POSITION || !adapter.isFocusablePosition(position)) {
             logD { "restoreCapturedFocusPosition: pos=$position NOT focusable, skip" }
             return false
@@ -507,11 +498,11 @@ class TvListFocusController(
      *
      * 本方法：
      * 1. 用 [restoreCapturedFocusPosition] 强制把焦点拉回捕获锚点位置（绕过外部焦点 BLOCKED 检查）；
-     * 2. 以 [hasFocusInList] 轮询**真实焦点落点**，覆盖 Activity 转场动画 / 布局未就绪窗口
+     * 2. 轮询确认焦点已回到目标卡片，覆盖 Activity 转场动画 / 布局未就绪窗口
      *    （真机大屏动画可能 >250ms，原 `scheduleAttachRetry` 250ms 窗口不足）；
      * 3. 成功回调 [onRestored]，无锚点或重试耗尽回调 [onFailed]（由上层决定兜底）。
      *
-     * 安全性：一旦用户开始导航（[userNavigationToken] 变化）或列表 detached，轮询立即终止，不会抢焦点。
+     * 用户导航、刷新或列表脱离窗口后，旧轮询不能再抢焦点。
      */
     fun restoreFocusAfterReturn(
         retryTimes: Int = 6,
@@ -522,14 +513,14 @@ class TvListFocusController(
         // 单飞行保护：上一轮恢复轮询还在跑时（转场/刷新未就绪期间会拉长），
         // 新调用直接并入旧轮询，避免多路轮询并发各派生 RVFocusOp 重试链、
         // 互相顶掉 token（STALE 刷屏）。
-        if (returnFocusPollingActive) {
+        if (activeReturnRestore != null) {
             logD { "restoreFocusAfterReturn: polling already active, skip duplicate call" }
             return
         }
-        if (isHiddenBehindVisibleOwner()) {
+        if (recyclerView.isInTouchMode || isHiddenBehindVisibleOwner()) {
             // 被盖住的列表没有可恢复的焦点：不启动轮询（轮询窗口会把该页后续 onDataChanged
             // 全部导入恢复仲裁），也不回调 onFailed（各页兜底同样会被 focusPosition 拦下）
-            logD { "restoreFocusAfterReturn: list hidden behind visible owner, skip" }
+            logD { "restoreFocusAfterReturn: touch mode or list hidden behind visible owner, skip" }
             return
         }
         val anchor = capturedAnchor ?: currentAnchor ?: run {
@@ -537,48 +528,32 @@ class TvListFocusController(
             onFailed()
             return
         }
-        val position = resolveAnchorPosition(anchor)
-        if (position == RecyclerView.NO_POSITION || !adapter.isFocusablePosition(position)) {
-            logD { "restoreFocusAfterReturn: pos=$position NOT focusable, onFailed" }
+        val target = ReturnFocusTarget(anchor, adapter, onRestored)
+        if (target.position == RecyclerView.NO_POSITION) {
+            logD { "restoreFocusAfterReturn: no focusable position, onFailed" }
             onFailed()
             return
         }
-        // 立即强制恢复
+        activeReturnRestore = target
         restoreCapturedFocusPosition()
-        if (hasFocusInList()) {
-            logD { "restoreFocusAfterReturn: restored immediately, pos=$position" }
-            onRestored()
-            return
-        }
+        if (activeReturnRestore !== target || finishIfFocused(target)) return
         // 转场动画 / 布局未就绪：轮询重试
-        val token = userNavigationToken
         var attempts = 0
         var waits = 0
-        returnFocusPollingActive = true
-        activeReturnRestorePosition = position
         val runnable = object : Runnable {
             override fun run() {
-                if (token != userNavigationToken) {
-                    logD { "restoreFocusAfterReturn: abort, user navigated" }
-                    endReturnRestorePolling("userNavigated")
+                if (activeReturnRestore !== target) return
+                if (!recyclerView.isAttachedToWindow || recyclerView.isInTouchMode || isHiddenBehindVisibleOwner()) {
+                    endReturnRestorePolling("notAvailable")
                     return
                 }
-                if (recyclerView.rootView == null || !recyclerView.isAttachedToWindow) {
-                    logD { "restoreFocusAfterReturn: abort, not attached" }
-                    endReturnRestorePolling("notAttached")
-                    return
-                }
-                if (hasFocusInList()) {
-                    logD { "restoreFocusAfterReturn: restored on retry $attempts, pos=$position" }
-                    endReturnRestorePolling("restored")
-                    onRestored()
-                    return
-                }
+                val position = target.position
+                if (finishIfFocused(target)) return
                 // 返回与网络刷新并发时 RV 可能长时间 not shown / 无 holder（真机实测
                 // >1.1s），固定 720ms 窗口会在就绪前耗尽。未就绪阶段不消耗重试次数、
                 // 也不调 restoreCapturedFocusPosition（每次调用都会派生 RVFocusOp 的
                 // 5×50ms 重试链，多 tick 并发即重试风暴），单独等待，上限 3s 兜底退出。
-                val holderReady =
+                val holderReady = !target.awaitingData && position != RecyclerView.NO_POSITION &&
                     recyclerView.isShown && recyclerView.findViewHolderForAdapterPosition(position) != null
                 if (!holderReady) {
                     waits++
@@ -599,11 +574,22 @@ class TvListFocusController(
                     return
                 }
                 restoreCapturedFocusPosition()
-                recyclerView.postDelayed(this, retryDelayMs)
+                if (activeReturnRestore === target) recyclerView.postDelayed(this, retryDelayMs)
             }
         }
         recyclerView.postDelayed(runnable, retryDelayMs)
-        logD { "restoreFocusAfterReturn: scheduled retry, pos=$position" }
+        logD { "restoreFocusAfterReturn: scheduled retry, pos=${target.position}" }
+    }
+
+    private fun finishIfFocused(target: ReturnFocusTarget): Boolean {
+        // 转场时列表本身可能在临时持焦，旧布局的卡片也可能已被回收，不能用旧 layoutPosition。
+        val focused = recyclerView.findFocus() ?: return false
+        if (focused === recyclerView || !focused.isShown) return false
+        val position = recyclerView.findContainingViewHolder(focused)?.absoluteAdapterPosition ?: return false
+        if (!target.matches(position)) return false
+        endReturnRestorePolling("restored")
+        target.onRestored()
+        return true
     }
 
     /**
@@ -623,19 +609,19 @@ class TvListFocusController(
 
     /** 结束返回恢复轮询窗口，清空仲裁槽位。 */
     private fun endReturnRestorePolling(reason: String) {
-        if (returnFocusPollingActive || activeReturnRestorePosition != null) {
-            logD { "endReturnRestorePolling: reason=$reason" }
-        }
-        returnFocusPollingActive = false
-        activeReturnRestorePosition = null
+        val target = activeReturnRestore ?: return
+        activeReturnRestore = null
+        if (operator.hasPendingFocusFor(target.position)) operator.cancelPendingFocus()
+        logD { "endReturnRestorePolling: reason=$reason" }
     }
 
     /**
      * 返回恢复窗口内的仲裁：恢复类焦点请求不与轮询并发派生。返回 true 表示已并入
-     * 当前恢复意图、调用方无需再自行派生（其轮询以 hasFocusInList 真实落点为准）。
+     * 当前恢复意图、调用方无需再自行派生。
      */
     private fun mergeIntoActiveReturnRestore(position: Int, caller: String): Boolean {
-        val active = activeReturnRestorePosition
+        if (activeReturnRestore?.awaitingData == true) return true
+        val active = activeReturnRestore?.position
         val merged = ReturnRestoreArbiter.shouldMergeRequest(
             activePosition = active,
             requestedPosition = position,
@@ -662,24 +648,17 @@ class TvListFocusController(
      * 返回恢复窗口内 onDataChanged 的「数据已落地」处理：post 一帧（布局完成后）
      * 执行一次强制恢复，结果由轮询 tick 校验。去重保证一次数据变化只恢复一次。
      */
-    private fun scheduleRestoreAfterDataLanded() {
-        if (pendingRestoreAfterDataChange) {
-            return
-        }
-        pendingRestoreAfterDataChange = true
+    private fun scheduleRestoreAfterDataLanded(target: ReturnFocusTarget) {
+        if (!target.beginDataChange()) return
+        if (operator.hasPendingFocusFor(target.position)) operator.cancelPendingFocus()
         recyclerView.post {
-            pendingRestoreAfterDataChange = false
-            if (!returnFocusPollingActive) {
-                return@post
-            }
-            val anchor = capturedAnchor ?: currentAnchor ?: return@post
-            val position = resolveAnchorPosition(anchor)
+            if (activeReturnRestore !== target) return@post
+            target.dataLanded()
+            val position = target.position
             if (position == RecyclerView.NO_POSITION || !adapter.isFocusablePosition(position)) {
                 logD { "restoreAfterDataLanded: anchor invalid, wait for polling" }
                 return@post
             }
-            // 数据重建后锚点（stableKey）可能解析到新位置，先同步仲裁槽位再单次恢复
-            activeReturnRestorePosition = position
             logD { "restoreAfterDataLanded: single restore pos=$position" }
             restoreCapturedFocusPosition()
         }
@@ -724,6 +703,7 @@ class TvListFocusController(
     }
 
     fun clearAnchorForUserRefresh() {
+        endReturnRestorePolling("userRefresh")
         currentAnchor = null
         capturedAnchor = null
         pendingMoveAfterLoadMore = null
@@ -876,6 +856,8 @@ class TvListFocusController(
                 offsetTop = offsetTop
             )
             logD { "focusPosition OK: focused=$focusedPosition row=${currentAnchor?.row} col=${currentAnchor?.column}" }
+            // 异步落焦后立即结束恢复，下一帧用户就可以移到页签，不必等轮询确认。
+            if (reason == "returnFocus") activeReturnRestore?.let(::finishIfFocused)
         }
     }
 
@@ -917,6 +899,7 @@ class TvListFocusController(
      * return to where the user was actually looking, not to a stale focused position.
      */
     fun onUserTouchScroll() {
+        endReturnRestorePolling("touchScroll")
         val visiblePos = firstVisibleFocusablePosition()
         if (visiblePos == RecyclerView.NO_POSITION) return
         val visibleView = recyclerView.findViewHolderForAdapterPosition(visiblePos)?.itemView
@@ -946,18 +929,7 @@ class TvListFocusController(
         return currentAnchor
     }
 
-    private fun resolveAnchorPosition(anchor: TvFocusAnchor): Int {
-        val byKey = anchor.stableKey
-            ?.let(adapter::findPositionByStableKey)
-            ?.takeIf { it != RecyclerView.NO_POSITION && adapter.isFocusablePosition(it) }
-        if (byKey != null) {
-            return byKey
-        }
-        return anchor.adapterPosition
-            .coerceIn(0, adapter.focusableItemCount() - 1)
-            .takeIf(adapter::isFocusablePosition)
-            ?: RecyclerView.NO_POSITION
-    }
+    private fun resolveAnchorPosition(anchor: TvFocusAnchor): Int = anchor.resolveFor(adapter)
 
     private fun firstVisibleFocusablePosition(): Int {
         val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return RecyclerView.NO_POSITION
@@ -1134,8 +1106,45 @@ internal object TvFocusMovePolicy {
     }
 }
 
+private fun TvFocusAnchor.resolveFor(adapter: TvFocusableAdapter): Int {
+    val count = adapter.focusableItemCount()
+    if (count <= 0) return RecyclerView.NO_POSITION
+    if (stableKey != null) {
+        val byKey = adapter.findPositionByStableKey(stableKey)
+        if (byKey in 0 until count && adapter.isFocusablePosition(byKey)) return byKey
+    }
+    return adapterPosition.coerceIn(0, count - 1).takeIf(adapter::isFocusablePosition)
+        ?: RecyclerView.NO_POSITION
+}
+
+/** 返回时锁定原卡片。列表更新只合并同批通知，位置在提交后重新按标识计算。 */
+internal class ReturnFocusTarget(
+    val anchor: TvFocusAnchor,
+    private val adapter: TvFocusableAdapter,
+    val onRestored: () -> Unit = {}
+) {
+    var position = anchor.resolveFor(adapter)
+        private set
+    var awaitingData = false
+        private set
+
+    fun beginDataChange(): Boolean {
+        if (awaitingData) return false
+        awaitingData = true
+        return true
+    }
+
+    fun dataLanded() {
+        position = anchor.resolveFor(adapter)
+        awaitingData = false
+    }
+
+    fun matches(focusedPosition: Int): Boolean =
+        !awaitingData && position != RecyclerView.NO_POSITION && position == focusedPosition
+}
+
 /**
- * 返回恢复窗口（returnFocusPollingActive）内的仲裁决策，纯函数以便单元测试。
+ * 返回恢复窗口内的仲裁决策，纯函数以便单元测试。
  *
  * 背景（返回焦点风暴）：多路恢复并发时各自派生 RVFocusOp 重试链、focusToken 互踩
  * STALE，约 1 秒内数十次 requestFocus 全失败。仲裁目标：窗口内同一时刻只有一个

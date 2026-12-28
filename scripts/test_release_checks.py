@@ -2,10 +2,32 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from release_checks import metadata
+from release_checks import metadata, verify_download, sha256, write_checksum
 
 
 class MetadataTest(unittest.TestCase):
+    def test_sidecar_uses_exact_filename_bytes_and_two_spaces(self):
+        with TemporaryDirectory() as tmp:
+            apk = Path(tmp) / "sample.apk"
+            apk.write_bytes(b"\x00a\r\nb")
+            with self.assertRaises(ValueError):
+                write_checksum(apk, "other.apk")
+            write_checksum(apk, apk.name)
+            self.assertEqual(apk.with_name("sample.apk.sha256").read_bytes(),
+                             sha256(apk).encode("ascii") + b"  sample.apk\n")
+
+    def test_origin_must_match_signed_ci_output_even_when_its_own_digest_matches(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remote, local = root / "release.apk", root / "built.apk"
+            remote.write_bytes(b"x" * 1048576)
+            (root / "release.apk.sha256").write_text(sha256(remote) + "  release.apk\n", encoding="ascii")
+            local.write_bytes(remote.read_bytes())
+            verify_download(root, remote.name, local)
+            local.write_bytes(b"y" * 1048576)
+            with self.assertRaises(ValueError):
+                verify_download(root, remote.name, local)
+
     def test_each_mismatch_stops_the_build(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

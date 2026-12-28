@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_choose_folder">选择收藏夹</string>
+    <string name="tv_guide_now">正在播 %1$s  %2$s–%3$s</string>
+    <string name="tv_guide_next">下一期 %1$s  %2$s</string>
+</resources>

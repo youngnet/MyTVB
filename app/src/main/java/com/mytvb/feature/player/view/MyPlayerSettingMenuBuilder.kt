@@ -11,6 +11,8 @@ import com.mytvb.R
 import com.mytvb.core.common.ext.localizedSettingLabel
 import com.mytvb.feature.player.isLikelyAiSubtitleTrack
 import com.mytvb.feature.player.settings.AfterPlayMode
+import com.mytvb.feature.player.sleep.SleepTimerMenu
+import com.mytvb.feature.player.sleep.SleepTimer
 import com.mytvb.feature.player.LiveLineInfo
 import com.mytvb.feature.player.LiveQualityInfo
 import com.mytvb.model.dm.DmScreenArea
@@ -24,7 +26,8 @@ import java.util.Locale
  * Builds immutable menu models so MyPlayerSettingView only coordinates navigation and callbacks.
  */
 internal class MyPlayerSettingMenuBuilder(
-    private val context: Context
+    private val context: Context,
+    private val floating: Boolean = false
 ) {
 
     data class PanelState(
@@ -53,8 +56,17 @@ internal class MyPlayerSettingMenuBuilder(
         val liveQualities: List<LiveQualityInfo> = emptyList(),
         val currentLiveQualityQn: Int? = null,
         val liveLines: List<LiveLineInfo> = emptyList(),
-        val currentLiveLineIndex: Int = 0
-    )
+        val currentLiveLineIndex: Int = 0,
+        val sleepTimer: SleepTimer? = null,
+        val kids: Boolean = false
+    ) {
+        // 少儿连播由片单决定，设置只开放当前播放器能执行的操作。
+        fun allowsMenu(key: Int): Boolean = !kids || when (key) {
+            MyPlayerSettingView.ITEM_MAIN_MENU, MyPlayerSettingView.ITEM_VIDEO_QUALITY,
+            MyPlayerSettingView.ITEM_PLAYBACK_SPEED, MyPlayerSettingView.ITEM_ASPECT_RATIO -> true
+            else -> false
+        }
+    }
 
     data class DmChoiceMenu(
         val menuKey: Int,
@@ -64,13 +76,14 @@ internal class MyPlayerSettingMenuBuilder(
     )
 
     fun buildMainMenu(state: PanelState): List<PlayerSettingRow> {
-        return listOf(
-            PlayerSettingRow.Header(title = context.getString(R.string.setting)),
+        val rows = listOfNotNull(
+            PlayerSettingRow.Header(title = context.getString(if (floating) R.string.play_setting else R.string.setting)),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_VIDEO_QUALITY,
                 title = context.getString(R.string.video_quality),
-                value = state.currentVideoQuality?.displayName(context) ?: "1080P",
-                iconRes = R.drawable.ic_video_play_count
+                value = state.currentVideoQuality?.displayName(context) ?: if (floating) "—" else "1080P",
+                iconRes = R.drawable.ic_video_play_count,
+                showArrow = !floating || state.videoQualities.isNotEmpty()
             ),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_PLAYBACK_SPEED,
@@ -84,23 +97,35 @@ internal class MyPlayerSettingMenuBuilder(
                 value = afterPlayModeLabel(state.afterPlayMode),
                 iconRes = R.drawable.ic_after_play
             ),
+            state.sleepTimer?.let { timer ->
+                PlayerSettingRow.Item(
+                    id = MyPlayerSettingView.ITEM_SLEEP_TIMER,
+                    title = context.getString(R.string.sleep_timer),
+                    value = SleepTimerMenu.label(context, timer),
+                    iconRes = R.drawable.ic_sleep_timer
+                )
+            },
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_SUBTITLE,
                 title = context.getString(R.string.subtitle),
                 value = subtitleDisplayValue(state.subtitles, state.currentSubtitlePosition),
-                iconRes = R.drawable.ic_subtitles
+                iconRes = R.drawable.ic_subtitles,
+                showArrow = !floating || state.subtitles.isNotEmpty()
             ),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_VIDEO_CODEC,
                 title = context.getString(R.string.video_codec),
-                value = state.currentVideoCodec?.displayName ?: "HEVC",
-                iconRes = R.drawable.ic_setting
+                value = state.currentVideoCodec?.displayName ?: if (floating) "—" else "HEVC",
+                iconRes = R.drawable.ic_setting,
+                startsGroup = true,
+                showArrow = !floating || state.videoCodecs.isNotEmpty()
             ),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_DECODER_MODE,
                 title = context.getString(R.string.software_video_decoder),
                 value = state.softwareDecoderEnabled.toOpenCloseLabel(),
-                iconRes = R.drawable.ic_setting
+                iconRes = R.drawable.ic_setting,
+                showArrow = !floating
             ),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_ASPECT_RATIO,
@@ -112,22 +137,32 @@ internal class MyPlayerSettingMenuBuilder(
                 id = MyPlayerSettingView.ITEM_SCREEN_MIRROR,
                 title = context.getString(R.string.screen_mirror),
                 value = state.screenMirrorEnabled.toOpenCloseLabel(),
-                iconRes = if (state.screenMirrorEnabled) R.drawable.ic_mirror_on else R.drawable.ic_mirror_off
+                iconRes = if (state.screenMirrorEnabled) R.drawable.ic_mirror_on else R.drawable.ic_mirror_off,
+                showArrow = !floating
             ),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_DM_SETTING,
                 title = context.getString(R.string.dm_setting),
                 value = "",
-                iconRes = if (state.dmEnabled) R.drawable.ic_dm_enable else R.drawable.ic_dm_disable
+                iconRes = if (state.dmEnabled) R.drawable.ic_dm_enable else R.drawable.ic_dm_disable,
+                startsGroup = true
             ),
             PlayerSettingRow.Item(
                 id = MyPlayerSettingView.ITEM_AUDIO_QUALITY,
                 title = context.getString(R.string.audioTrack),
-                value = state.currentAudioQuality?.displayName(context) ?: AudioQuality.AUDIO_192K.name,
-                iconRes = R.drawable.exo_ic_audiotrack
+                value = state.currentAudioQuality?.displayName(context) ?: if (floating) "—" else AudioQuality.AUDIO_192K.name,
+                iconRes = R.drawable.exo_ic_audiotrack,
+                showArrow = !floating || state.audioQualities.isNotEmpty()
             )
         )
+        return if (!state.kids) rows else rows.filter { it !is PlayerSettingRow.Item || state.allowsMenu(it.id) }
     }
+
+    fun buildSleepMenu(timer: SleepTimer): List<PlayerSettingRow> = PlayerChoiceDialog.rows(
+        context.getString(R.string.sleep_timer),
+        SleepTimerMenu.options(context, timer, video = true),
+        SleepTimerMenu.selected(timer)
+    )
 
     fun buildVideoQualityMenu(state: PanelState): List<PlayerSettingRow> {
         val rows = mutableListOf<PlayerSettingRow>(
@@ -202,7 +237,8 @@ internal class MyPlayerSettingMenuBuilder(
             StyleSpan(Typeface.NORMAL), markStart, spannable.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
-        resolveTextColorSecondary()?.let { color ->
+        // 横屏浮层在白色焦点与深色背景间切换，AI 标记跟随正文的状态色。
+        if (!floating) resolveTextColorSecondary()?.let { color ->
             spannable.setSpan(
                 ForegroundColorSpan(color), markStart, spannable.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -297,18 +333,23 @@ internal class MyPlayerSettingMenuBuilder(
 
     fun buildDmSettingMenu(state: PanelState): List<PlayerSettingRow> {
         fun dmTextSizeToLabel(size: Int): String = size.toString()
+        fun toggle(id: Int, title: Int, enabled: Boolean, startsGroup: Boolean = false) =
+            PlayerSettingRow.Item(
+                id, context.getString(title), enabled.toOpenCloseLabel(),
+                showArrow = !floating, startsGroup = startsGroup
+            )
 
         return listOf(
             PlayerSettingRow.Header(title = context.getString(R.string.dm_setting)),
-            PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_ENABLE, context.getString(R.string.dm_switch), state.dmEnabled.toOpenCloseLabel()),
+            toggle(MyPlayerSettingView.ITEM_DM_ENABLE, R.string.dm_switch, state.dmEnabled),
             PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_ALPHA, context.getString(R.string.dm_alpha), state.dmAlpha.toDisplayString()),
             PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_TEXT_SIZE, context.getString(R.string.dm_text_size), dmTextSizeToLabel(state.dmTextSize)),
             PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_AREA, context.getString(R.string.dm_screen_area), getAreaDisplay(state.dmArea)),
             PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_SPEED, context.getString(R.string.dm_speed), MyPlayerSettingView.dmSpeedToLabel(state.dmSpeed)),
-            PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_ALLOW_TOP, context.getString(R.string.dm_allow_top), state.dmAllowTop.toOpenCloseLabel()),
-            PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_ALLOW_BOTTOM, context.getString(R.string.dm_allow_bottom), state.dmAllowBottom.toOpenCloseLabel()),
-            PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_MERGE_DUPLICATE, context.getString(R.string.dm_merge_duplicate), state.dmMergeDuplicate.toOpenCloseLabel()),
-            PlayerSettingRow.Item(MyPlayerSettingView.ITEM_DM_SMART_SHIELD, context.getString(R.string.dm_smart_shield), state.dmSmartShield.toOpenCloseLabel())
+            toggle(MyPlayerSettingView.ITEM_DM_ALLOW_TOP, R.string.dm_allow_top, state.dmAllowTop, startsGroup = true),
+            toggle(MyPlayerSettingView.ITEM_DM_ALLOW_BOTTOM, R.string.dm_allow_bottom, state.dmAllowBottom),
+            toggle(MyPlayerSettingView.ITEM_DM_MERGE_DUPLICATE, R.string.dm_merge_duplicate, state.dmMergeDuplicate),
+            toggle(MyPlayerSettingView.ITEM_DM_SMART_SHIELD, R.string.dm_smart_shield, state.dmSmartShield)
         )
     }
 
@@ -414,6 +455,7 @@ internal class MyPlayerSettingMenuBuilder(
     }
 
     private fun resolvePlaybackSpeedLabels(): List<String> {
+        if (floating) return MyPlayerSettingView.PLAYBACK_SPEEDS.map(::formatTvSpeed)
         val labels = context.resources.getStringArray(R.array.exo_controls_playback_speeds)
         return if (labels.size == MyPlayerSettingView.PLAYBACK_SPEEDS.size) {
             labels.toList()
@@ -443,6 +485,7 @@ internal class MyPlayerSettingMenuBuilder(
     }
 
     private fun formatSpeed(speed: Float): String {
+        if (floating) return formatTvSpeed(speed)
         return if (speed % 1f == 0f) {
             "${speed.toInt()}.0x"
         } else {
@@ -451,6 +494,7 @@ internal class MyPlayerSettingMenuBuilder(
     }
 
     private fun Float.toDisplayString(): String {
+        if (floating) return "${(this * 100).toInt()}%"
         return if (this % 1f == 0f) {
             String.format(Locale.getDefault(), "%.1f", this)
         } else {

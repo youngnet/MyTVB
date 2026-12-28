@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/player_menu_surface"
+    android:clickable="true"
+    android:focusable="false"
+    android:orientation="vertical"
+    android:padding="@dimen/px24">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/button_watch_later"
+            style="@style/TvPlayerAction"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/button_like">
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/icon_watch_later"
+                style="@style/TvPlayerActionIcon"
+                app:srcCompat="@drawable/watch_later" />
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_watch_later"
+                style="@style/TvPlayerActionText" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/button_like"
+            style="@style/TvPlayerAction"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/button_watch_later"
+            app:layout_constraintEnd_toStartOf="@+id/button_coin">
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/icon_like"
+                style="@style/TvPlayerActionIcon"
+                app:srcCompat="@drawable/ic_like" />
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_like"
+                style="@style/TvPlayerActionText" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/button_coin"
+            style="@style/TvPlayerAction"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/button_like"
+            app:layout_constraintEnd_toStartOf="@+id/button_collection">
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/icon_coin"
+                style="@style/TvPlayerActionIcon"
+                app:srcCompat="@drawable/ic_coin" />
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_coin"
+                style="@style/TvPlayerActionText" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/button_collection"
+            style="@style/TvPlayerAction"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/button_coin"
+            app:layout_constraintEnd_toEndOf="parent">
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/icon_collection"
+                style="@style/TvPlayerActionIcon"
+                app:srcCompat="@drawable/ic_favorite" />
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_collection"
+                style="@style/TvPlayerActionText" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <!-- 进度条始终平分最后三个按钮，按实际宽度对齐，不依赖弹窗固定像素。 -->
+        <com.mytvb.ui.widget.TripleActionProgressView
+            android:id="@+id/view_triple_progress"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/px80"
+            android:layout_marginTop="@dimen/px10"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="@id/button_like"
+            app:layout_constraintEnd_toEndOf="@id/button_collection"
+            app:layout_constraintTop_toTopOf="@id/button_like" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/button_triple"
+        style="@style/TvSettingDialogAction"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px18"
+        android:background="@drawable/tv_player_action"
+        android:nextFocusUp="@id/button_like"
+        android:text="@string/triple_action"
+        android:textColor="@color/tv_player_action_text" />
+</androidx.appcompat.widget.LinearLayoutCompat>

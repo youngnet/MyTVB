@@ -31,7 +31,7 @@ object ChoiceDialog {
         selectedIndex: Int = 0,
         onDismiss: (() -> Unit)? = null,
         onSelected: (Int) -> Unit
-    ) {
+    ): AppCompatDialog {
         val dialog = AppCompatDialog(context, R.style.DialogTheme)
         dialog.setCanceledOnTouchOutside(true)
         // 固定尺寸卡片（布局根 match_parent 依赖窗口定尺寸），fill 载体下显式传高
@@ -85,6 +85,7 @@ object ChoiceDialog {
             }
         }
         dialog.show()
+        return dialog
     }
 
     /**

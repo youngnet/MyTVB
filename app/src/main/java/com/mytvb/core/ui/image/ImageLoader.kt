@@ -330,18 +330,28 @@ object ImageLoader {
         // 解码最长边上限（px），0 = 不采样。雪碧图按原始像素坐标裁帧必须 0（采样会让坐标错位）；
         // 头像挂件等只整图显示的场景可按显示尺寸传值降采样
         decodeMaxSide: Int = 0,
+        // 有独立生命周期缓存的预览大图，在浮层释放时应能一并回收。
+        cacheResult: Boolean = true,
         onSuccess: (Bitmap) -> Unit,
         onFailed: () -> Unit = {}
     ): SimpleDisposable {
         val job = scope.launch {
             try {
+                // 区分采样尺寸和像素格式，头像框的小图不能被同 URL 的原图请求命中。
+                val key = if (cacheResult) bitmapCacheKey(url, rgb565, decodeMaxSide) else null
+                if (key != null) {
+                    cache.get(key)?.let {
+                        onSuccess(it)
+                        return@launch
+                    }
+                }
                 val fetched = withContext(imageIoDispatcher) { fetchBytes(url) }
                 val bytes = fetched.bytes
                 val bmp = withContext(Dispatchers.Default) {
                     decodeBitmap(bytes, url, rgb565 = rgb565, targetMaxSide = decodeMaxSide)
                 }
                 if (bmp != null) {
-                    cache.put(url, bmp)
+                    if (key != null) cache.put(key, bmp)
                     onSuccess(bmp)
                 } else {
                     onFailed()
@@ -375,13 +385,16 @@ object ImageLoader {
         url: String?,
         placeholder: Int = 0,
         error: Int = 0,
-        priority: Priority = Priority.NORMAL
+        priority: Priority = Priority.NORMAL,
+        onResult: ((Boolean) -> Unit)? = null
     ) {
         val optimizedUrl = buildOptimizedWideBannerUrl(imageView, url)
         val normalizedUrl = normalizeUrl(url)
         loadInto(imageView, optimizedUrl, placeholder, error,
             fallbackUrl = if (optimizedUrl != normalizedUrl) normalizedUrl else null,
-            priority = priority
+            priority = priority,
+            onSuccess = onResult?.let { done -> { _: Bitmap? -> done(true) } },
+            onError = onResult?.let { done -> { done(false) } }
         )
     }
 
@@ -480,7 +493,7 @@ object ImageLoader {
             deferUntilPreDraw = deferUntilPreDraw,
             rgb565 = true,
             onSuccess = { bmp ->
-                if (onPortraitDetected != null) {
+                if (onPortraitDetected != null && bmp != null) {
                     onPortraitDetected(bmp.height > bmp.width)
                 }
             }
@@ -686,7 +699,8 @@ object ImageLoader {
         cornerRadius: Float = 0f,
         fallbackUrl: String? = null,
         priority: Priority = Priority.NORMAL,
-        onSuccess: ((Bitmap) -> Unit)? = null,
+        // GIF 使用 Drawable，成功回调没有静态位图。
+        onSuccess: ((Bitmap?) -> Unit)? = null,
         onError: (() -> Unit)? = null,
         deferUntilPreDraw: Boolean = false,
         keepCurrentDrawable: Boolean = false,
@@ -817,6 +831,7 @@ object ImageLoader {
                             GifDrawable(bytes).also { it.start() }
                         }
                         imageView.setImageDrawable(gifDrawable)
+                        onSuccess?.invoke(null)
                     }
                     AppLog.i(TAG) { "gif loaded: elapsed=${SystemClock.elapsedRealtime() - startMs}ms await=${awaitMs}ms queue=${data.queueMs}ms fetch=${fetchMs}ms priority=${data.priority} diskCache=${data.diskCacheHit} bytes=${bytes.size} url=${url.takeLast(50)}" }
                 } else {
@@ -1133,7 +1148,7 @@ object ImageLoader {
         circleCrop: Boolean,
         cornerRadius: Float,
         priority: Priority,
-        onSuccess: ((Bitmap) -> Unit)?,
+        onSuccess: ((Bitmap?) -> Unit)?,
         onError: (() -> Unit)?,
         rgb565: Boolean = false,
         decodeMaxSide: Int = 0,
@@ -1934,6 +1949,33 @@ object ImageLoader {
 class SimpleDisposable(private val job: Job) {
     fun dispose() {
         job.cancel()
+    }
+}
+
+internal fun bitmapCacheKey(url: String, rgb565: Boolean, decodeMaxSide: Int) =
+    "bitmap:$rgb565:$decodeMaxSide:$url"
+
+/** 主线程一次性回调。取消时立即断开与视图的联系，不必等正在读取的图片返回。 */
+internal class BitmapRequest(private var result: ((Bitmap?) -> Unit)?) {
+    private var handle: SimpleDisposable? = null
+
+    fun start(fetch: ((Bitmap?) -> Unit) -> SimpleDisposable) {
+        val job = fetch(::complete)
+        // 内存缓存命中时可能已同步回调。
+        if (result != null) handle = job
+    }
+
+    private fun complete(bitmap: Bitmap?) {
+        val deliver = result ?: return
+        result = null
+        handle = null
+        deliver(bitmap)
+    }
+
+    fun cancel() {
+        result = null
+        handle?.dispose()
+        handle = null
     }
 }
 

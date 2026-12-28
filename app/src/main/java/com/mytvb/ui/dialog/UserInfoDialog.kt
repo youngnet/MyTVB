@@ -45,7 +45,7 @@ class UserInfoDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
         DialogWindowFit.overlay(
             this,
             DialogWindowFit.wrapContentInScroll(context, binding.root),
-            context.resources.getDimensionPixelSize(R.dimen.px620),
+            context.resources.getDimensionPixelSize(R.dimen.tv_profile_card_width),
             tag = "userInfo"
         )
         // 点击关闭只由 DialogWindowFit 容器的暗区监听承担（点卡片外关闭），内容根不挂 dismiss
@@ -93,6 +93,7 @@ class UserInfoDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
             }
         }
         binding.buttonSignOut.setOnClickListener {
+            com.mytvb.feature.player.sleep.SleepTimer.cancelActive()
             sessionGateway.clearUserSession(reason = "userInfoDialog.signOut")
             FileCacheManager.clearUserCaches()
             dismiss()
@@ -132,7 +133,7 @@ class UserInfoDialog(context: Context) : AppCompatDialog(context, R.style.Dialog
         }
         val isVip = info != null &&
             info.vipStatus.coerceAtLeast(info.vip?.vipStatus ?: 0) > 0
-        UserBadgeText.bind(binding.textName, info?.uname.orEmpty().ifBlank { "Nickname" }, isVip)
+        UserBadgeText.bind(binding.textName, info?.uname.orEmpty().ifBlank { context.getString(R.string.user) }, isVip)
         // 头像框不在本地会话数据里，按 mid 补齐（单实例无复用错位）
         val selfMid = info?.mid ?: 0L
         binding.imageAvatar.setPendant(null)

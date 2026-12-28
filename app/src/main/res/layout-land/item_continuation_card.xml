@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/px320"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/px15"
+    android:layout_marginEnd="@dimen/px15"
+    android:defaultFocusHighlightEnabled="false"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/px180"
+        android:background="@drawable/transparent_black_bg"
+        android:clipToOutline="true"
+        android:duplicateParentState="true"
+        android:foreground="@drawable/tv_lane_poster">
+
+        <ImageView
+            android:id="@+id/iv_cover"
+            android:contentDescription="@null"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/tv_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="@dimen/px12"
+            android:background="@drawable/bg_favorite_folder_count_badge"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="@dimen/px8"
+            android:paddingTop="@dimen/px3"
+            android:paddingEnd="@dimen/px8"
+            android:paddingBottom="@dimen/px3"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px20"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px12"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="@dimen/px26"
+        android:textStyle="bold" />
+</LinearLayout>

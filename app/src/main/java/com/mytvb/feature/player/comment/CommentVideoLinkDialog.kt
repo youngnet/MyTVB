@@ -1,14 +1,15 @@
 package com.mytvb.feature.player.comment
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatDialog
 import androidx.appcompat.widget.AppCompatTextView
-import androidx.core.content.ContextCompat
 import com.mytvb.R
+import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.databinding.DialogCommentLinkBinding
 
 /**
@@ -27,26 +28,27 @@ internal class CommentVideoLinkDialog(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val binding = DialogCommentLinkBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        // AppCompatDialog 的 contentFrame 自带默认浅灰底，透明化露出 dialog_background 主题壳
-        window?.apply {
-            // setBackgroundDrawableResource(Color.TRANSPARENT) 会把 0x00000000 当资源 id 查，抛 NotFound（实测崩溃）
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(
-                context.resources.getDimensionPixelSize(R.dimen.px740),
-                WindowManager.LayoutParams.WRAP_CONTENT,
+        if (context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            DialogWindowFit.overlay(
+                this, binding.root, context.resources.getDimensionPixelSize(R.dimen.px860),
+                tag = "commentLinks"
             )
+        } else {
+            setContentView(binding.root)
+            window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                setLayout(
+                    context.resources.getDimensionPixelSize(R.dimen.px740),
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                )
+            }
+            setCanceledOnTouchOutside(true)
         }
-        // 点弹窗外部关闭（issue#183 验收反馈）
-        setCanceledOnTouchOutside(true)
-        binding.textTitle.text = context.getString(R.string.comment_link_dialog_title)
-        val linkColor = ContextCompat.getColor(context, R.color.biliBlue)
         links.forEach { link ->
             val row = layoutInflater.inflate(R.layout.cell_comment_link, binding.linkList, false)
             val rowText = row.findViewById<AppCompatTextView>(R.id.text_link)
             // 优先显示 jump_url 带的中文视频标题（官方同款），无标题退回 BV/av 号
             rowText.text = link.title?.takeIf { it.isNotBlank() } ?: link.id
-            rowText.setTextColor(linkColor)
             rowText.setOnClickListener {
                 dismiss()
                 onPlay(link.id)

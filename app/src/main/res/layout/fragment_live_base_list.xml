@@ -7,14 +7,11 @@
     <!-- ClampRecyclerView：列表底部 DOWN 焦点逃逸钳制（issue#159），UP/LEFT/RIGHT 放行 -->
     <com.mytvb.core.ui.focus.tv.ClampRecyclerView
         android:id="@+id/recyclerView"
-        android:paddingLeft="@dimen/px10"
+        style="@style/LiveGrid"
         android:paddingTop="@dimen/px10"
-        android:paddingRight="@dimen/px10"
         android:paddingBottom="@dimen/px50"
         android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:paddingStart="@dimen/px10"
-        android:paddingEnd="@dimen/px10"/>
+        android:layout_height="match_parent" />
 </merge>

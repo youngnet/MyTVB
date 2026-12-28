@@ -1,5 +1,6 @@
 package com.mytvb.feature.radio.ui
 
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +21,7 @@ class RadioProvinceAdapter(
     private val onRightEdge: () -> Boolean,
 ) : RecyclerView.Adapter<RadioProvinceAdapter.ViewHolder>() {
 
+    private val tabSwitch = FocusAutoSwitch.Pending()
     private val items = ArrayList<RadioProvince>()
     private var selectedCode: String? = null
 
@@ -37,6 +39,7 @@ class RadioProvinceAdapter(
             }
             return
         }
+        tabSwitch.cancel()
         items.clear()
         items.addAll(provinces)
         this.selectedCode = selectedCode
@@ -77,6 +80,16 @@ class RadioProvinceAdapter(
         holder.bind(items[position])
     }
 
+    override fun onViewRecycled(holder: ViewHolder) {
+        tabSwitch.cancel(holder.itemView)
+        super.onViewRecycled(holder)
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        tabSwitch.cancel()
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
     inner class ViewHolder(
         private val binding: CellRadioProvinceBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -87,29 +100,24 @@ class RadioProvinceAdapter(
             com.google.android.material.R.attr.colorOnPrimary,
         ).takeIf { it != 0 } ?: ContextCompat.getColor(binding.root.context, R.color.white)
 
-        /** 省份小页签的焦点停留自动切换（issue#190 5）：token 防连发划过时连续切省。 */
-        private var autoSwitchToken = 0
-
         init {
             binding.root.setOnClickListener {
-                val position = bindingAdapterPosition
-                if (position != RecyclerView.NO_POSITION) {
-                    onSelect(items[position])
-                }
+                tabSwitch.cancel()
+                items.getOrNull(bindingAdapterPosition)?.let(onSelect)
             }
-            binding.root.setOnFocusChangeListener { _, hasFocus ->
+            binding.root.setOnFocusChangeListener { v, hasFocus ->
                 applyTextColor(hasFocus)
-                autoSwitchToken++
-                if (!hasFocus || !FocusAutoSwitch.enabled()) return@setOnFocusChangeListener
-                val token = autoSwitchToken
-                binding.root.postDelayed({
-                    if (token != autoSwitchToken) return@postDelayed
-                    if (!binding.root.hasFocus()) return@postDelayed
-                    val position = bindingAdapterPosition
-                    if (position == RecyclerView.NO_POSITION) return@postDelayed
-                    val province = items[position]
-                    if (province.code != selectedCode) onSelect(province)
-                }, FocusAutoSwitch.DWELL_DELAY_MS)
+                if (!hasFocus) {
+                    tabSwitch.cancel(v)
+                    return@setOnFocusChangeListener
+                }
+                val target = items.getOrNull(bindingAdapterPosition)?.code ?: return@setOnFocusChangeListener
+                if (target != selectedCode && FocusAutoSwitch.enabled()) {
+                    tabSwitch.schedule(v) {
+                        val item = items.getOrNull(bindingAdapterPosition)
+                        if (item != null && item.code == target && target != selectedCode) onSelect(item)
+                    }
+                }
             }
             val edgeKeyListener = View.OnKeyListener { _, keyCode, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener false
@@ -146,6 +154,7 @@ class RadioProvinceAdapter(
         }
 
         private fun applyTextColor(hasFocus: Boolean) {
+            if (binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
             binding.tvRadioProvince.setTextColor(
                 if (hasFocus || binding.tvRadioProvince.isSelected) focusedTextColor else primaryTextColor,
             )

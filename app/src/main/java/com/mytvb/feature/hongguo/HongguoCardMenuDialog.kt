@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import android.content.res.Configuration
 import android.content.Context
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -111,7 +112,9 @@ class HongguoCardMenuDialog(
             tag = "hongguoMenu"
         )
         setCanceledOnTouchOutside(true)
-        binding.textTitle.text = formatTitle(item.title)
+        binding.textTitle.text = if (hostContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            item.title
+        } else formatTitle(item.title)
         binding.root.setOnKeyListener { _, keyCode, event ->
             if ((keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)
                 && event.action == KeyEvent.ACTION_UP
@@ -139,6 +142,9 @@ class HongguoCardMenuDialog(
     /** 收藏按钮态：主标题「收藏/取消收藏」+ 副标题当前状态，点击后原地刷新。 */
     private fun refreshFavoriteState() {
         val favorite = repository.isFavorite(item.seriesId)
+        if (hostContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            binding.buttonFavorite.isSelected = favorite
+        }
         binding.textFavoriteTitle.setText(
             if (favorite) R.string.hongguo_unfavorite else R.string.hongguo_favorite
         )

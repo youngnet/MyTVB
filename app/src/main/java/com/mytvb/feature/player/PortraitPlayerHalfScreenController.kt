@@ -396,11 +396,11 @@ internal class PortraitPlayerHalfScreenController(
                 v.visibility = View.GONE
             }
             stage.findViewById<View>(R.id.text_sub_title)?.let { v ->
-                hiddenInCompactOriginalVisibility.putIfAbsent(v, v.visibility)
+                hiddenInCompactOriginalVisibility.getOrPut(v) { v.visibility }
                 v.visibility = View.GONE
             }
             stage.findViewById<View>(R.id.text_clock)?.let { v ->
-                hiddenInCompactOriginalVisibility.putIfAbsent(v, v.visibility)
+                hiddenInCompactOriginalVisibility.getOrPut(v) { v.visibility }
                 v.visibility = View.GONE
             }
             val compactTimeSize = activity.resources.getDimension(R.dimen.px24)
@@ -510,7 +510,7 @@ internal class PortraitPlayerHalfScreenController(
         val panel = panelBinding ?: return
         panel.btnPortraitEpisodes.isVisible = count > 1
         if (count > 1) {
-            panel.tvPortraitEpisodes.text = "${activity.getString(R.string.choose_episode)}($count)"
+            panel.tvPortraitEpisodes.text = activity.getString(R.string.player_episodes_count, count)
         }
     }
 

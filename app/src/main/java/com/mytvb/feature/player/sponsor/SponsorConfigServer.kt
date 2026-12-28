@@ -1,17 +1,17 @@
 package com.mytvb.feature.player.sponsor
 
 import android.content.Context
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.net.ConnectivityManager
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.json.GsonHolder
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.net.ServerSocket
 import java.net.Socket
-import java.net.URLDecoder
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import kotlin.concurrent.thread
+import com.mytvb.core.common.lan.LanHttpServer
+import com.mytvb.core.common.lan.LanRequest
 
 /**
  * 空降助手服务器地址扫码配置服务（issue#193 建议落地）。
@@ -27,53 +27,35 @@ internal class SponsorConfigServer {
 
     companion object {
         private const val TAG = "SponsorConfigServer"
-        private const val SOCKET_TIMEOUT_MS = 10_000
         private val gson = GsonHolder.DEFAULT
-    }
 
-    @Volatile
-    private var serverSocket: ServerSocket? = null
-
-    @Volatile
-    private var connectionPool: ExecutorService? = null
-
-    @Volatile
-    private var acceptThread: Thread? = null
-
-    /** 本次会话随机 token，start() 时重新生成并拼进二维码 URL。 */
-    var token: String = ""
-        private set
-
-    val isRunning: Boolean get() = serverSocket != null
-
-    val port: Int? get() = serverSocket?.localPort
-
-    fun start(): Boolean {
-        if (isRunning) return true
-        return runCatching {
-            token = List(8) { "0123456789abcdef".random() }.joinToString("")
-            serverSocket = ServerSocket(0)
-            connectionPool = Executors.newCachedThreadPool { r ->
-                Thread(r).apply { isDaemon = true }
-            }
-            acceptThread = thread(isDaemon = true, name = "SponsorConfigServer-accept") {
-                acceptLoop()
-            }
-            true
-        }.getOrElse {
-            stop()
-            AppLog.e(TAG, "start failed", it)
-            false
+        internal fun parseAddress(body: String): String? {
+            val raw = runCatching {
+                JsonReader(body.reader()).use { reader ->
+                    reader.beginObject()
+                    if (reader.nextName() != "url" || reader.peek() != JsonToken.STRING) return null
+                    val address = reader.nextString()
+                    reader.endObject()
+                    if (reader.peek() != JsonToken.END_DOCUMENT) return null
+                    address
+                }
+            }.getOrNull() ?: return null
+            if (raw.isEmpty()) return ""
+            val value = raw.trim()
+            if (!value.startsWith("https://", true) && !value.startsWith("http://", true)) return null
+            val url = value.toHttpUrlOrNull() ?: return null
+            if (url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                url.query != null || url.fragment != null || value.any { it.isWhitespace() }) return null
+            return url.toString()
         }
     }
 
-    fun stop() {
-        runCatching { serverSocket?.close() }
-        serverSocket = null
-        connectionPool?.shutdown()
-        connectionPool = null
-        acceptThread = null
-    }
+    private val http = LanHttpServer("/api/config", dispatch = ::dispatch)
+    val token get() = http.token
+    val port get() = http.port
+    val isRunning get() = port != null
+    fun start() = http.start()
+    fun stop() = http.stop()
 
     /** 展示用完整地址（当前默认网络 IPv4，取法对齐 LanLogServer.firstLanIpv4）。 */
     fun buildUrl(context: Context): String? {
@@ -82,60 +64,8 @@ internal class SponsorConfigServer {
         return "http://$ip:$p/?t=$token"
     }
 
-    private fun acceptLoop() {
-        val socket = serverSocket ?: return
-        while (!socket.isClosed) {
-            val client = runCatching { socket.accept() }.getOrNull() ?: break
-            connectionPool?.execute { handleConnection(client) }
-        }
-    }
-
-    private fun handleConnection(client: Socket) {
-        runCatching {
-            client.soTimeout = SOCKET_TIMEOUT_MS
-            client.use { s ->
-                val reader = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-                var requestLine = reader.readLine() ?: return
-                while (requestLine.isEmpty()) {
-                    requestLine = reader.readLine() ?: return
-                }
-                var contentLength = 0
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    // 只认 Content-Length；手机浏览器对同源 fetch 不会用 chunked
-                    if (line.startsWith("Content-Length:", ignoreCase = true)) {
-                        contentLength = line.substringAfter(':').trim().toIntOrNull() ?: 0
-                    }
-                }
-                val body = if (contentLength > 0) {
-                    val buf = CharArray(contentLength)
-                    var read = 0
-                    while (read < contentLength) {
-                        val n = reader.read(buf, read, contentLength - read)
-                        if (n < 0) break
-                        read += n
-                    }
-                    // reader 按 ISO_8859_1 逐字节映射为 char，此处还原原始字节再按 UTF-8 解析
-                    // （POST body 是 UTF-8 JSON，地址可能含中文）
-                    String(buf, 0, read).toByteArray(Charsets.ISO_8859_1).toString(Charsets.UTF_8)
-                } else ""
-                val method = requestLine.substringBefore(' ')
-                val rawTarget = requestLine.removePrefix("$method ").substringBefore(' ')
-                dispatch(s, method, rawTarget, body)
-            }
-        }
-    }
-
-    private fun dispatch(socket: Socket, method: String, rawTarget: String, body: String) {
-        val path = rawTarget.substringBefore('?')
-        val query = parseQuery(rawTarget.substringAfter('?', ""))
-
-        if (method != "GET" && method != "POST") {
-            respond(socket, 405, "Method Not Allowed", "text/plain; charset=utf-8", "GET/POST only")
-            return
-        }
-
+    private fun dispatch(socket: Socket, request: LanRequest) {
+        val (method, path, _, body) = request
         // 配置页放行（手动输 IP 也能打开，API 无 token 会 403）
         if (method == "GET" && (path == "/" || path == "/index.html")) {
             respond(socket, 200, "OK", "text/html; charset=utf-8", configPage())
@@ -144,12 +74,6 @@ internal class SponsorConfigServer {
 
         if (!path.startsWith("/api/")) {
             respond(socket, 404, "Not Found", "text/plain; charset=utf-8", "not found")
-            return
-        }
-
-        if (query["t"] != token) {
-            respond(socket, 403, "Forbidden", "application/json; charset=utf-8",
-                """{"error":"invalid token, scan the QR code on TV"}""")
             return
         }
 
@@ -165,30 +89,17 @@ internal class SponsorConfigServer {
 
     /** 写入自定义地址并回显规范化结果；空 url=清除恢复内置。 */
     private fun handleSave(socket: Socket, body: String) {
-        val url = runCatching {
-            gson.fromJson(body, Map::class.java)?.get("url")?.toString().orEmpty()
-        }.getOrElse {
+        val url = parseAddress(body)
+        if (url == null) {
             respond(socket, 400, "Bad Request", "application/json; charset=utf-8",
-                """{"error":"invalid json"}""")
+                """{"error":"invalid url"}""")
             return
         }
-        SponsorBlockRepository.setCustomBaseUrl(url)
-        AppLog.i(TAG, "扫码配置已写入自定义地址 url=${url.take(60)}")
+        http.ifActive(socket) { SponsorBlockRepository.setCustomBaseUrl(url) }
         respondJson(socket, mapOf(
             "ok" to true,
             "url" to SponsorBlockRepository.customBaseUrl()
         ))
-    }
-
-    private fun parseQuery(raw: String): Map<String, String> {
-        if (raw.isEmpty()) return emptyMap()
-        return raw.split('&').mapNotNull { pair ->
-            val idx = pair.indexOf('=')
-            if (idx <= 0) return@mapNotNull null
-            val key = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-            val value = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
-            key to value
-        }.toMap()
     }
 
     private fun respondJson(socket: Socket, body: Any) {
@@ -204,6 +115,7 @@ internal class SponsorConfigServer {
             append("HTTP/1.1 $status $reason\r\n")
             append("Content-Type: $contentType\r\n")
             append("Content-Length: ${body.size}\r\n")
+            append("Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n")
             append("Connection: close\r\n")
             append("\r\n")
         }.toByteArray(Charsets.ISO_8859_1)

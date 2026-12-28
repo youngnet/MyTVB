@@ -2,9 +2,9 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/dialog_root"
+    style="@style/SettingManagerPanel"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/dialog_background"
     android:clipToOutline="true"
     android:clickable="true"
     android:focusable="true"
@@ -12,26 +12,18 @@
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/top_title"
+        style="@style/SettingManagerTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px40"
-        android:layout_marginTop="@dimen/px35"
-        android:layout_marginEnd="@dimen/px40"
         android:paddingBottom="@dimen/px20"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/px35"
-        android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
     <View
         android:id="@+id/title_divider"
+        style="@style/SettingManagerDivider"
         android:layout_width="0dp"
-        android:layout_height="@dimen/px2"
-        android:layout_marginStart="@dimen/px18"
-        android:layout_marginEnd="@dimen/px18"
-        android:background="?attr/dividerColor"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/top_title" />

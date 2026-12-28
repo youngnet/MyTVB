@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TvSettingDialogTitle">
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">@dimen/px40</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TvSettingDialogAction">
+        <item name="android:background">@drawable/tv_setting_dialog_button</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">@dimen/px80</item>
+        <item name="android:padding">@dimen/px12</item>
+        <item name="android:textColor">@color/tv_setting_dialog_text</item>
+        <item name="android:textSize">@dimen/px30</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

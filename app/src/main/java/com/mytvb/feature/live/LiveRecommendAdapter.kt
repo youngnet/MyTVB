@@ -1,6 +1,8 @@
 package com.mytvb.feature.live
 
+import android.content.res.Configuration
 import android.view.LayoutInflater
+import com.mytvb.R
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -68,9 +70,24 @@ class LiveRecommendAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         // 推荐流开放「不想看该分区」；关注模块同样生效——不想看的分区在哪都不该再出现
-        private val roomAdapter = LiveRoomAdapter(onRoomClick, allowAreaDislike = true)
+        private val roomAdapter = LiveRoomAdapter(
+            onRoomClick,
+            onTopEdgeUp = { bindingAdapterPosition == 0 && binding.topTitle.requestFocus() },
+            allowAreaDislike = true
+        )
 
         init {
+            // 共用首页分组布局，只在直播的电视横屏里给可聚焦标题加胶囊高亮。
+            if (binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                binding.topTitle.apply {
+                    val inset = resources.getDimensionPixelSize(R.dimen.px20)
+                    setPaddingRelative(inset, paddingTop, inset, paddingBottom)
+                    setBackgroundResource(R.drawable.tv_section_tab)
+                    setTextColor(context.getColorStateList(R.color.tv_setting_dialog_text))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+            }
             // 列数须与 LiveRecommendFragment.applySections 的行高估算保持同一 adaptiveSpanCount 判定
             binding.recyclerView.layoutManager = object : WrapContentGridLayoutManager(
                 binding.root.context,

@@ -3,6 +3,7 @@ package com.mytvb.ui.dialog
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -13,9 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
-import com.mytvb.core.ui.decoration.LinearSpacingItemDecoration
 import com.mytvb.databinding.DialogActionBinding
 import com.mytvb.model.favorite.FavoriteFolderModel
 import com.mytvb.model.favorite.planFavoriteDeal
@@ -25,7 +24,6 @@ import com.mytvb.repository.FavoriteRepository
 import com.mytvb.repository.VideoRepository
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.settings.AppSettingsDataStore
-import com.mytvb.ui.adapter.FavoriteFolderDialogAdapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +41,7 @@ class PlayerActionDialog(
     private val ownerMid: Long = 0L
 ) : AppCompatDialog(context, R.style.DialogTheme), KoinComponent {
 
+    private val tvLayout = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val binding = DialogActionBinding.inflate(LayoutInflater.from(context))
     private val appSettings: AppSettingsDataStore by inject()
     private val videoRepository: VideoRepository by inject()
@@ -341,6 +340,17 @@ class PlayerActionDialog(
         binding.textWatchLater.text = context.getString(
             if (isInWatchLater) R.string.later_watch_ else R.string.later_watch
         )
+        val allDone = isLiked && isCoined && isFavorited
+        binding.buttonTriple.isVisible = true
+        if (tvLayout) {
+            // 保留图标和文字的焦点颜色，完成状态单独交给 activated。
+            binding.buttonWatchLater.isActivated = isInWatchLater
+            binding.buttonLike.isActivated = isLiked
+            binding.buttonCoin.isActivated = isCoined
+            binding.buttonCollection.isActivated = isFavorited
+            binding.buttonTriple.isActivated = allDone
+            return
+        }
         updateActionAppearance(
             enabled = isLiked,
             iconView = binding.iconLike,
@@ -361,8 +371,6 @@ class PlayerActionDialog(
             iconView = binding.iconWatchLater,
             textView = binding.textWatchLater
         )
-        binding.buttonTriple.isVisible = true
-        val allDone = isLiked && isCoined && isFavorited
         binding.buttonTriple.setTextColor(
             ContextCompat.getColor(
                 context,
@@ -388,6 +396,18 @@ class PlayerActionDialog(
             return
         }
         var selectedIndex = (selectedCoinMultiply - 1).coerceIn(0, options.lastIndex)
+        if (tvLayout) {
+            context.buildTvConfirmation(
+                title = context.getString(R.string.give_coin_number),
+                options = options.toList(),
+                initialSelection = selectedIndex,
+                tag = "coinCount"
+            ) { index ->
+                selectedCoinMultiply = index + 1
+                persistCoinMultiply(selectedCoinMultiply)
+            }.show()
+            return
+        }
         AlertDialog.Builder(context, R.style.DialogTheme)
             .setTitle(R.string.give_coin)
             .setSingleChoiceItems(options, selectedIndex) { _, which ->
@@ -428,26 +448,8 @@ class PlayerActionDialog(
     }
 
     private fun displayFavoriteFolderChooser(folders: List<FavoriteFolderModel>) {
-        val dialog = AppCompatDialog(context, R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-        // 固定尺寸卡片（布局根 match_parent 依赖窗口定尺寸），fill 载体下显式传高
-        DialogWindowFit.overlay(
-            dialog,
-            LayoutInflater.from(context).inflate(R.layout.dialog_favorite_folder, null),
-            context.resources.getDimensionPixelSize(R.dimen.px800),
-            heightPx = context.resources.getDimensionPixelSize(R.dimen.px615),
-            tag = "favFolder"
-        )
-        dialog.findViewById<View>(R.id.dialog_root)?.setOnClickListener { dialog.dismiss() }
-
-        val titleView = dialog.findViewById<android.widget.TextView>(R.id.top_title)
-        val recyclerView = dialog.findViewById<RecyclerView>(R.id.recyclerView)
-        titleView?.text = if (isFavorited) context.getString(R.string.collection_)
-        else context.getString(R.string.collection)
-
-        val adapter = FavoriteFolderDialogAdapter(folders) { position ->
-            val folder = folders.getOrNull(position) ?: return@FavoriteFolderDialogAdapter
-            dialog.dismiss()
+        if (!isShowing) return
+        binding.root.context.showFavoriteFolderChooser(folders, isFavorited) { folder ->
             scope.launch {
                 // 目标夹未收藏 → add 目标夹 + del 其它已收藏夹（换夹，一次请求）
                 val plan = planFavoriteDeal(folders, folder.id)
@@ -477,24 +479,6 @@ class PlayerActionDialog(
                 }.onFailure { toast(it.message ?: context.getString(R.string.dialog_action_failed)) }
             }
         }
-
-        recyclerView?.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context)
-        recyclerView?.adapter = adapter
-        if (recyclerView != null && recyclerView.itemDecorationCount == 0) {
-            recyclerView.addItemDecoration(
-                LinearSpacingItemDecoration(
-                    context.resources.getDimensionPixelSize(R.dimen.px2),
-                    includeBottom = true
-                )
-            )
-        }
-
-        dialog.setOnShowListener {
-            recyclerView?.post {
-                adapter.requestInitialFocus(recyclerView)
-            }
-        }
-        dialog.show()
     }
 
     private fun loadCoinMultiply(): Int {

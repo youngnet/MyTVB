@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="radio_entry_desc">在顶部「更多」中显示「广播」</string>
+    <string name="me_entry_visible">在「更多」中显示「我的」</string>
+    <string name="me_entry_desc">开启后，可从顶部「更多」进入「我的」，查看首页已隐藏的历史、稍后观看和收藏</string>
+    <string name="focus_auto_switch">其他页面自动切换</string>
+    <string name="focus_auto_switch_desc">开启后，焦点停在分区、UP 主等选项上时自动切换。首页频道和设置分类始终随焦点切换</string>
+</resources>

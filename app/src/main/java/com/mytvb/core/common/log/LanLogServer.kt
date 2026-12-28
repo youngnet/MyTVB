@@ -11,12 +11,9 @@ import java.io.File
 import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.net.ServerSocket
 import java.net.Socket
-import java.net.URLDecoder
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import kotlin.concurrent.thread
+import com.mytvb.core.common.lan.LanHttpServer
+import com.mytvb.core.common.lan.LanRequest
 
 /**
  * 局域网日志服务器（自研，零第三方依赖）。
@@ -44,64 +41,25 @@ class LanLogServer(private val context: Context) {
         private const val SNAPSHOT_PREFIX = "mytvb_log_"
         // 旧版导出前缀，白名单仍放行以便下载历史快照
         private const val LEGACY_SNAPSHOT_PREFIX = "myblbl_log_"
-        private const val SOCKET_TIMEOUT_MS = 10_000
         // 冷却期内重复请求复用同一份快照：手机浏览器对 attachment 下载常是
         // WebView 探测 + 下载器重发两次请求（或用户双击），每次都新建会落成对文件
         private const val SNAPSHOT_REUSE_WINDOW_MS = 10_000L
         private val gson = Gson()
     }
 
-    @Volatile
-    private var serverSocket: ServerSocket? = null
+    private val http = LanHttpServer(dispatch = ::dispatch)
+    val token get() = http.token
+    val port get() = http.port
+    val isRunning get() = port != null
+    fun start() = http.start()
 
-    @Volatile
-    private var acceptThread: Thread? = null
-
-    @Volatile
-    private var lastSnapshotFile: File? = null
-
-    @Volatile
-    private var lastSnapshotAtMs: Long = 0
-
-    private var connectionPool: ExecutorService? = null
-
-    /** 本次会话随机 token，start() 时重新生成并拼进二维码 URL。 */
-    var token: String = ""
-        private set
-
-    val port: Int?
-        get() = serverSocket?.localPort
-
-    val isRunning: Boolean
-        get() = serverSocket != null && serverSocket?.isClosed == false
-
-    fun start(): Boolean {
-        if (isRunning) return true
-        return runCatching {
-            token = List(8) { "0123456789abcdef".random() }.joinToString("")
-            serverSocket = ServerSocket(0)
-            connectionPool = Executors.newCachedThreadPool { r ->
-                Thread(r).apply { isDaemon = true }
-            }
-            acceptThread = thread(isDaemon = true, name = "LanLogServer-accept") {
-                acceptLoop()
-            }
-            true
-        }.getOrElse {
-            stop()
-            AppLog.e("LanLogServer", "start failed", it)
-            false
-        }
-    }
+    @Volatile private var lastSnapshotFile: File? = null
+    @Volatile private var lastSnapshotAtMs = 0L
 
     fun stop() {
-        runCatching { serverSocket?.close() }
-        serverSocket = null
-        connectionPool?.shutdown()
-        connectionPool = null
-        acceptThread = null
+        http.stop()
         lastSnapshotFile = null
-        lastSnapshotAtMs = 0
+        lastSnapshotAtMs = 0L
     }
 
     /** 展示用完整地址（当前默认网络 IPv4，见 firstLanIpv4）。 */
@@ -111,45 +69,8 @@ class LanLogServer(private val context: Context) {
         return "http://$ip:$p/?t=$token"
     }
 
-    private fun acceptLoop() {
-        val socket = serverSocket ?: return
-        while (!socket.isClosed) {
-            val client = runCatching { socket.accept() }.getOrNull() ?: break
-            connectionPool?.execute { handleConnection(client) }
-        }
-    }
-
-    private fun handleConnection(client: Socket) {
-        runCatching {
-            client.soTimeout = SOCKET_TIMEOUT_MS
-            client.use { s ->
-                // reader 不主动 close（close 会连带关闭 socket），由外层 use 统一收尾
-                val reader = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-                var requestLine = reader.readLine() ?: return
-                // 容忍部分客户端发来的空行前缀
-                while (requestLine.isEmpty()) {
-                    requestLine = reader.readLine() ?: return
-                }
-                // 消费剩余请求头：若响应后 socket 接收缓冲仍有未读数据，
-                // close 会发 RST 而非 FIN，客户端可能丢弃已收到的响应
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                }
-                if (!requestLine.startsWith("GET ")) {
-                    respond(s, 405, "Method Not Allowed", "text/plain; charset=utf-8", "GET only")
-                    return
-                }
-                val rawTarget = requestLine.removePrefix("GET ").substringBefore(' ')
-                dispatch(s, rawTarget)
-            }
-        }
-    }
-
-    private fun dispatch(socket: Socket, rawTarget: String) {
-        val path = rawTarget.substringBefore('?')
-        val query = parseQuery(rawTarget.substringAfter('?', ""))
-
+    private fun dispatch(socket: Socket, request: LanRequest) {
+        val (_, path, query) = request
         // 静态壳放行：手动输 IP 的用户也能打开页面（页面内 API 无 token 会给出提示）
         if (path == "/" || path == "/index.html") {
             serveIndex(socket)
@@ -158,12 +79,6 @@ class LanLogServer(private val context: Context) {
 
         if (!path.startsWith("/api/")) {
             respond(socket, 404, "Not Found", "text/plain; charset=utf-8", "not found")
-            return
-        }
-
-        if (query["t"] != token) {
-            respond(socket, 403, "Forbidden", "application/json; charset=utf-8",
-                """{"error":"invalid token, scan the QR code on TV"}""")
             return
         }
 
@@ -291,17 +206,6 @@ class LanLogServer(private val context: Context) {
 
     // ── HTTP 基础设施 ─────────────────────────────────────────────────
 
-    private fun parseQuery(raw: String): Map<String, String> {
-        if (raw.isEmpty()) return emptyMap()
-        return raw.split('&').mapNotNull { pair ->
-            val idx = pair.indexOf('=')
-            if (idx <= 0) return@mapNotNull null
-            val key = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-            val value = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
-            key to value
-        }.toMap()
-    }
-
     private fun respondJson(socket: Socket, body: Any) {
         respond(socket, 200, "OK", "application/json; charset=utf-8", gson.toJson(body).toByteArray())
     }
@@ -315,6 +219,7 @@ class LanLogServer(private val context: Context) {
             append("HTTP/1.1 $status $reason\r\n")
             append("Content-Type: $contentType\r\n")
             append("Content-Length: ${body.size}\r\n")
+            append("Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n")
             append("Connection: close\r\n")
             append("\r\n")
         }.toByteArray(Charsets.ISO_8859_1)
@@ -331,6 +236,7 @@ class LanLogServer(private val context: Context) {
             append("Content-Type: text/plain; charset=utf-8\r\n")
             append("Content-Length: ${file.length()}\r\n")
             append("Content-Disposition: attachment; filename=\"${file.name}\"\r\n")
+            append("Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n")
             append("Connection: close\r\n")
             append("\r\n")
         }.toByteArray(Charsets.ISO_8859_1)

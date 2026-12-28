@@ -61,12 +61,17 @@ import com.mytvb.ui.dialog.UserInfoDialog
 import com.mytvb.feature.player.PlayerInstancePool
 import com.mytvb.feature.player.VideoPlayerFragment
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.startup.StartupSample
+import com.mytvb.core.startup.StartupSample.Step
 import com.mytvb.core.common.log.MainThreadJankMonitor
 import com.mytvb.core.common.settings.ExitDoubleConfirm
 import com.mytvb.core.common.update.ApkUpdater
 import com.mytvb.ui.dialog.UpdateFlowDialog
 import com.mytvb.core.common.net.NetworkRecoveryMonitor
 import com.mytvb.core.ui.navigation.TabBarView
+import com.mytvb.core.ui.navigation.TvDestinations
+import com.mytvb.core.ui.navigation.TvNavAction
+import com.mytvb.feature.home.HomeTabPrefs
 import com.mytvb.core.common.content.ContentFilter
 import com.mytvb.core.startup.AppStartupScheduler
 import com.mytvb.core.ui.image.ImageLoader
@@ -159,6 +164,15 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
         private const val REQ_POST_NOTIFICATIONS = 7301
         private const val NOTIFICATION_PERMISSION_FOCUS_DELAY_MS = 1200L
 
+        internal fun shouldPreloadRecommendations(
+            mainTab: Int, restoredLabel: Int?, visibleLabels: List<Int>, stored: String?
+        ): Boolean {
+            // 直播直达也要准备按返回后露出的首页。其他一级页面没有推荐列表。
+            if (mainTab != HOME_TAB_INDEX && mainTab != CCTV_TAB_INDEX) return false
+            val label = restoredLabel ?: visibleLabels.getOrNull(HomeTabPrefs.defaultIndex(visibleLabels, stored))
+            return label == R.string.recommend
+        }
+
         /**
          * 从非 MainActivity 宿主（如播放页长按菜单）直达视频详情页：
          * CLEAR_TOP+singleTop 复用栈底主页并替换掉其上的播放器，
@@ -215,6 +229,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     private val sessionGateway: NetworkSessionGateway by inject()
     private val userRepository: UserRepository by inject()
     private val personalFeedPrewarmer: com.mytvb.repository.PersonalFeedPrewarmer by inject()
+    private var personalPrewarmReady = false
     private var currentFragmentIndex = -1
     private var exitTime: Long = 0
     private val exitInterval = 2000L
@@ -230,11 +245,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     private val focusRestoreAnchors = ArrayDeque<FocusRestoreAnchor>()
     private var lastBackStackEntryCount = 0
     private var pendingFocusRestoreDelayMs = 0L
-    private var startupTasksScheduled = false
+    private var startupScheduler: AppStartupScheduler? = null
     private var startupShellRevealed = false
     private var startupInitialContentAttached = false
     private var homeContentReadyLogged = false
-    private var startupAvatarRefreshScheduled = false
     private var postHomeAvatarRefreshScheduled = false
     private var avatarRefreshJob: Job? = null
     private val activityCreateStartMs = SystemClock.elapsedRealtime()
@@ -271,6 +285,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
             finish()
             return
         }
+        StartupSample.current?.mark(Step.MAIN)
         (application as? MyBLBLApplication)?.ensureSessionRuntimeReady("MainActivity.onCreate/sessionState")
         restoredFromSavedState = savedInstanceState != null
         // 冷启动直达详情（主页被系统回收后经 CLEAR_TOP 重建的场景）；旋转重建不带旧参数
@@ -330,9 +345,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
                     launch {
                         // 订阅会话单一状态源：登录态变化（含停止期间错过的跳变）自动刷新头像，
                         // 并在登录/登出跳变时补广播给各页面
-                        refreshAvatar(allowNetworkFetch = false)
                         sessionGateway.sessionState.collect { state ->
                             val loggedIn = state.isLoggedIn
+                            if (personalPrewarmReady) personalFeedPrewarmer.prewarm()
                             if (loggedIn != lastKnownLoggedIn) {
                                 lastKnownLoggedIn = loggedIn
                                 appEventHub.dispatch(AppEventHub.Event.UserSessionChanged)
@@ -362,6 +377,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     }
 
     override fun onDestroy() {
+        startupScheduler?.cancel()
+        startupScheduler = null
         if (modeRedirected) return super.onDestroy()
         MainThreadJankMonitor.detach(jankMonitorToken)
         jankMonitorToken = null
@@ -407,6 +424,22 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
         applyCctvVodEntryVisibility()
         applyHongguoEntryVisibility()
         applyMeEntryVisibility()
+        binding.myTabView.top?.let { header ->
+            if (appSettings.getCachedInt("theme", 1) in 0..1) {
+                binding.root.setBackgroundResource(R.drawable.spotlight_grid)
+            }
+            configureNavigation()
+            header.navigate = ::navigateFromHeader
+            binding.root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+                if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                    val height = (minOf((r - l) / 1920f, (b - t) / 1080f) * 158).toInt()
+                    if (height > 0 && binding.myTabView.layoutParams.height != height) {
+                        binding.myTabView.layoutParams = binding.myTabView.layoutParams.apply { this.height = height }
+                        updateHeaderInset()
+                    }
+                }
+            }
+        }
         AppLog.i(STARTUP_TAG, "STARTUP MainActivity.initView elapsed=${SystemClock.elapsedRealtime() - t0}ms")
     }
 
@@ -430,13 +463,20 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
                     STARTUP_TAG,
                     "STARTUP T3a firstPreDraw elapsed=${SystemClock.elapsedRealtime() - activityCreateStartMs}ms"
                 )
+                StartupSample.current?.let { sample ->
+                    val standardHome = !restoredFromSavedState && pendingInitialTabIndex == HOME_TAB_INDEX &&
+                        pendingDetailAid <= 0L && pendingDetailBvid.isNullOrBlank()
+                    sample.mark(if (standardHome) Step.SHELL else Step.OTHER)
+                }
                 revealStartupShell("first_pre_draw")
-                scheduleFastStartupAvatarRefresh()
-                // 壳首帧已提交，立刻在 IO 线程预热网络并发出推荐首页请求。
-                // 首页 Fragment 要再过两帧才会 loadInitial，loadSharedFirstPage 会直接
-                // await 这条 in-flight 请求，500ms 级的网络 RTT 与 Fragment 创建并行。
-                // （133b814a 壳层先行重构时误删了此调用，导致首屏请求完全串行在 UI 后面。）
-                (application as? MyBLBLApplication)?.scheduleStartupFirstPagePreload(delayMillis = 0L)
+                // 网络准备仍和页面创建并行。仅实际落在推荐页时提前发首屏请求。
+                val tab = currentFragmentIndex.takeIf { it >= 0 } ?: pendingInitialTabIndex
+                val preload = shouldPreloadRecommendations(
+                    tab, homeFragment()?.currentHomeLabel,
+                    homeLabels.ifEmpty { HomeTabPrefs.loadSpecs().map { it.titleRes } },
+                    appSettings.getCachedString("default_start_page")
+                )
+                (application as? MyBLBLApplication)?.scheduleStartupDataWarmup(preload)
                 Choreographer.getInstance().postFrameCallback {
                     binding.root.post {
                         attachInitialContentAfterShellDraw()
@@ -653,9 +693,75 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
         }
     }
 
-    /** 设置「首页页签」确认后调用：把新配置即时应用到首页（view 未建则跳过，下次创建时自会读取）。 */
+    private fun homeFragment() =
+        (supportFragmentManager.findFragmentByTag("fragment_$HOME_TAB_INDEX") as? HomeFragment)
+            ?: fragments[HOME_TAB_INDEX] as? HomeFragment
+
+    private var homeLabels = emptyList<Int>()
+    private var previewing = false
+    private var headerRequest = 0
+
+    private fun configureNavigation() {
+        val header = binding.myTabView.top ?: return
+        homeLabels = HomeTabPrefs.loadSpecs().map { it.titleRes }
+        header.configure(homeLabels)
+    }
+
     fun applyHomeTabsConfig() {
-        (fragments.getOrNull(HOME_TAB_INDEX) as? HomeFragment)?.applyHomeTabsConfig()
+        configureNavigation()
+        homeFragment()?.applyHomeTabsConfig()
+    }
+
+    internal fun navigationFocused() = binding.myTabView.hasFocus()
+
+    internal fun keepNavigationFocus() = navigationFocused() &&
+        (previewing || !binding.myTabView.isHomeTabFocused())
+
+    internal fun previewingChannel() = previewing && navigationFocused()
+
+    private fun firstHomeLabel() = if (R.string.recommend in homeLabels) R.string.recommend
+        else homeLabels.firstOrNull() ?: R.string.recommend
+
+    private fun navigateFromHeader(label: Int, action: TvNavAction) {
+        val request = ++headerRequest
+        previewing = action == TvNavAction.PREVIEW
+        when (label) {
+            R.string.setting -> return onSettingClick()
+            R.string.user -> return onAvatarClick()
+        }
+        val destination = if (label == R.string.home) firstHomeLabel() else label
+        if (destination in homeLabels) {
+            val current = homeFragment()
+            val browse = label == R.string.recommend && action == TvNavAction.SELECT &&
+                currentFragmentIndex == HOME_TAB_INDEX && current?.showingSpotlight == true
+            if (currentFragmentIndex != HOME_TAB_INDEX) binding.myTabView.selectTab(HOME_TAB_INDEX)
+            // 主 Fragment 首次创建是异步的，等本轮显示事务执行完再定位到选中的首页频道。
+            binding.root.post {
+                if (request != headerRequest || currentFragmentIndex != HOME_TAB_INDEX ||
+                    isFinishing || isDestroyed) return@post
+                homeFragment()?.openHomePage(destination, browse, action != TvNavAction.PREVIEW)
+            }
+            return
+        }
+
+        val index = TvDestinations.primary.indexOf(destination)
+        if (index < 0) return
+        if (index != currentFragmentIndex || action == TvNavAction.SELECT || index == SEARCH_TAB_INDEX) {
+            binding.myTabView.selectTab(index, fromAutoSwitch = previewing)
+        }
+        if (!previewing && index != CCTV_TAB_INDEX && index != SEARCH_TAB_INDEX) {
+            binding.root.post {
+                if (request == headerRequest && currentFragmentIndex == index && !focusCurrentMainContent(null)) {
+                    binding.myTabView.focusCurrentTab()
+                }
+            }
+        }
+    }
+
+    internal fun syncHomeNavigation() {
+        if (currentFragmentIndex == HOME_TAB_INDEX && supportFragmentManager.backStackEntryCount == 0) {
+            showTabBar(true)
+        }
     }
 
     private fun initFragments() {
@@ -738,6 +844,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
         }
 
         currentFragmentIndex = index
+        showTabBar(supportFragmentManager.backStackEntryCount == 0)
         mainNavigationViewModel.onTabSelected(index)
         AppLog.d("FocusTrace") { "showFragment done index=$index focusedAfter=${currentFocus?.javaClass?.simpleName}#${currentFocus?.id}" }
     }
@@ -760,7 +867,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
      * 无触摸时间戳，永不触发，行为不变。
      */
     private fun recoverFocusAfterTouchModeBlindRestore(oldFocus: View?, newFocus: View?) {
-        if (newFocus == null || !isInsideTabBar(newFocus)) return
+        if (binding.myTabView.top != null || newFocus == null || !isInsideTabBar(newFocus)) return
         // 盲恢复的 old 有两种形态：null（touch 进入时焦点彻底清空）或 RecyclerView
         //（FOCUS_AFTER_DESCENDANTS 容器临时持焦，失焦后焦点先落容器）。正常遥控导航到
         // 侧栏的 old 是具体卡片/按钮（ImageView、卡片 layout），不会是这两者。
@@ -890,6 +997,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
             binding.myTabView.setAvatarUrl(cachedInfo.face)
             setTabBarBadge(cachedInfo)
             if (!forceNetworkFetch) return
+        } else {
+            // 换号后如果只有 Cookie，不能在新资料返回前继续显示上一个人的头像。
+            binding.myTabView.setAvatarUrl(null)
+            setTabBarBadge(cachedInfo)
         }
 
         if (!allowNetworkFetch) return
@@ -899,8 +1010,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
             val startMs = SystemClock.elapsedRealtime()
             AppLog.i(STARTUP_TAG, "STARTUP avatarRefresh start force=$forceNetworkFetch")
             val refreshed = userRepository.refreshCurrentUserInfo().getOrNull()
-            if (sessionGateway.isLoggedIn()) {
-                binding.myTabView.setAvatarUrl(refreshed?.face)
+            if (refreshed != null && sessionGateway.isLoggedIn() &&
+                sessionGateway.getUserInfo()?.mid == refreshed.mid) {
+                binding.myTabView.setAvatarUrl(refreshed.face)
                 setTabBarBadge(refreshed)
             }
             AppLog.i(
@@ -910,30 +1022,16 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
         }
     }
 
-    private fun scheduleFastStartupAvatarRefresh() {
-        if (startupAvatarRefreshScheduled) return
-        startupAvatarRefreshScheduled = true
-        binding.root.postDelayed({
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    (application as? MyBLBLApplication)?.ensureSessionRuntimeReady("startupAvatarCache")
-                }
-                refreshAvatar(allowNetworkFetch = false)
-            }
-        }, 300L)
-    }
-
     private fun schedulePostHomeAvatarRefresh() {
         if (postHomeAvatarRefreshScheduled) return
         postHomeAvatarRefreshScheduled = true
-        binding.root.postDelayed({
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    (application as? MyBLBLApplication)?.ensureDataRuntimeReady("postHomeAvatarNetwork")
-                }
-                refreshAvatar(allowNetworkFetch = true, forceNetworkFetch = true)
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(250L)
+            withContext(Dispatchers.IO) {
+                (application as? MyBLBLApplication)?.ensureDataRuntimeReady("postHomeAvatarNetwork")
             }
-        }, 250L)
+            refreshAvatar(allowNetworkFetch = true, forceNetworkFetch = true)
+        }
     }
 
     private fun setTabBarBadge(info: UserDetailInfoModel?) {
@@ -952,11 +1050,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     }
 
     private fun scheduleDeferredStartupTasks() {
-        if (startupTasksScheduled) {
-            return
-        }
-        startupTasksScheduled = true
-        AppStartupScheduler()
+        if (startupScheduler != null) return
+        AppStartupScheduler().also { startupScheduler = it }
             .addTask("refreshAvatar", AppStartupScheduler.Phase.DELAYED, delayMs = 4000L) {
                 lifecycleScope.launch {
                     if (postHomeAvatarRefreshScheduled) {
@@ -978,9 +1073,8 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
                     withContext(Dispatchers.IO) {
                         (application as? MyBLBLApplication)?.ensureDataRuntimeReady("personalFeedPrewarm")
                     }
-                    if (sessionGateway.isLoggedIn()) {
-                        personalFeedPrewarmer.prewarm()
-                    }
+                    personalPrewarmReady = true
+                    personalFeedPrewarmer.prewarm()
                 }
             }
             // player 与 security 预热放 IDLE 阶段：首页 firstPreDraw 后的空闲间隙立即触发，
@@ -1082,12 +1176,28 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     }
 
     fun showTabBar(show: Boolean) {
-        binding.myTabView.visibility = if (show) View.VISIBLE else View.GONE
-        binding.divide.visibility = if (show) View.VISIBLE else View.GONE
+        val bar = binding.myTabView
+        bar.visibility = if (show) View.VISIBLE else View.GONE
+        binding.divide.visibility = if (show && bar.top == null) View.VISIBLE else View.GONE
+        updateHeaderInset()
+    }
+
+    private fun updateHeaderInset() {
+        val bar = binding.myTabView
+        val header = bar.top ?: return
+        val index = currentFragmentIndex.takeIf { it >= 0 } ?: bar.getCurrentSelectedIndex()
+        val home = if (index == HOME_TAB_INDEX) homeFragment() else null
+        val immersive = home?.showingSpotlight == true
+        val label = if (index == HOME_TAB_INDEX) home?.currentHomeLabel ?: firstHomeLabel()
+            else TvDestinations.primary.getOrNull(index) ?: firstHomeLabel()
+        header.update(label, immersive)
+        val inset = if (!immersive && bar.visibility == View.VISIBLE) bar.layoutParams.height else 0
+        if (binding.container.paddingTop != inset) binding.container.setPadding(0, inset, 0, 0)
     }
 
     private fun handleBackPressed() {
-        if (dispatchBackPressedToVisibleFragment()) {
+        val headerFocused = binding.myTabView.top?.hasFocus() == true
+        if (!headerFocused && dispatchBackPressedToVisibleFragment()) {
             schedulePostBackFocusRestore()
             return
         }
@@ -1131,6 +1241,19 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
      */
     private fun returnToHomeBeforeExit(): Boolean {
         if (binding.myTabView.visibility != View.VISIBLE) {
+            return false
+        }
+        if (binding.myTabView.top != null) {
+            val home = homeFragment()
+            if (currentFragmentIndex != HOME_TAB_INDEX || home?.currentHomeLabel != firstHomeLabel()) {
+                navigateFromHeader(R.string.home, TvNavAction.SELECT)
+                return true
+            }
+            if (home?.showingSpotlight == false && home.currentHomeLabel == R.string.recommend &&
+                home.returnToSpotlight()) return true
+            if (!binding.myTabView.isInTouchMode && !binding.myTabView.isHomeTabFocused()) {
+                return binding.myTabView.focusHomeTab()
+            }
             return false
         }
         if (binding.myTabView.isHomeTabFocused()) {
@@ -1233,11 +1356,12 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
 
         commitIfAlive {
             if (isSettingsOverlay) {
+                val tv = binding.myTabView.top != null
                 setCustomAnimations(
-                    R.anim.m3_side_sheet_enter_from_right,
+                    if (tv) R.anim.tv_settings_enter else R.anim.m3_side_sheet_enter_from_right,
                     0,
                     0,
-                    R.anim.m3_side_sheet_exit_to_right
+                    if (tv) R.anim.tv_settings_exit else R.anim.m3_side_sheet_exit_to_right
                 )
             } else {
                 setTransition(FragmentTransaction.TRANSIT_FRAGMENT_OPEN)
@@ -1383,6 +1507,10 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
         }
         if (event?.action == android.view.KeyEvent.ACTION_DOWN && keyCode == android.view.KeyEvent.KEYCODE_MENU) {
             val focused = currentFocus
+            if (binding.myTabView.top?.hasFocus() == true) {
+                mainNavigationViewModel.dispatch(MainNavigationViewModel.Event.MenuPressed)
+                return true
+            }
             if (focused != null && isInsideRecyclerView(focused)) {
                 mainNavigationViewModel.dispatch(MainNavigationViewModel.Event.MenuPressed)
             } else if (focused != null && isInsideTabLayout(focused)) {
@@ -1479,6 +1607,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
     }
 
     override fun onPause() {
+        StartupSample.current?.mark(Step.CANCELLED)
         super.onPause()
         teenRestHandler.removeCallbacks(teenRestTicker)
         AppLog.i(TEEN_REST_DIAG_TAG, "onPause")

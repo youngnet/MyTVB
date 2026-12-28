@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 红果榜单页（2026-11-12 二次重构）：四板档位改 App 一贯 TabLayout 文字+accent
-     下划线（同分类子档 tab 模板，弃全宽等分块状分段），宽度随文字自适应；
-     说明行删除。2026-11-14 骨架屏改中央圆弧转圈（用户口径：小电视 gif 只属播放器，
-     列表加载=首页推荐同款圈）。网格/加载圈/空态三态互斥。 -->
+<!-- 档位页签切换下方榜单，网格、加载圈和空态互斥。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:orientation="vertical"
@@ -16,15 +13,7 @@
         android:layout_height="@dimen/px70"
         android:layout_marginStart="@dimen/px20"
         android:layout_marginTop="@dimen/px10"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicator="@drawable/underline"
-        app:tabIndicatorColor="?attr/colorAccent"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="@dimen/px8"
-        app:tabMode="scrollable"
-        app:tabRippleColor="@android:color/transparent"
-        app:tabSelectedTextColor="?android:attr/textColorPrimary"
-        app:tabTextAppearance="@style/TopPageTabText"/>
+        style="@style/TvSectionFilters"/>
 
     <FrameLayout
         android:layout_width="match_parent"

@@ -1,5 +1,6 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -7,13 +8,14 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
+import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.databinding.CellDetailPageItemBinding
 import com.mytvb.model.video.VideoModel
 
 /**
  * 详情页「分集」横向列表（issue#190）：纯文字方块，不重复封面。
- * 每格 = 集号 + 分P名；当前播放集用主题色文字 + 波形，焦点态主题色描边。
+ * 每格 = 集号 + 分P名；当前播放集用主题色文字 + 波形，横屏焦点用与其他卡片一致的高对比描边。
  */
 class DetailPageLaneAdapter(
     private val onClick: (VideoModel) -> Unit
@@ -35,6 +37,9 @@ class DetailPageLaneAdapter(
             parent,
             false
         )
+        if (parent.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            binding.root.setBackgroundResource(R.drawable.tv_profile_user_card)
+        }
         return PageViewHolder(binding)
     }
 
@@ -96,7 +101,7 @@ class DetailPageLaneAdapter(
             val name = page.title.trim()
             val playing = currentCid > 0L && page.cid == currentCid
             binding.pageItemRoot.isSelected = playing
-            binding.textPageNo.text = no.toString()
+            binding.textPageNo.text = NumberUtils.formatInteger(no)
             binding.textPageNo.setTextColor(if (playing) accent else subTextColor)
             binding.textPageName.text = if (name.equals("P$no", ignoreCase = true)) "" else name
             binding.textPageName.setTextColor(if (playing) accent else normalTextColor)

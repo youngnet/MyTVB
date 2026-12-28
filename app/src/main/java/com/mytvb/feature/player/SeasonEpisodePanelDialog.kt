@@ -28,7 +28,7 @@ import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.feature.player.VideoPlayerViewModel.PlayableEpisode
 
 /** 合集面板分组大小：一页最多 50 个稿件卡片。 */
-private const val SEASON_GROUP_SIZE = 50
+internal const val SEASON_GROUP_SIZE = 50
 
 /**
  * 合集选集弹窗。BACK 键由 AppCompat 的 OnBackPressedDispatcher 在窗口层
@@ -261,7 +261,7 @@ fun showSeasonEpisodePanelDialog(
         }
     }
 
-    var autoSwitchToken = 0
+    val groupSwitch = FocusAutoSwitch.Pending()
     pages.forEachIndexed { index, pageGroups ->
         val start = index * SEASON_GROUP_SIZE + 1
         val end = index * SEASON_GROUP_SIZE + pageGroups.size
@@ -270,21 +270,16 @@ fun showSeasonEpisodePanelDialog(
             tab.setTextColor(
                 resolveThemedTextColor(activity, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
             )
-            if (hasFocus) {
-                if (FocusAutoSwitch.enabled() && activeGroup != index) {
-                    val token = ++autoSwitchToken
-                    v.postDelayed({
-                        if (token != autoSwitchToken) return@postDelayed
-                        if (!v.isAttachedToWindow || !v.hasFocus()) return@postDelayed
-                        if (activeGroup != index) selectSeasonGroup(index, focusContent = false)
-                    }, FocusAutoSwitch.DWELL_DELAY_MS)
+            if (!hasFocus) {
+                groupSwitch.cancel(v)
+            } else if (activeGroup != index && FocusAutoSwitch.enabled()) {
+                groupSwitch.schedule(v) {
+                    if (activeGroup != index) selectSeasonGroup(index, focusContent = false)
                 }
-            } else {
-                autoSwitchToken++
             }
         }
         tab.setOnClickListener {
-            autoSwitchToken++
+            groupSwitch.cancel()
             selectSeasonGroup(index, focusContent = false)
             tab.requestFocus()
         }

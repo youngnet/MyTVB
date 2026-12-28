@@ -81,6 +81,7 @@ jobs:
       - name: Build Release APK
         if: steps.release.outputs.tag
         env:
+          APK: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
           KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -96,11 +97,21 @@ jobs:
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose "$APK"
+          badging=$("${tools%/*}/aapt" dump badging "$APK")
+          version=$(python3 scripts/release_checks.py | cut -d' ' -f1)
+          code=$(awk '/^ *versionCode *=/ {print $3; exit}' app/build.gradle.kts)
+          grep -Fq "package: name='com.mytvb' versionCode='$code' versionName='$version'" <<< "$badging"
+          python3 scripts/release_checks.py checksum "$APK"
+
       - uses: actions/upload-artifact@v6
         if: steps.release.outputs.tag
         with:
           name: MyTVB-${{ steps.release.outputs.tag }}-release
-          path: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
+          path: |
+            app/build/outputs/renamed_apk/release/*.apk
+            app/build/outputs/renamed_apk/release/*.apk.sha256
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -112,14 +123,16 @@ jobs:
           REPLACE: ${{ steps.release.outputs.replace }}
         run: |
           if [[ "$REPLACE" == true ]]; then
-            gh release upload "$TAG" "$APK" version.json --clobber
+            gh release upload "$TAG" "$APK" "$APK.sha256" version.json --clobber
             gh release edit "$TAG" --notes-file release_notes.txt
           else
             gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
-              --notes-file release_notes.txt "$APK" version.json
+              --notes-file release_notes.txt "$APK" "$APK.sha256" version.json
           fi
 
       - name: Verify latest release assets
+        env:
+          MYTVB_BUILT_APK: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
         if: steps.release.outputs.tag
         run: |
           for wait in 0 10 30; do

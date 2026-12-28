@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/TvMediaPanel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_title"
+        style="@style/TvMediaHeading"
+        android:layout_marginStart="@dimen/px16" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_subtitle"
+        style="@style/TvMediaMeta"
+        android:layout_marginStart="@dimen/px16"
+        android:layout_marginTop="@dimen/px6"
+        android:text="@string/hongguo_menu_subtitle" />
+
+    <com.mytvb.ui.widget.NonFocusableScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="@dimen/px16"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_favorite"
+                style="@style/TvCardMenuRow"
+                android:nextFocusDown="@id/button_creator">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_hongguo_fn_heart" />
+
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_favorite_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/hongguo_favorite" />
+
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_favorite_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/hongguo_menu_favorite_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_creator"
+                style="@style/TvCardMenuRow"
+                android:nextFocusUp="@id/button_favorite"
+                android:nextFocusDown="@id/button_related">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_user" />
+
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/hongguo_menu_creator" />
+
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_creator_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/hongguo_menu_creator_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_related"
+                style="@style/TvCardMenuRow"
+                android:nextFocusUp="@id/button_creator">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_list" />
+
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/hongguo_menu_related" />
+
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_related_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/hongguo_menu_related_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_delete_history"
+                style="@style/TvCardMenuRow"
+                android:nextFocusUp="@id/button_related">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_delete" />
+
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_delete_history_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/hongguo_menu_delete_history" />
+
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_delete_history_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/hongguo_menu_delete_history_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+        </LinearLayout>
+    </com.mytvb.ui.widget.NonFocusableScrollView>
+</androidx.appcompat.widget.LinearLayoutCompat>

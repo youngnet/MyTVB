@@ -6,6 +6,7 @@ import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -13,10 +14,8 @@ import android.view.Window
 
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.common.content.ContentFilter
-import com.mytvb.core.ui.decoration.LinearSpacingItemDecoration
 import com.mytvb.core.ui.focus.dispatchNavKeyWithSound
 import com.mytvb.databinding.DialogVideoCardMenuBinding
 import com.mytvb.event.AppEventHub
@@ -28,7 +27,6 @@ import com.mytvb.network.session.SessionStateRepository
 import com.mytvb.repository.FavoriteRepository
 import com.mytvb.repository.VideoRepository
 import com.mytvb.core.navigation.VideoRouteNavigator
-import com.mytvb.ui.adapter.FavoriteFolderDialogAdapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,6 +57,7 @@ class VideoCardMenuDialog(
         private const val TITLE_ELLIPSIS = "···"
     }
 
+    private val tvLayout = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val binding = DialogVideoCardMenuBinding.inflate(LayoutInflater.from(context))
     private val videoRepository: VideoRepository by inject()
     private val favoriteRepository: FavoriteRepository by inject()
@@ -117,6 +116,7 @@ class VideoCardMenuDialog(
                     supportsHistoryRecordDelete -> R.id.button_delete_history_record
                     supportsWatchLater -> R.id.button_watch_later
                     supportsUpSpace -> R.id.button_up_space
+                    supportsAreaDislike -> R.id.button_dislike_area
                     else -> 0
                 }
                 if (target != 0) {
@@ -476,26 +476,8 @@ class VideoCardMenuDialog(
     }
 
     private fun displayFavoriteFolderChooser(folders: List<FavoriteFolderModel>) {
-        val dialog = AppCompatDialog(context, R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-        // 固定尺寸卡片（布局根 match_parent 依赖窗口定尺寸），fill 载体下显式传高
-        DialogWindowFit.overlay(
-            dialog,
-            LayoutInflater.from(context).inflate(R.layout.dialog_favorite_folder, null),
-            context.resources.getDimensionPixelSize(R.dimen.px800),
-            heightPx = context.resources.getDimensionPixelSize(R.dimen.px615),
-            tag = "favFolder"
-        )
-        dialog.findViewById<View>(R.id.dialog_root)?.setOnClickListener { dialog.dismiss() }
-
-        val titleView = dialog.findViewById<android.widget.TextView>(R.id.top_title)
-        val recyclerView = dialog.findViewById<RecyclerView>(R.id.recyclerView)
-        titleView?.text = if (isFavorited) context.getString(R.string.collection_)
-        else context.getString(R.string.collection)
-
-        val adapter = FavoriteFolderDialogAdapter(folders) { position ->
-            val folder = folders.getOrNull(position) ?: return@FavoriteFolderDialogAdapter
-            dialog.dismiss()
+        if (!isShowing) return
+        binding.root.context.showFavoriteFolderChooser(folders, isFavorited) { folder ->
             scope.launch {
                 // 点的是未收藏的夹 → 加入它并从其它夹移除（一次 deal 完成换夹）；
                 // 点的是已收藏的夹 → 只从该夹移除。绝不能拿「目标夹」当删除目标。
@@ -531,24 +513,6 @@ class VideoCardMenuDialog(
                 }.onFailure { toast(it.message ?: context.getString(R.string.dialog_action_failed)) }
             }
         }
-
-        recyclerView?.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context)
-        recyclerView?.adapter = adapter
-        if (recyclerView != null && recyclerView.itemDecorationCount == 0) {
-            recyclerView.addItemDecoration(
-                LinearSpacingItemDecoration(
-                    context.resources.getDimensionPixelSize(R.dimen.px2),
-                    includeBottom = true
-                )
-            )
-        }
-
-        dialog.setOnShowListener {
-            recyclerView?.post {
-                adapter.requestInitialFocus(recyclerView)
-            }
-        }
-        dialog.show()
     }
 
     private fun refreshFavoriteState() {
@@ -567,39 +531,37 @@ class VideoCardMenuDialog(
     }
 
     private fun renderFavoriteState() {
-        if (isFavorited) {
-            binding.textFavoriteTitle.text = context.getString(R.string.menu_already_favorited)
-            binding.textFavoriteTitle.setTextColor(
-                ContextCompat.getColor(context, R.color.pink)
-            )
+        binding.textFavoriteTitle.setText(if (isFavorited) R.string.menu_already_favorited else R.string.menu_favorite)
+        if (tvLayout) {
+            binding.buttonFavorite.isSelected = isFavorited
         } else {
-            binding.textFavoriteTitle.text = context.getString(R.string.menu_favorite)
-            binding.textFavoriteTitle.setTextColor(
-                resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-            )
+            binding.textFavoriteTitle.setTextColor(legacyActionColor(isFavorited))
         }
     }
 
     private fun renderWatchLaterState() {
-        if (isInWatchLater) {
-            binding.textWatchLaterTitle.text = context.getString(R.string.menu_already_in_watch_later)
-            binding.textWatchLaterTitle.setTextColor(
-                ContextCompat.getColor(context, R.color.pink)
-            )
-            binding.textWatchLaterSummary.text = context.getString(R.string.menu_watch_later_added_summary)
+        binding.textWatchLaterTitle.setText(
+            if (isInWatchLater) R.string.menu_already_in_watch_later else R.string.menu_add_watch_later
+        )
+        binding.textWatchLaterSummary.setText(
+            if (isInWatchLater) R.string.menu_watch_later_added_summary else R.string.menu_watch_later_summary
+        )
+        if (tvLayout) {
+            binding.buttonWatchLater.isSelected = isInWatchLater
         } else {
-            binding.textWatchLaterTitle.text = context.getString(R.string.menu_add_watch_later)
-            binding.textWatchLaterTitle.setTextColor(
-                resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-            )
-            binding.textWatchLaterSummary.text = context.getString(R.string.menu_watch_later_summary)
+            binding.textWatchLaterTitle.setTextColor(legacyActionColor(isInWatchLater))
         }
     }
 
+    private fun legacyActionColor(active: Boolean) = if (active) {
+        ContextCompat.getColor(context, R.color.pink)
+    } else {
+        resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
+    }
+
     private fun configureContent() {
-        binding.textTitle.text = formatDialogTitle(
-            video.title.ifBlank { context.getString(R.string.video) }
-        )
+        val title = video.title.ifBlank { context.getString(R.string.video) }
+        binding.textTitle.text = if (tvLayout) title.trim() else formatDialogTitle(title)
         binding.buttonDeleteHistoryRecord.visibility =
             if (supportsHistoryRecordDelete) View.VISIBLE else View.GONE
         binding.buttonWatchLater.visibility = if (supportsWatchLater) View.VISIBLE else View.GONE
@@ -637,8 +599,8 @@ class VideoCardMenuDialog(
             if (supportsUpSpace) add(R.id.button_up_space)
             if (supportsFavorite) add(R.id.button_favorite)
             if (supportsDislikeVideo) add(R.id.button_dislike_video)
-            // dislike_up 恒显示（信息不全时仅置灰禁用）
-            add(R.id.button_dislike_up)
+            // 主播缺失时条目仅作说明，不阻断直播分区操作的方向键路径。
+            if (canDislikeUp()) add(R.id.button_dislike_up)
             if (supportsAreaDislike) add(R.id.button_dislike_area)
         }
         val indexById = focusableButtons.withIndex().associate { (i, id) -> id to i }

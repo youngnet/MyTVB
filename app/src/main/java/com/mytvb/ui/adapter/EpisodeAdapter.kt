@@ -1,13 +1,8 @@
 package com.mytvb.ui.adapter
 
-import com.mytvb.core.ui.video.resolveThemedTextColor
-
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
-import android.graphics.drawable.Drawable
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.ImageSpan
 import android.view.KeyEvent
 import android.view.ViewOutlineProvider
 import android.view.LayoutInflater
@@ -25,7 +20,6 @@ import com.mytvb.databinding.CellEpisodeBinding
 import com.mytvb.model.episode.EpisodeModel
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.ui.system.ScreenUtils
-import com.mytvb.core.ui.view.PlayingEqualizerDrawable
 
 class EpisodeAdapter(
     private val onEpisodeClick: (EpisodeModel) -> Unit,
@@ -34,7 +28,8 @@ class EpisodeAdapter(
     private val rememberFocusedItem: Boolean = true,
     private val onVerticalKey: ((View, Int) -> Boolean)? = null,
     onItemFocusedWithView: ((View, Int) -> Unit)? = null,
-    private val onItemDpad: ((View, Int, KeyEvent) -> Boolean)? = null
+    private val onItemDpad: ((View, Int, KeyEvent) -> Boolean)? = null,
+    private val styleCard: ((CellEpisodeBinding) -> Unit)? = null
 ) : ListAdapter<EpisodeModel, EpisodeAdapter.EpisodeViewHolder>(DIFF_CALLBACK), TvFocusableAdapter {
 
     private var focusedPosition = RecyclerView.NO_POSITION
@@ -66,6 +61,13 @@ class EpisodeAdapter(
             parent,
             false
         )
+        styleCard?.invoke(binding)
+        binding.clickView.layoutParams.width =
+            if (parent.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                parent.detailCardWidth(DETAIL_CARDS_PER_SCREEN)
+            } else {
+                (ScreenUtils.getScreenWidth(parent.context) * 0.44f).toInt()
+            }
         return EpisodeViewHolder(
             binding = binding,
             onFocused = { view ->
@@ -137,19 +139,7 @@ class EpisodeAdapter(
 
         var nextFocusUpId: Int? = null
 
-        // 布局默认文字色（含 state），退出"当前集"态时还原
-        private val defaultTitleColors = binding.textTitle.textColors
-        private val defaultPositionColors = binding.textPosition.textColors
-        private var playingDrawable: PlayingEqualizerDrawable? = null
-        private val playingAnimCallback = object : Drawable.Callback {
-            override fun invalidateDrawable(d: Drawable) {
-                // 每帧推进回调这里，驱动 TextView 重绘下一帧
-                binding.textTitle.invalidate()
-            }
-
-            override fun scheduleDrawable(d: Drawable, what: Runnable, t: Long) {}
-            override fun unscheduleDrawable(d: Drawable, what: Runnable) {}
-        }
+        private val title = EpisodeTitle(binding.textTitle, binding.textPosition)
 
         init {
             val coverRadiusPx = binding.imageView.resources.getDimension(R.dimen.px15)
@@ -159,20 +149,11 @@ class EpisodeAdapter(
                     outline.setRoundRect(0, 0, view.width, view.height, coverRadiusPx)
                 }
             }
-            binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {}
-
-                override fun onViewDetachedFromWindow(v: View) {
-                    // 离屏停掉播放动图，释放解码开销
-                    playingDrawable?.stop()
-                }
-            })
         }
 
         fun requestFocus(): Boolean = binding.clickView.requestFocus()
 
         fun bind(episode: EpisodeModel, onClick: (EpisodeModel) -> Unit, isCurrent: Boolean) {
-            applyDetailCardWidth(binding.clickView)
             binding.clickView.nextFocusUpId = nextFocusUpId ?: View.NO_ID
             binding.clickView.setOnKeyListener { view, keyCode, event ->
                 if (event.action != android.view.KeyEvent.ACTION_DOWN) {
@@ -194,7 +175,9 @@ class EpisodeAdapter(
                 binding.root.context.getString(R.string.choose_episode)
             }
 
-            bindTitle(episode, isCurrent)
+            val longTitle = episode.longTitle.trim()
+            binding.textTitle.visibility = if (longTitle.isEmpty()) View.GONE else View.VISIBLE
+            title.bind(longTitle, isCurrent)
 
             val badgeText = episode.badgeInfo?.text?.takeIf { it.isNotBlank() } ?: episode.badge
             if (badgeText.isBlank()) {
@@ -215,56 +198,6 @@ class EpisodeAdapter(
             }
         }
 
-        private fun bindTitle(episode: EpisodeModel, isCurrent: Boolean) {
-            val longTitle = episode.longTitle.trim()
-            if (!isCurrent) {
-                playingDrawable?.stop()
-                binding.textTitle.setTextColor(defaultTitleColors)
-                binding.textPosition.setTextColor(defaultPositionColors)
-                if (longTitle.isBlank()) {
-                    binding.textTitle.visibility = View.GONE
-                    binding.textTitle.text = ""
-                } else {
-                    binding.textTitle.visibility = View.VISIBLE
-                    binding.textTitle.text = longTitle
-                }
-                return
-            }
-            val accentColor = resolveThemedTextColor(binding.root.context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())
-            binding.textTitle.setTextColor(accentColor)
-            binding.textPosition.setTextColor(accentColor)
-            if (longTitle.isBlank()) {
-                binding.textTitle.visibility = View.GONE
-                binding.textTitle.text = ""
-                return
-            }
-            binding.textTitle.visibility = View.VISIBLE
-            val drawable = ensurePlayingDrawable(accentColor)
-            val iconSize = binding.root.resources.getDimensionPixelSize(R.dimen.px26)
-            drawable.setBounds(0, 0, iconSize, iconSize)
-            drawable.stop()
-            drawable.start()
-            // 首字符占位画动效，第二个空格做图标与文字的间距
-            val spannable = SpannableStringBuilder("  ")
-            spannable.setSpan(
-                ImageSpan(drawable, ImageSpan.ALIGN_CENTER),
-                0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            spannable.append(longTitle)
-            binding.textTitle.text = spannable
-        }
-
-        private fun ensurePlayingDrawable(color: Int): PlayingEqualizerDrawable {
-            playingDrawable?.let {
-                it.setColor(color)
-                return it
-            }
-            val drawable = PlayingEqualizerDrawable(color)
-            drawable.callback = playingAnimCallback
-            playingDrawable = drawable
-            return drawable
-        }
-
         private fun applyBadgeBackground(colorString: String?) {
             val context = binding.textBadge.context
             val drawable = AppCompatResources.getDrawable(
@@ -281,20 +214,6 @@ class EpisodeAdapter(
                 binding.textBadge.background = wrapped
             }.onFailure {
                 binding.textBadge.background = drawable
-            }
-        }
-
-        private fun applyDetailCardWidth(view: View) {
-            val layoutParams = view.layoutParams ?: return
-            val screenW = ScreenUtils.getScreenWidth(view.context)
-            val targetWidth = if (view.resources.displayMetrics.widthPixels < view.resources.displayMetrics.heightPixels) {
-                (screenW * 0.44f).toInt()
-            } else {
-                screenW / 5
-            }
-            if (layoutParams.width != targetWidth) {
-                layoutParams.width = targetWidth
-                view.layoutParams = layoutParams
             }
         }
     }

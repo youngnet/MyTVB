@@ -33,6 +33,27 @@ class CdnProfileTest {
         CdnProfile.clock = { base + ms }
     }
 
+    @Test fun damagedCacheAllowsLearningAndRoundTripPreservesRankingAtEveryStep() {
+        for (bad in listOf("{", "null", """{"host":null}""", """{"a":{"host":"b"}}""")) {
+            assertTrue(CdnProfile.decodeCache(bad).isEmpty())
+        }
+        val urls = listOf(hostA, hostB)
+        val gson = com.google.gson.Gson()
+        repeat(40) { step ->
+            val url = urls[step % 2]
+            CdnProfile.recordTtfb(url, 30L + step)
+            CdnProfile.recordThroughput(url, if (step < 20) 700_000L else 3_000_000L)
+            if (step == 10) CdnProfile.markStarved(hostA, 8_500_000L)
+            val live = CdnProfile.snapshotForTest()
+            val loaded = CdnProfile.decodeCache(gson.toJson(live))
+            assertEquals(live, loaded)
+            fun rank(snapshot: Map<String, CdnProfile.CdnHostSignal>) =
+                CdnProfile.rankCandidatesInternal(urls, 8_500_000L, snapshot, true, CdnProfile.clock())
+            assertEquals(rank(live), rank(loaded))
+            advance(1000)
+        }
+    }
+
     // ===== 吞吐 EWMA =====
 
     @Test

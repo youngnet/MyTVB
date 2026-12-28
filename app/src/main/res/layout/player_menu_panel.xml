@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 横屏播放菜单。标题固定在列表外，选中较后的倍速、字号时仍能看到当前菜单。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/recycler_container"
+    android:layout_width="@dimen/px640"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|end"
+    android:background="@drawable/player_menu_surface"
+    android:orientation="vertical"
+    android:padding="@dimen/px16">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/px20"
+        android:paddingEnd="@dimen/px4"
+        android:paddingBottom="@dimen/px10">
+
+        <TextView
+            android:id="@+id/player_menu_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px34"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/view_button"
+            android:layout_width="@dimen/px64"
+            android:layout_height="@dimen/px64"
+            android:background="@drawable/spotlight_player_button"
+            android:clickable="true"
+            android:focusable="true">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/icon_back"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:duplicateParentState="true"
+                android:padding="@dimen/px16"
+                app:tint="@color/spotlight_control_tint" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:descendantFocusability="afterDescendants"
+        android:overScrollMode="never"
+        android:scrollbars="vertical"
+        android:scrollbarSize="@dimen/px3" />
+</LinearLayout>

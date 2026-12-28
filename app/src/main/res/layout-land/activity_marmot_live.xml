@@ -1,0 +1,397 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/marmot_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/black"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- WebView 容器：直播页面在此渲染（WebView 播放路径） -->
+    <FrameLayout
+        android:id="@+id/webview_wrapper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black" />
+
+    <!-- 原生直播播放器（issue#106 阶段二：vdn 直拉 H5e 解密流，不走 WebView）。
+         默认隐藏，原生路径启用时顶替 WebView；遮罩在其之上，掀盖逻辑复用。 -->
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/native_player_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black"
+        app:use_controller="false"
+        app:surface_type="texture_view"
+        android:visibility="gone" />
+
+    <!-- 常显时钟：「时间常驻显示」开启时右上角常驻（顶栏呼出时避让，样式与顶栏时钟一致） -->
+    <TextClock
+        android:id="@+id/always_clock"
+        style="@style/TvLiveClock"
+        android:visibility="gone" />
+
+    <!-- 全黑遮罩：非 CCTV 整页劫持加载期间盖住官网网页，视频就绪后移除，避免网页 UI 闪现 -->
+    <View
+        android:id="@+id/video_cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <!-- 全屏视频容器（部分直播页 onShowCustomView 用） -->
+    <FrameLayout
+        android:id="@+id/fullscreen_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/black"
+        android:visibility="gone" />
+
+    <!-- 加载进度动画：手绘矢量 B 站小电视加载动效（墙钟+VSync 自驱动，不受电视 ROM 动画缩放=0 影响） -->
+    <com.mytvb.core.ui.view.BiliLoadingView
+        android:id="@+id/progress_bar"
+        android:contentDescription="@string/loading"
+        android:layout_width="@dimen/px100"
+        android:layout_height="@dimen/px100"
+        android:layout_gravity="center"
+        android:layout_marginTop="@dimen/px60"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@drawable/player_top_gradient"
+        android:paddingBottom="@dimen/px96"
+        android:visibility="gone">
+
+        <com.mytvb.feature.player.view.PlayerControlButton
+            android:id="@+id/button_back"
+            style="@style/SpotlightPlayerButton"
+            android:layout_width="@dimen/px76"
+            android:layout_height="@dimen/px76"
+            android:layout_marginStart="@dimen/px96"
+            android:layout_marginTop="@dimen/px52"
+            android:background="@drawable/player_vod_round"
+            android:clickable="true"
+            android:contentDescription="@string/back"
+            android:focusable="true"
+            android:nextFocusDown="@id/button_channel"
+            android:nextFocusRight="@id/button_channel"
+            android:padding="@dimen/px18"
+            android:src="@drawable/ic_back" />
+
+        <TextClock
+            android:id="@+id/text_clock"
+            style="@style/TvLiveClock" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/controller"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/player_vod_shade"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/px96"
+        android:paddingTop="@dimen/px140"
+        android:paddingEnd="@dimen/px96"
+        android:paddingBottom="@dimen/px60"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/channel_logo_bar"
+                android:layout_width="@dimen/px120"
+                android:layout_height="@dimen/px60"
+                android:layout_marginEnd="@dimen/px20"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/text_channel_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#AA000000"
+                android:shadowRadius="5"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px50"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/TvLiveBadge"
+                android:layout_marginStart="@dimen/px24"
+                android:text="@string/live" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/text_channel_epg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px8"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowRadius="4"
+            android:textColor="#E6EDF4FF"
+            android:textSize="@dimen/px28"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px32"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_channel"
+                style="@style/TvLiveControl"
+                android:nextFocusRight="@id/button_line">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvLiveControlIcon"
+                    app:srcCompat="@drawable/ic_tv" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    style="@style/TvLiveControlText"
+                    android:text="@string/channel" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_line"
+                style="@style/TvLiveControl"
+                android:layout_marginStart="@dimen/px20"
+                android:nextFocusLeft="@id/button_channel"
+                android:nextFocusRight="@id/button_quality">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvLiveControlIcon"
+                    app:srcCompat="@drawable/ic_line_switch" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    style="@style/TvLiveControlText"
+                    android:text="@string/live_line" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_quality"
+                style="@style/TvLiveControl"
+                android:layout_marginStart="@dimen/px20"
+                android:nextFocusLeft="@id/button_line">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvLiveControlIcon"
+                    app:srcCompat="@drawable/ic_quality" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    style="@style/TvLiveControlText"
+                    android:text="@string/video_quality" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 换台卡不接收焦点或触摸，最终尺寸由 applyCardMetrics 根据播放区域设置。 -->
+    <LinearLayout
+        android:id="@+id/marmot_info_card"
+        android:layout_width="@dimen/px1000"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginBottom="@dimen/px60"
+        android:background="@drawable/player_menu_surface"
+        android:clickable="false"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/px32"
+        android:paddingTop="@dimen/px28"
+        android:paddingEnd="@dimen/px32"
+        android:paddingBottom="@dimen/px28"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/card_channel_name"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px40"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/card_tech_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/px18"
+                android:maxLines="1"
+                android:textColor="#BED7E3F5"
+                android:textSize="@dimen/px22"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/card_divider"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/px2"
+            android:layout_marginTop="@dimen/px20"
+            android:layout_marginBottom="@dimen/px20"
+            android:background="#26FFFFFF" />
+
+        <LinearLayout
+            android:id="@+id/card_status_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/card_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/marmot_card_playing"
+                android:textColor="#D1DFF1FF"
+                android:textSize="@dimen/px24" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/card_epg_now"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px12"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFFFFFFF"
+            android:textSize="@dimen/px24"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/card_epg_next"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px12"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#C2E1E9F5"
+            android:textSize="@dimen/px24"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- 始终留下右侧可点击的画面区域。左右分栏按可用空间分配，避免放大界面后挤掉频道列。 -->
+    <LinearLayout
+        android:id="@+id/menu_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#40030811"
+        android:baselineAligned="false"
+        android:clickable="true"
+        android:focusable="false"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="@dimen/px60"
+            android:layout_marginTop="@dimen/px52"
+            android:layout_marginBottom="@dimen/px52"
+            android:layout_weight="3"
+            android:background="@drawable/player_menu_surface"
+            android:clickable="true"
+            android:focusable="false"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/px8"
+            android:paddingTop="@dimen/px28"
+            android:paddingEnd="@dimen/px8"
+            android:paddingBottom="@dimen/px20">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/px32"
+                android:text="@string/channel"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px40"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/px32"
+                android:layout_marginTop="@dimen/px6"
+                android:layout_marginEnd="@dimen/px32"
+                android:layout_marginBottom="@dimen/px24"
+                android:text="@string/marmot_channel_menu_hint"
+                android:textColor="#BEDBE6FA"
+                android:textSize="@dimen/px24" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <com.mytvb.core.ui.focus.FocusLockRecyclerView
+                    android:id="@+id/group_list"
+                    style="@style/TvLiveColumn"
+                    android:layout_weight="1" />
+
+                <View
+                    android:layout_width="@dimen/px2"
+                    android:layout_height="match_parent"
+                    android:background="#26FFFFFF" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="2">
+
+                    <com.mytvb.core.ui.focus.FocusLockRecyclerView
+                        android:id="@+id/channel_list"
+                        style="@style/TvLiveColumn"
+                        android:layout_width="match_parent" />
+
+                    <TextView
+                        android:id="@+id/marmot_favorites_empty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:padding="@dimen/px36"
+                        android:text="@string/marmot_favorite_empty"
+                        android:textColor="#D1E1E9F5"
+                        android:textSize="@dimen/px28"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/menu_blank_area"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2"
+            android:clickable="true"
+            android:focusable="false" />
+    </LinearLayout>
+</FrameLayout>

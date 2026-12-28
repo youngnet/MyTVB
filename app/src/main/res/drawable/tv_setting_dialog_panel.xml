@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 第三层兜住经典主题的半透明副底色，蓝灰渐变叠在主题底上，浅色主题仍为浅底。 -->
+    <item>
+        <shape>
+            <solid android:color="?attr/thirdBackgroundColor"/>
+            <corners android:radius="@dimen/px40"/>
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <solid android:color="?attr/subBackgroundColor"/>
+            <corners android:radius="@dimen/px40"/>
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:angle="270" android:startColor="#233A68C0" android:endColor="#1C001339"/>
+            <stroke android:width="@dimen/px2" android:color="?attr/clockPillStroke"/>
+            <corners android:radius="@dimen/px40"/>
+        </shape>
+    </item>
+</layer-list>

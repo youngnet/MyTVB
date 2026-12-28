@@ -273,14 +273,22 @@ internal class SettingsCatalog(
             ))
         )
 
-        // 青少年模式：时间限制 / 公益广告
+        // 少儿模式的每日限额独立于青少年的定时休息。
         teenGroups = listOf(
             SettingGroup(R.string.kid_mode, listOf(
-                plain(KEY_KID_FEED, R.string.kid_enter, descRes = R.string.kid_explanation)
+                plain(KEY_KID_FEED, R.string.kid_enter, descRes = R.string.kid_explanation),
+                plain(
+                    KEY_KID_DAILY_LIMIT, R.string.kid_daily_limit_title,
+                    context.getString(R.string.setting_value_unlimited), R.string.kid_daily_limit_hint
+                ),
+                plain(KEY_KID_DAILY_MODE, R.string.kid_daily_mode_title, descRes = R.string.kid_daily_mode_hint)
             )),
             SettingGroup(R.string.setting_group_teen_time, listOf(
                 stored(KEY_MINOR_PROTECTION, R.string.minor_protection, "开"),
-                plain(KEY_WATCH_TIME_LIMIT, R.string.watch_time_limit, context.getString(R.string.setting_value_unlimited)),
+                plain(
+                    KEY_WATCH_TIME_LIMIT, R.string.watch_time_limit,
+                    context.getString(R.string.setting_value_unlimited), R.string.kid_daily_break_hint
+                ),
                 plain(KEY_REST_TIME_LIMIT, R.string.rest_time_limit, context.getString(R.string.setting_value_unlimited))
             )),
             SettingGroup(R.string.setting_group_teen_psas, listOf(

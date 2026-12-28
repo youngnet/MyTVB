@@ -1,5 +1,6 @@
 package com.mytvb.feature.settings
 
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.StringRes
@@ -44,10 +45,11 @@ internal fun SettingsFragment.showSettingInput(
         if (onSave(views.input.text.toString().trim())) dialog.dismiss()
     }
     dialog.setCanceledOnTouchOutside(true)
+    val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     DialogWindowFit.overlay(
         dialog,
         DialogWindowFit.wrapContentInScroll(context, views.root),
-        resources.getDimensionPixelSize(R.dimen.px800),
+        resources.getDimensionPixelSize(if (landscape) R.dimen.px1000 else R.dimen.px800),
         tag = tag
     )
     dialog.setOnShowListener { views.input.requestFocus() }

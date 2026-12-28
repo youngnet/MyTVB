@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 共用同一套布局，横屏在 values-land 中替换外观。 -->
+    <style name="SettingManagerPanel">
+        <item name="android:background">@drawable/dialog_background</item>
+    </style>
+    <style name="SettingManagerTitle">
+        <item name="android:layout_marginStart">@dimen/px40</item>
+        <item name="android:layout_marginTop">@dimen/px35</item>
+        <item name="android:layout_marginEnd">@dimen/px40</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">@dimen/px35</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="SettingManagerDivider">
+        <item name="android:layout_height">@dimen/px2</item>
+        <item name="android:layout_marginStart">@dimen/px18</item>
+        <item name="android:layout_marginEnd">@dimen/px18</item>
+        <item name="android:background">?attr/dividerColor</item>
+    </style>
+    <style name="SettingManagerAction">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">@dimen/px28</item>
+    </style>
+    <style name="SettingManagerAction.Confirm">
+        <item name="android:background">@drawable/bg_home_tab_confirm</item>
+    </style>
+    <style name="SettingManagerAction.Reset">
+        <item name="android:background">@drawable/bg_control_order_reset</item>
+    </style>
+    <style name="HomeTabsHint">
+        <item name="android:textColor">@color/gray_600</item>
+    </style>
+    <style name="HomeTabOrderRow">
+        <item name="android:background">@drawable/bg_home_tab_entry</item>
+    </style>
+    <style name="ControlOrderRow">
+        <item name="android:background">@drawable/cell_control_order_entry_background</item>
+    </style>
+    <style name="ShortcutEntryRow">
+        <item name="android:background">@drawable/bg_setting_choice</item>
+    </style>
+    <style name="OrderEntryText">
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="OrderEntryText.Mark">
+        <item name="android:textColor">?attr/colorAccent</item>
+    </style>
+    <style name="ShortcutEntryText" parent="OrderEntryText"/>
+    <style name="ShortcutEntryText.Mark" parent="OrderEntryText.Mark"/>
+</resources>

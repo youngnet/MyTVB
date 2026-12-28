@@ -1,11 +1,15 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.ui.base.BaseVideoAdapter
@@ -14,9 +18,31 @@ import com.mytvb.model.lane.LaneItemModel
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.ui.focus.VideoCardFocusHelper
 
+/** 番剧、影视及其更新表共用；搜索等页面也使用 cell_movie，保留原布局。 */
+internal fun CellMovieBinding.styleLanePoster() {
+    val res = root.resources
+    if (res.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
+    clickView.background = null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        clickView.defaultFocusHighlightEnabled = false
+    }
+    imageView.isDuplicateParentStateEnabled = true
+    imageView.foreground = AppCompatResources.getDrawable(root.context, R.drawable.tv_lane_poster)
+    val badgeInset = res.getDimensionPixelSize(R.dimen.px12)
+    textBadge.updateLayoutParams<ConstraintLayout.LayoutParams> {
+        topMargin = badgeInset
+        marginEnd = badgeInset
+    }
+    textSub.updateLayoutParams<ConstraintLayout.LayoutParams> {
+        width = 0
+        endToEnd = imageView.id
+    }
+}
+
 class LaneItemAdapter(
     private val onItemClick: (LaneItemModel) -> Unit = {},
     private val onItemFocusedView: ((View) -> Unit)? = null,
+    private val onEdgeTopUp: (() -> Boolean)? = null,
     private val onEdgeBottomDown: (() -> Boolean)? = null
 ) : BaseVideoAdapter<LaneItemModel, LaneItemAdapter.LaneItemViewHolder>() {
 
@@ -46,7 +72,8 @@ class LaneItemAdapter(
 
     override fun onCreateContentViewHolder(parent: ViewGroup, viewType: Int): LaneItemViewHolder {
         val binding = CellMovieBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return LaneItemViewHolder(binding, onItemClick, onItemFocusedView, onEdgeBottomDown)
+        binding.styleLanePoster()
+        return LaneItemViewHolder(binding, onItemClick, onItemFocusedView, onEdgeTopUp, onEdgeBottomDown)
     }
 
     override fun onBindContentViewHolder(holder: LaneItemViewHolder, position: Int) {
@@ -62,6 +89,7 @@ class LaneItemAdapter(
         private val binding: CellMovieBinding,
         private val onItemClick: (LaneItemModel) -> Unit,
         private val onItemFocused: ((View) -> Unit)?,
+        onTopEdgeUp: (() -> Boolean)?,
         private val onBottomEdgeDown: (() -> Boolean)?
     ) : RecyclerView.ViewHolder(binding.root) {
 
@@ -80,6 +108,7 @@ class LaneItemAdapter(
             }
             VideoCardFocusHelper.bindSidebarExit(
                 binding.clickView,
+                onTopEdgeUp = onTopEdgeUp,
                 onBottomEdgeDown = onBottomEdgeDown
             )
         }

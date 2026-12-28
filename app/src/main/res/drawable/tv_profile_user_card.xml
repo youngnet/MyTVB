@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape>
+            <solid android:color="?attr/focusFillPressedColor" />
+            <stroke android:width="@dimen/px4" android:color="?android:attr/textColorPrimary" />
+            <corners android:radius="@dimen/px24" />
+        </shape>
+    </item>
+    <item android:state_pressed="true" android:drawable="@drawable/spotlight_nav_selection" />
+    <item android:drawable="@drawable/tv_setting_row_panel" />
+</selector>

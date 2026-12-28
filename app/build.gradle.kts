@@ -82,10 +82,14 @@ android {
         val deviceProfile = providers.gradleProperty("deviceProfile").orNull == "true"
         require(!deviceProfile || applicationId != "com.mytvb") { "设备采样须指定独立的 applicationId" }
         buildConfigField("boolean", "DEVICE_PROFILE", deviceProfile.toString())
+        // Only isolated profiling packages may opt back into synchronous CDN persistence.
+        val cdnBaseline = providers.gradleProperty("cdnBaseline").orNull == "true"
+        require(!cdnBaseline || deviceProfile) { "CDN 对照仅限独立采样包" }
+        buildConfigField("boolean", "CDN_BASELINE", cdnBaseline.toString())
         minSdk = 23
         targetSdk = 35
-        versionCode = 135
-        versionName = "2.1.41"
+        versionCode = 136
+        versionName = "2.1.42"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -112,6 +116,13 @@ android {
         }
 
         release {
+            // Reproducible, installable R8 comparison packages, never signed with the release key.
+            if (providers.gradleProperty("profileDebugSigning").orNull == "true") {
+                require(providers.gradleProperty("deviceProfile").orNull == "true") {
+                    "调试签名仅限独立采样包"
+                }
+                signingConfig = signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -366,7 +377,6 @@ dependencies {
     // 纯 JVM 单测用真 org.json（android.jar 里的 org.json 是抛异常的 stub）
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.1.5")
 }
 
 

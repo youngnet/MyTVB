@@ -1,6 +1,7 @@
 package com.mytvb.feature.player.view
 
 import android.content.Context
+import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -18,6 +19,27 @@ class PlayerControlButton @JvmOverloads constructor(
 ) : AppCompatImageView(context, attrs, defStyleAttr) {
 
     private var touchPressed = false
+    private var tvLabel: TvControlLabel? = null
+
+    /** 保留原按钮、焦点与触控事件，同一按钮按内容显示短标签、图文或跳转秒数。 */
+    internal fun setTvLabel(text: String): Boolean {
+        val oldWidth = layoutParams.width
+        val label = tvLabel ?: TvControlLabel(this).also { tvLabel = it }
+        label.setText(text)
+        return oldWidth != layoutParams.width
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (tvLabel != null && id == com.mytvb.R.id.button_fast_forward) {
+            val saved = canvas.save()
+            canvas.scale(-1f, 1f, width / 2f, height / 2f)
+            super.onDraw(canvas)
+            canvas.restoreToCount(saved)
+        } else {
+            super.onDraw(canvas)
+        }
+        tvLabel?.draw(canvas)
+    }
 
     /**
      * 触摸按下时的按压变色反馈（同设置页按钮：按下整块变 colorPrimary）。

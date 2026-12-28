@@ -1,5 +1,12 @@
 package com.mytvb.feature.player
 
+import android.util.AtomicFile
+import com.mytvb.BuildConfig
+import com.mytvb.core.common.log.DeviceProfile
+import com.mytvb.core.lifecycle.AppBackgroundMonitor
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
@@ -23,7 +30,7 @@ import org.koin.mp.KoinPlatform
  * - 事件计数（READY/BUFFERING/ERROR/FFT）——沿用旧健康分口径，30 分钟半衰，
  *   一次播放错误(-220) ≈ 4 次缓冲(-55/次)，无法靠刷 READY 洗白。
  *
- * 持久化：DataStore 单 key，跨重启保留短命记忆（吞吐/贴地档位）。落盘全字段
+ * 持久化使用独立原子缓存文件，按 30 秒合并并在退后台补写。仅对照包使用旧 DataStore 路径。全字段
  * @SerializedName 钉死（v2.1.27 教训：R8 混淆字段名跨版本漂移读不回）。旧 key
  * （cdn_health_profile）不迁移直接弃——画像本就是短命记忆，弃账无感且零兼容风险。
  *
@@ -602,74 +609,94 @@ internal object CdnProfile {
 
     // ===== 持久化 =====
 
+    internal fun decodeCache(raw: String): Map<String, CdnHostSignal> {
+        if (raw.isBlank() || raw.length > 256 * 1024) return emptyMap()
+        return runCatching {
+            // Gson can still deserialize nulls or older entries missing the host field.
+            val parsed: Map<String, CdnHostSignal?> = gson.fromJson(raw, recordType)
+            parsed.mapNotNull { (host, signal) ->
+                if (host.isNotBlank() && signal != null && signal.host == host) host to signal else null
+            }.toMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    @Volatile private var saves: CdnSaveQueue? = null
+
+    @Synchronized fun initPersistence(dir: File, scope: CoroutineScope) {
+        if (BuildConfig.CDN_BASELINE || saves != null) return
+        val file = AtomicFile(File(dir, "cdn_profile_v2.json"))
+        // Loading and saving use the same file lock. Never block an open/read callback on disk.
+        val initialized = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val queue = CdnSaveQueue(scope) { background ->
+            initialized.await()
+            DeviceProfile.measureWrite(DeviceProfile.Write.STRING, DeviceProfile.Source.CDN, background) {
+                runCatching {
+                    val copy = synchronized(signals) { signals.toMap() }
+                    val bytes = gson.toJson(copy).toByteArray()
+                    synchronized(file) {
+                        val out = file.startWrite()
+                        try {
+                            out.write(bytes)
+                            file.finishWrite(out)
+                        } catch (error: Throwable) {
+                            file.failWrite(out)
+                            throw error
+                        }
+                    }
+                }.onFailure { AppLog.w(TAG, "CDN cache write failed: ${it.javaClass.simpleName}") }.isSuccess
+            }
+        }
+        saves = queue
+        AppBackgroundMonitor.addListener(object : AppBackgroundMonitor.BackgroundStateListener {
+            override fun onAppBackgroundStateChanged(isInBackground: Boolean) {
+                if (isInBackground) queue.background()
+            }
+        })
+        scope.launch {
+            val old = appSettings()?.getCachedString(STORE_KEY)
+            val cached = runCatching {
+                synchronized(file) {
+                    file.openRead().use { input ->
+                        if (input.channel.size() > 256 * 1024) emptyMap()
+                        else decodeCache(input.bufferedReader().readText())
+                    }
+                }
+            }.getOrDefault(emptyMap())
+            val initial = cached.ifEmpty { decodeCache(old.orEmpty()) }
+            synchronized(signals) {
+                // An early sample on a cold start takes precedence over the previous snapshot.
+                initial.forEach { (host, signal) -> signals.putIfAbsent(host, signal) }
+                evictStaleHostsLocked()
+            }
+            if (cached.isEmpty() && initial.isNotEmpty()) {
+                DeviceProfile.requested(DeviceProfile.Source.CDN, DeviceProfile.Write.STRING)
+                queue.changed()
+            }
+            // The old cache is disposable. A missing file simply starts learning again.
+            if (old != null) runCatching { appSettings()?.remove(STORE_KEY, DeviceProfile.Source.LEGACY) }
+        }.invokeOnCompletion { initialized.complete(Unit) }
+    }
+
     @Synchronized
     private fun ensureLoaded() {
+        if (!BuildConfig.CDN_BASELINE) return
         if (loaded) return
         loaded = true
         val stored = runCatching {
             appSettings()?.getCachedString(STORE_KEY)
         }.getOrNull()
-        if (stored.isNullOrBlank()) return
-        runCatching {
-            // 值声明为可空：Gson 不认 Kotlin 的非空类型，脏档案里出现 null 时下面 signal == null 才拦得住
-            val parsed: MutableMap<String, CdnHostSignal?> = gson.fromJson(stored, recordType)
-            parsed.forEach { (host, signal) ->
-                // 脏数据判据：正常运行记录的 host 恒等于 map key（v2.1.27 起播即崩防线）。
-                if (host.isBlank() || signal == null || signal.host != host) {
-                    return@forEach
-                }
-                signals[host] = signal
-            }
-            AppLog.i(TAG, "cdn_profile loaded hosts=${signals.size}")
-        }.onFailure { error ->
-            AppLog.w(TAG, "cdn_profile load failed, reset: ${error.javaClass.simpleName}:${error.message}")
-            signals.clear()
-        }
+        signals.putAll(decodeCache(stored.orEmpty()))
     }
-
-    // persistAsync 耗时诊断：落盘发生在加载线程热路径（每次 open 成功 + 每条吞吐样本），
-    // 且与全 app 的 putXxxBlocking 共享同一条 DataStore 写队列。按 10s 汇总而非逐条打，
-    // 避免刷屏。计时用 System.nanoTime（JVM 单测可用，不依赖 SystemClock 桩）。
-    private const val PERSIST_DIAG_INTERVAL_MS = 10_000L
-    private val persistDiagLock = Any()
-    private var persistDiagCount = 0
-    private var persistDiagTotalMs = 0L
-    private var persistDiagMaxMs = 0L
-    private var persistDiagSummaryAtMs = 0L
 
     private fun persistAsync() {
-        val startNs = System.nanoTime()
-        val snapshot: String
-        synchronized(signals) {
-            snapshot = gson.toJson(signals.toMap())
+        if (BuildConfig.CDN_BASELINE) {
+            val snapshot = synchronized(signals) { gson.toJson(signals.toMap()) }
+            runCatching { appSettings()?.putStringBlocking(STORE_KEY, snapshot) }
+                .onFailure { AppLog.w(TAG, "Baseline CDN write failed") }
+            return
         }
-        runCatching {
-            appSettings()?.putStringBlocking(STORE_KEY, snapshot)
-        }.onFailure { error ->
-            AppLog.w(TAG, "cdn_profile persist failed: ${error.javaClass.simpleName}:${error.message}")
-        }
-        notePersistForDiag((System.nanoTime() - startNs) / 1_000_000L)
-    }
-
-    private fun notePersistForDiag(elapsedMs: Long) {
-        val summary = synchronized(persistDiagLock) {
-            persistDiagCount += 1
-            persistDiagTotalMs += elapsedMs
-            if (elapsedMs > persistDiagMaxMs) persistDiagMaxMs = elapsedMs
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - persistDiagSummaryAtMs >= PERSIST_DIAG_INTERVAL_MS) {
-                persistDiagSummaryAtMs = nowMs
-                val line = "cdn_diag persist count=$persistDiagCount totalMs=$persistDiagTotalMs " +
-                    "maxMs=$persistDiagMaxMs avgMs=${persistDiagTotalMs / persistDiagCount}"
-                persistDiagCount = 0
-                persistDiagTotalMs = 0L
-                persistDiagMaxMs = 0L
-                line
-            } else {
-                null
-            }
-        }
-        if (summary != null) AppLog.i(TAG, summary)
+        DeviceProfile.requested(DeviceProfile.Source.CDN, DeviceProfile.Write.STRING)
+        saves?.changed()
     }
 
     // 设置存储是进程级单例：首次解析后缓存引用。排序每次都要读开关，起播一次排几十次，

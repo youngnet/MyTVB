@@ -1,10 +1,13 @@
 package com.mytvb.feature.settings
 
+import com.mytvb.network.NetworkManager
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import com.mytvb.core.common.format.NumberUtils
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,6 +26,7 @@ import androidx.appcompat.app.AppCompatDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.doOnNextLayout
+import androidx.core.view.doOnPreDraw
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
@@ -37,6 +41,7 @@ import com.mytvb.feature.category.CategoryTabsDialog
 import com.mytvb.feature.home.FeedSourceSetting
 import com.mytvb.feature.home.HomeTabPrefs
 import com.mytvb.feature.home.HomeTabsDialog
+import com.mytvb.feature.kids.KidDailyPolicy
 import com.mytvb.model.SettingModel
 import com.mytvb.ui.adapter.SettingAdapter
 import com.mytvb.ui.adapter.SettingRow
@@ -49,10 +54,11 @@ import com.mytvb.core.ui.base.UiCardSize
 import com.mytvb.core.ui.base.UiOrientation
 import com.mytvb.core.ui.base.UiTextScale
 import com.mytvb.core.ui.base.UiScale
-import com.mytvb.core.ui.base.isPortraitScreen
+import androidx.constraintlayout.widget.ConstraintLayout
 import com.mytvb.core.ui.decoration.LinearSpacingItemDecoration
 import com.mytvb.core.ui.decoration.SettingGroupSpacingDecoration
 import com.mytvb.core.ui.focus.FocusAutoSwitch
+import com.mytvb.core.ui.focus.requestEntryFocus
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.cache.FileCacheManager
 import com.mytvb.core.common.settings.AppSettingsDataStore
@@ -109,7 +115,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
          * 青少年模式-单次观看时长/休息时长选项：0=不限制，1 分钟为测试用，之后步进 10 分钟，最长 120 分钟。
          * 1 分钟仅供功能自测，正式使用从 10 分钟起。
          */
-        private val TEEN_TIME_OPTIONS = arrayOf("0", "1") + (10..120 step 10).map { it.toString() }
+        private val TEEN_TIME_OPTIONS = teenTimeMinutes.map(Int::toString).toTypedArray()
 
         // 默认首页：推荐/热门/历史/稍后观看/番剧/影视/收藏为首页页签（位置按用户当前页签
         // 顺序动态解析，在本页签被隐藏时回退第一个可见页签）；「动态」「广播」「红果」「CCTV直播」
@@ -142,7 +148,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     private lateinit var adapter: SettingAdapter
+    private val tvLayout get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private var currentCategory = -1
+    private var restoredItemKey: String? = null
     private var categorySwitchVersion = 0
     /** 列表数据版本：每次 setData 递增；[settledListVersion] 在 diff 落地后追上（issue#163）。 */
     private var listVersion = 0
@@ -166,7 +174,29 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         return FragmentSettingsBinding.inflate(inflater, container, false)
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (tvLayout && savedInstanceState != null) {
+            currentCategory = savedInstanceState.getInt("settings_category", CATEGORY_QUICK)
+            restoredItemKey = savedInstanceState.getString("settings_item")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!tvLayout || view == null) return
+        outState.putInt("settings_category", currentCategory)
+        val list = binding.recyclerViewSetting
+        val focus = list.findFocus() ?: return
+        val index = list.findContainingViewHolder(focus)?.bindingAdapterPosition ?: return
+        val row = adapter.currentList.getOrNull(index) as? SettingRow.Item ?: return
+        outState.putString("settings_item", row.model.key)
+    }
+
     override fun initView() {
+        if (tvLayout && appSettings.getCachedInt(KEY_THEME, 1) in 0..1) {
+            binding.root.setBackgroundResource(R.drawable.spotlight_grid)
+        }
         binding.tvTitle.text = getString(R.string.setting)
         binding.buttonBack.setOnClickListener {
             navigateBackFromUi()
@@ -177,9 +207,10 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     override fun initData() {
+        val initialCategory = currentCategory.takeIf { it in CATEGORY_QUICK..CATEGORY_ABOUT } ?: CATEGORY_QUICK
         currentCategory = -1
         shouldRequestInitialCategoryFocus = true
-        showCategory(CATEGORY_QUICK)
+        showCategory(initialCategory)
         requestInitialCategoryFocus()
     }
 
@@ -222,23 +253,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         )
     }
 
-    /** 分组数据平铺为列表行：每组先出组头，再按组内位置标记条目的框内拼接 slot。 */
-    private fun buildRows(groups: List<SettingGroup>): List<SettingRow> {
-        val rows = mutableListOf<SettingRow>()
-        groups.forEach { group ->
-            rows += SettingRow.Header(getString(group.titleRes))
-            group.items.forEachIndexed { index, item ->
-                val slot = when {
-                    group.items.size == 1 -> SettingAdapter.SLOT_SINGLE
-                    index == 0 -> SettingAdapter.SLOT_FIRST
-                    index == group.items.lastIndex -> SettingAdapter.SLOT_LAST
-                    else -> SettingAdapter.SLOT_MIDDLE
-                }
-                rows += SettingRow.Item(item, slot)
-            }
-        }
-        return rows
-    }
+    private fun buildRows(groups: List<SettingGroup>): List<SettingRow> =
+        settingRows(groups, quick = tvLayout && currentCategory == CATEGORY_QUICK) { getString(it) }
 
     private fun itemOf(key: String): SettingModel? = catalog.items[key]
 
@@ -332,60 +348,79 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
                 }
             }
         )
-        // 组内条目间距 0 拼接为一框，组间距由组头行上方提供
-        binding.recyclerViewSetting.addItemDecoration(
-            SettingGroupSpacingDecoration(resources.getDimensionPixelSize(R.dimen.px20)) { position ->
-                adapter.currentList.getOrNull(position) is SettingRow.Header
-            }
-        )
-    }
-
-    private fun setupCategoryButtons() {
-        binding.buttonSettingQuick.setOnClickListener { showCategory(CATEGORY_QUICK) }
-        binding.buttonSettingCommon.setOnClickListener { showCategory(CATEGORY_COMMON) }
-        binding.buttonSettingDisplay.setOnClickListener { showCategory(CATEGORY_DISPLAY) }
-        binding.buttonSettingPlay.setOnClickListener { showCategory(CATEGORY_PLAY) }
-        binding.buttonSettingPlayerUi.setOnClickListener { showCategory(CATEGORY_PLAYER_UI) }
-        binding.buttonSettingDm.setOnClickListener { showCategory(CATEGORY_DM) }
-        binding.buttonSettingTv.setOnClickListener { showCategory(CATEGORY_TV) }
-        binding.buttonSettingTeen.setOnClickListener { showCategory(CATEGORY_TEEN) }
-        binding.buttonSettingAbout.setOnClickListener { showCategory(CATEGORY_ABOUT) }
-        // 左列分类按钮按右键（竖屏顶栏横排时按↓）：焦点进入设置列表首条
-        val isPortrait = resources.isPortraitScreen()
-        (CATEGORY_QUICK..CATEGORY_ABOUT).forEach { category ->
-            categoryButtonOf(category).setOnKeyListener { _, keyCode, event ->
-                val triggerKey = if (isPortrait) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_RIGHT
-                keyCode == triggerKey &&
-                    event.action == KeyEvent.ACTION_DOWN &&
-                    focusFirstSettingItem()
-            }
-            // 「焦点自动切换」（issue#161）：焦点移到左侧分类上停留即切右侧列表。
-            // 失焦（含 RIGHT 进右侧）时作废挂起，避免切页追着已离开的焦点跑
-            categoryButtonOf(category).setOnFocusChangeListener { _, hasFocus ->
-                if (!hasFocus) {
-                    categoryAutoSwitchToken++
-                    return@setOnFocusChangeListener
+        if (tvLayout) {
+            // 大字体和高缩放时用满电视安全区，普通字号保留较宽的左右留白。
+            val params = binding.recyclerViewSetting.layoutParams as ConstraintLayout.LayoutParams
+            params.matchConstraintPercentWidth = (.74f * UiScale.scale() * UiTextScale.scale()).coerceIn(.74f, .9f)
+        } else {
+            binding.recyclerViewSetting.addItemDecoration(
+                SettingGroupSpacingDecoration(resources.getDimensionPixelSize(R.dimen.px20)) { position ->
+                    adapter.currentList.getOrNull(position) is SettingRow.Header
                 }
-                if (!FocusAutoSwitch.enabled(appSettings)) return@setOnFocusChangeListener
-                if (category == currentCategory) return@setOnFocusChangeListener
-                val token = ++categoryAutoSwitchToken
-                view?.postDelayed({
-                    if (token != categoryAutoSwitchToken) return@postDelayed
-                    if (!isAdded) return@postDelayed
-                    // 只切分类，不把焦点拽到右侧（issue#163）：焦点留在左侧分类按钮上，
-                    // 与侧栏按钮/首页页签两个入口一致（切页后焦点仍在入口，按右键再进内容区）。
-                    // 抢焦点会让正在用 UP/DOWN 浏览分类的用户焦点被拽走——体感是「上下移动
-                    // 焦点自动跳走」「右键无法再进右侧」，连续切换还带出画面抖动
-                    showCategory(category)
-                }, FocusAutoSwitch.DWELL_DELAY_MS)
-            }
+            )
         }
     }
 
-    /** 「焦点自动切换」分类按钮防抖 token：新焦点事件/失焦时递增作废挂起。 */
-    private var categoryAutoSwitchToken = 0
+    private fun setupCategoryButtons() {
+        val tv = tvLayout
+        if (tv) {
+            binding.buttonBack.setOnKeyListener { _, code, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> categoryButtonOf(currentCategory).requestFocus()
+                    KeyEvent.KEYCODE_DPAD_DOWN -> focusSettingItem()
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> true
+                    else -> false
+                }
+            }
+        }
+        for (category in CATEGORY_QUICK..CATEGORY_ABOUT) {
+            val button = categoryButtonOf(category)
+            button.setOnClickListener {
+                categorySwitch.cancel()
+                showCategory(category)
+                if (tv && !it.isInTouchMode) focusSettingItem()
+            }
+            button.setOnKeyListener { _, code, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when {
+                    code == KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (tv) showCategory(category)
+                        focusSettingItem()
+                    }
+                    !tv -> false
+                    code == KeyEvent.KEYCODE_DPAD_UP -> true
+                    code == KeyEvent.KEYCODE_DPAD_LEFT && category == CATEGORY_QUICK ->
+                        binding.buttonBack.requestFocus()
+                    code == KeyEvent.KEYCODE_DPAD_LEFT -> categoryButtonOf(category - 1).requestFocus()
+                    code == KeyEvent.KEYCODE_DPAD_RIGHT -> category == CATEGORY_ABOUT ||
+                        categoryButtonOf(category + 1).requestFocus()
+                    else -> false
+                }
+            }
+            button.setOnFocusChangeListener { item, focused ->
+                categorySwitch.cancel(item)
+                if (!focused) {
+                    pendingFocusAfterLanding = false
+                    ++firstItemFocusToken
+                    return@setOnFocusChangeListener
+                }
+                if (category == currentCategory) return@setOnFocusChangeListener
+                // 电视顶栏直接换分类，只有向下或确认才进入设置项。
+                if (tv) {
+                    showCategory(category)
+                    return@setOnFocusChangeListener
+                }
+                if (!FocusAutoSwitch.enabled(appSettings)) return@setOnFocusChangeListener
+                categorySwitch.schedule(item) {
+                    if (isAdded && category != currentCategory) showCategory(category)
+                }
+            }
+        }
+    }
+    private val categorySwitch = FocusAutoSwitch.Pending()
 
-    /** 分类下标 → 左侧分类按钮（列表只有这一组按钮，顺序与分类一一对应）。 */
+    /** 分类顺序与 SettingsCatalog 一致。 */
     private fun categoryButtonOf(category: Int): View = when (category) {
         CATEGORY_QUICK -> binding.buttonSettingQuick
         CATEGORY_COMMON -> binding.buttonSettingCommon
@@ -398,42 +433,32 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         else -> binding.buttonSettingAbout
     }
 
-    /** 把焦点送到右侧列表首条（跳过组头）；列表未布局完成时等下一帧再聚焦。 */
-    private fun focusFirstSettingItem(): Boolean {
-        val recyclerView = binding.recyclerViewSetting
-        val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return false
-        // 新分类的 diff 还没落地（currentList 仍是旧分类）：挂起，落地后由 onLanded 补做，
-        // 否则会按旧列表算位置、聚焦到随后被回收的行上，焦点丢失后系统乱搜（issue#163）
+    /** 跳过组头。调整字号、主题等触发重建时按设置键恢复同一项。 */
+    private fun focusSettingItem(key: String? = null): Boolean {
+        val list = binding.recyclerViewSetting
+        val manager = list.layoutManager as? LinearLayoutManager ?: return false
         if (settledListVersion != listVersion) {
             pendingFocusAfterLanding = true
             return true
         }
-        val firstItemPosition = adapter.currentList.indexOfFirst { it is SettingRow.Item }
-        if (firstItemPosition < 0) {
-            return false
-        }
+        val target = adapter.currentList.settingPosition(key)
+        if (target < 0) return false
         val token = ++firstItemFocusToken
-        fun focusTarget(): Boolean =
-            layoutManager.findViewByPosition(firstItemPosition)
-                ?.let(::firstFocusable)?.requestFocus() == true
+        fun focusTarget() = manager.findViewByPosition(target)
+            ?.let(::firstFocusable)?.requestFocus() == true
 
-        // 列表可能已下滚，回到顶部后首条才在可见范围
-        layoutManager.scrollToPosition(0)
-        if (!focusTarget()) {
-            // 挂起的下一布局聚焦必须可作废（issue#163）：新调用作废旧挂起（token），
-            // 且执行时焦点宿主已不是挂起时的那个（用户已手动移走焦点）就不再抢焦，
-            // 否则挂起会在任意后续布局把焦点拽回首条，与用户手动导航互相踩踏
-            val pendingFocus = activity?.currentFocus
-            recyclerView.doOnNextLayout {
-                if (token != firstItemFocusToken) return@doOnNextLayout
-                if (activity?.currentFocus !== pendingFocus) return@doOnNextLayout
-                focusTarget()
+        if (key == null || target <= 1) manager.scrollToPositionWithOffset(0, 0)
+        else manager.scrollToPositionWithOffset(target, list.height / 4)
+        if (list.hasPendingAdapterUpdates() || !focusTarget()) {
+            val anchor = activity?.currentFocus
+            list.doOnNextLayout {
+                if (token == firstItemFocusToken && activity?.currentFocus === anchor && list.isShown) {
+                    focusTarget()
+                }
             }
         }
         return true
     }
-
-    /** focusFirstSettingItem 挂起的「下一布局聚焦」防抖 token：新调用递增作废旧挂起。 */
     private var firstItemFocusToken = 0
 
     private fun firstFocusable(view: View): View? {
@@ -451,10 +476,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         return null
     }
 
-    /**
-     * 返回键两级退出：焦点在右侧设置列表时先回到当前分类对应的左侧按钮，
-     * 再按一次返回才关闭设置页；焦点不在右侧时放行给宿主关闭。
-     */
+    /** 列表内按返回先聚焦当前分类，再按返回关闭设置。 */
     override fun onBackPressed(): Boolean {
         if (currentCategory !in CATEGORY_QUICK..CATEGORY_ABOUT) {
             return false
@@ -488,41 +510,24 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     private fun updateCategorySelection(category: Int) {
-        binding.buttonSettingQuick.isSelected = category == CATEGORY_QUICK
-        binding.buttonSettingCommon.isSelected = category == CATEGORY_COMMON
-        binding.buttonSettingDisplay.isSelected = category == CATEGORY_DISPLAY
-        binding.buttonSettingPlay.isSelected = category == CATEGORY_PLAY
-        binding.buttonSettingPlayerUi.isSelected = category == CATEGORY_PLAYER_UI
-        binding.buttonSettingDm.isSelected = category == CATEGORY_DM
-        binding.buttonSettingTv.isSelected = category == CATEGORY_TV
-        binding.buttonSettingTeen.isSelected = category == CATEGORY_TEEN
-        binding.buttonSettingAbout.isSelected = category == CATEGORY_ABOUT
-        val buttons = listOf(
-            binding.buttonSettingQuick,
-            binding.buttonSettingCommon,
-            binding.buttonSettingDisplay,
-            binding.buttonSettingPlay,
-            binding.buttonSettingPlayerUi,
-            binding.buttonSettingDm,
-            binding.buttonSettingTv,
-            binding.buttonSettingTeen,
-            binding.buttonSettingAbout
-        )
-        buttons.forEach { button ->
-            val selected = button.isSelected
-            button.animate().cancel()
-            button.animate()
-                .scaleX(if (selected) 1.02f else 1f)
-                .scaleY(if (selected) 1.02f else 1f)
-                .setDuration(120L)
-                .start()
+        for (index in CATEGORY_QUICK..CATEGORY_ABOUT) {
+            val button = categoryButtonOf(index)
+            button.isSelected = index == category
+            if (!tvLayout) {
+                val scale = if (button.isSelected) 1.02f else 1f
+                button.animate().scaleX(scale).scaleY(scale).setDuration(120L).start()
+            }
         }
     }
 
     private fun onSettingItemClick(position: Int, item: SettingModel) {
+        if (settledListVersion != listVersion) return
         // 青少年分类的任意修改都需先通过魂斗罗秘籍验证，防止孩子关闭保护或调大时长绕过限制。
-        if (currentCategory == CATEGORY_TEEN) {
-            requireContext().showMinorProtectionVerifyDialog { dispatchSettingClick(item.key) }
+        val kidSetting = item.key in kidSettingKeys
+        if (currentCategory == CATEGORY_TEEN || kidSetting) {
+            requireContext().showMinorProtectionVerifyDialog(immersive = kidSetting) {
+                dispatchSettingClick(item.key)
+            }
         } else {
             dispatchSettingClick(item.key)
         }
@@ -667,6 +672,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             KEY_DM_BLOCK_LOTTERY -> toggle(key)
             // —— 青少年·时间限制 ——
             KEY_KID_FEED -> confirmKidMode()
+            KEY_KID_DAILY_LIMIT, KEY_KID_DAILY_MODE -> showKidDailyChoice(key)
             KEY_MINOR_PROTECTION -> toggle(key) {
                 appSettings.putStringBlocking(key, it)
                 (activity as? MainActivity)?.applyCategoryEntryVisibility()
@@ -725,6 +731,19 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         }
     }
 
+    private fun View.applySettingsPanel() {
+        setBackgroundResource(if (tvLayout) R.drawable.tv_setting_dialog_panel else R.drawable.dialog_background)
+    }
+
+    private fun TextView.applySettingsAction() {
+        if (tvLayout) {
+            setBackgroundResource(R.drawable.tv_setting_dialog_button)
+            setTextColor(context.getColorStateList(R.color.tv_setting_dialog_text))
+        } else {
+            setBackgroundResource(R.drawable.bg_dialog_button)
+        }
+    }
+
     /** 使用技巧弹窗:标题 + 滚动正文 + 关闭按钮;正文过长钳 55% 屏高滚动,焦点在按钮时上下键由弹窗层转发驱动滚动。 */
     private fun showUsageTipsDialog() {
         val context = requireContext()
@@ -743,7 +762,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
+            applySettingsPanel()
             isClickable = true
             isFocusable = false
             isFocusableInTouchMode = false
@@ -800,7 +819,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             isClickable = true
             isFocusable = true
             setOnClickListener { dialog.dismiss() }
-            setBackgroundResource(R.drawable.bg_dialog_button)
+            applySettingsAction()
         }
         root.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -874,7 +893,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         dialog.setCanceledOnTouchOutside(false)
         val root = android.widget.LinearLayout(requireContext()).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
+            applySettingsPanel()
         }
         val titleView = ScaledTextView(requireContext()).apply {
             text = getString(R.string.x5_downloading_title)
@@ -917,7 +936,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
             setPadding(resources.getDimensionPixelSize(R.dimen.px16), px14, resources.getDimensionPixelSize(R.dimen.px16), px14)
             isClickable = true; isFocusable = true
-            setBackgroundResource(R.drawable.bg_dialog_button)
+            applySettingsAction()
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1007,14 +1026,43 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     private fun confirmKidMode() {
-        KidTimeRule.current().confirm(requireContext(), complete = { title ->
+        KidTimeRule.current(KidDailyPolicy.read(appSettings)).confirm(requireContext(), complete = { title ->
             val key = if (title == R.string.watch_time_limit) KEY_WATCH_TIME_LIMIT else KEY_REST_TIME_LIMIT
             showTeenTimeChoiceDialog(key, ::confirmKidMode)
         }) { com.mytvb.feature.kids.KidMode.switch(requireActivity(), enabled = true) }
     }
 
-    private fun refreshKidRule() {
-        itemOf(KEY_KID_FEED)?.description = KidTimeRule.current().description(requireContext())
+    private fun dailyLabel(key: String, policy: KidDailyPolicy): String = when (key) {
+        KEY_KID_DAILY_LIMIT -> if (policy.limitMinutes > 0) {
+            getString(R.string.setting_minutes_format, policy.limitMinutes)
+        } else {
+            getString(R.string.setting_value_unlimited)
+        }
+        KEY_KID_DAILY_MODE -> getString(
+            if (policy.countAll) R.string.kid_daily_count_all else R.string.kid_daily_playing_only
+        )
+        else -> error("Unknown daily setting: $key")
+    }
+
+    private fun showKidDailyChoice(key: String) {
+        val item = itemOf(key) ?: return
+        val current = KidDailyPolicy.read(appSettings)
+        val options = current.choicesFor(key)
+        val labels = options.map { dailyLabel(key, it) }.toTypedArray()
+        showChoiceDialog(item.title, dailyLabel(key, current), labels) { selected ->
+            val policy = options.getOrNull(labels.indexOf(selected)) ?: return@showChoiceDialog
+            // 改每日规则只保存策略，不清空今日累计或定时休息的进度。
+            policy.save(appSettings)
+            refreshKidRule(policy)
+            refreshItem(key)
+            AppToast.show(requireContext(), getString(R.string.toast_setting_value_format, item.title, selected))
+        }
+    }
+
+    private fun refreshKidRule(daily: KidDailyPolicy = KidDailyPolicy.read(appSettings)) {
+        itemOf(KEY_KID_DAILY_LIMIT)?.info = dailyLabel(KEY_KID_DAILY_LIMIT, daily)
+        itemOf(KEY_KID_DAILY_MODE)?.info = dailyLabel(KEY_KID_DAILY_MODE, daily)
+        itemOf(KEY_KID_FEED)?.description = KidTimeRule.current(daily).summary(requireContext())
         refreshItem(KEY_KID_FEED)
     }
 
@@ -1129,6 +1177,11 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     override fun onDestroyView() {
+        categorySwitch.cancel()
+        ++categorySwitchVersion
+        ++firstItemFocusToken
+        pendingFocusAfterLanding = false
+        binding.recyclerViewSetting.animate().cancel()
         super.onDestroyView()
         // updateScope 只承载检查更新请求；下载 job 已归 UpdateFlowDialog 自有应用级
         // scope，离开设置页不中断下载（进度弹窗转后台同理）
@@ -1465,6 +1518,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         ) { selected ->
             val index = options.indexOf(selected).coerceAtLeast(0)
             val tag = UI_LANGUAGE_TAGS[index]
+            com.mytvb.core.common.settings.PortableSettings.open(requireContext())
+                .edit().putString("ui_language", tag).apply()
             AppCompatDelegate.setApplicationLocales(
                 if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList()
                 else LocaleListCompat.forLanguageTags(tag)
@@ -1576,7 +1631,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         DialogWindowFit.overlay(
             dialog,
             layoutInflater.inflate(R.layout.dialog_ui_text_scale, null),
-            resources.getDimensionPixelSize(R.dimen.px800),
+            resources.getDimensionPixelSize(if (tvLayout) R.dimen.px935 else R.dimen.px800),
             heightPx = resources.getDimensionPixelSize(R.dimen.px740),
             tag = "uiTextScale"
         )
@@ -1769,14 +1824,14 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             }
             if (pendingFocusAfterLanding && settledListVersion == listVersion) {
                 pendingFocusAfterLanding = false
+                val token = firstItemFocusToken
                 recyclerView.post {
-                    if (isAdded && view != null) {
-                        focusFirstSettingItem()
-                    }
+                    if (isAdded && recyclerView.isShown && token == firstItemFocusToken &&
+                        version == listVersion) focusSettingItem()
                 }
             }
         }
-        if (!animate) {
+        if (!animate || tvLayout) {
             adapter.setData(rows, onLanded)
             recyclerView.alpha = 1f
             recyclerView.translationY = 0f
@@ -1813,18 +1868,25 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
     }
 
     private fun requestInitialCategoryFocus() {
-        if (!shouldRequestInitialCategoryFocus) {
-            return
-        }
-        binding.buttonSettingQuick.post {
-            if (!isAdded || !shouldRequestInitialCategoryFocus) {
-                return@post
+        if (!shouldRequestInitialCategoryFocus) return
+        val initial = currentCategory
+        val button = categoryButtonOf(initial)
+        button.doOnPreDraw {
+            if (!isVisible || !shouldRequestInitialCategoryFocus || !button.isShown) return@doOnPreDraw
+            if (initial != currentCategory) {
+                shouldRequestInitialCategoryFocus = false
+                return@doOnPreDraw
             }
-            // 从常用首项起步，第六项只需五次下键加确认。
-            if (currentCategory == CATEGORY_QUICK && !focusFirstSettingItem()) {
-                binding.buttonSettingQuick.requestFocus()
+            // 新进入电视设置时留在分类栏。仅重建前确实选中过设置项时恢复该行。
+            val key = restoredItemKey
+            if (tvLayout && key == null) {
+                if (!button.requestEntryFocus()) return@doOnPreDraw
+                button.requestRectangleOnScreen(android.graphics.Rect(0, 0, button.width, button.height), true)
+            } else if (!focusSettingItem(key)) {
+                button.requestFocus()
             }
             shouldRequestInitialCategoryFocus = false
+            restoredItemKey = null
         }
     }
 
@@ -1862,7 +1924,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         val now = System.currentTimeMillis()
         val tokenCookie = cookieManager.getCookie("x-bili-gaia-vtoken")
         val tokenOk = tokenCookie != null && tokenCookie.expiresAt > now
-        val voucherOk = !appSettings.getCachedString(KEY_GAIA_VGATE_V_VOUCHER).isNullOrBlank()
+        val voucherOk = !NetworkManager.voucher().isNullOrBlank()
         return when {
             tokenOk -> getString(R.string.risk_status_passed)
             voucherOk -> getString(R.string.risk_status_pending)
@@ -1881,8 +1943,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
                 "x-bili-gaia-vtoken=$gaiaVtoken; domain=bilibili.com; path=/; secure; expires=$expiresAt"
             )
         )
-        appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER, null)
-        appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS, null)
+        NetworkManager.saveVoucher(null)
         updateRiskControlStatus()
         AppToast.show(requireContext(), getString(R.string.verify_success))
     }
@@ -1893,9 +1954,9 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         val tokenOk = tokenCookie != null && tokenCookie.expiresAt > now
         val expiresAt = tokenCookie?.expiresAt ?: -1L
 
-        val vVoucher = appSettings.getCachedString(KEY_GAIA_VGATE_V_VOUCHER).orEmpty().trim()
+        val vVoucher = NetworkManager.voucher().orEmpty().trim()
         val hasVoucher = vVoucher.isNotBlank()
-        val savedAt = appSettings.getCachedString(KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS)?.toLongOrNull() ?: -1L
+        val savedAt = NetworkManager.voucherSavedAt()
 
         val msg = buildString {
             append(getString(R.string.risk_dialog_desc))
@@ -1931,7 +1992,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
         val root = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
+            applySettingsPanel()
             isClickable = true
             isFocusable = false
             isFocusableInTouchMode = false
@@ -2003,7 +2064,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
                         }
                     }
                 }
-                setBackgroundResource(R.drawable.bg_dialog_button)
+                applySettingsAction()
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(px10, 0, px10, 0)
             })
@@ -2168,7 +2229,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         val root = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundResource(R.drawable.dialog_background)
+            applySettingsPanel()
         }
 
         root.addView(ScaledTextView(requireContext()).apply {
@@ -2232,9 +2293,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
     private fun showGaiaVgateVoucherDialog() {
         fun save(value: String?) {
-            val timestamp = if (value == null) null else System.currentTimeMillis().toString()
-            appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER, value)
-            appSettings.putStringBlocking(KEY_GAIA_VGATE_V_VOUCHER_SAVED_AT_MS, timestamp)
+            NetworkManager.saveVoucher(value)
             updateRiskControlStatus()
             val message = if (value == null) R.string.voucher_cleared else R.string.voucher_saved_toast
             AppToast.show(requireContext(), getString(message))
@@ -2244,7 +2303,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             title = R.string.edit_voucher_title,
             hint = R.string.voucher_hint,
             reset = R.string.clear,
-            initial = appSettings.getCachedString(KEY_GAIA_VGATE_V_VOUCHER).orEmpty(),
+            initial = NetworkManager.voucher().orEmpty(),
             onReset = { save(null) }
         ) { value ->
             save(value.ifBlank { null })
@@ -2260,7 +2319,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
     internal fun createExtraSpaceLayoutManager(
         extraLayoutSpacePx: Int,
-        leftFocusTarget: (() -> View?)? = null
+        categoryTarget: (() -> View?)? = null
     ): LinearLayoutManager {
         return object : LinearLayoutManager(requireContext()) {
             override fun calculateExtraLayoutSpace(
@@ -2273,11 +2332,14 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
 
             // 列表首尾按上/下键时焦点留在原地，不回退到全局搜索甩到列表外
             override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
-                // 设置页列表：任意条目按左键统一回到当前分类对应的左侧按钮
-                if (direction == View.FOCUS_LEFT) {
-                    leftFocusTarget?.invoke()?.let { return it }
-                }
                 val position = itemLayoutPosition(focused)
+                if (categoryTarget != null) {
+                    if (direction == View.FOCUS_LEFT ||
+                        (tvLayout && direction == View.FOCUS_UP && position != RecyclerView.NO_POSITION &&
+                            position == adapter.currentList.settingPosition())
+                    ) return categoryTarget()
+                    if (tvLayout && direction == View.FOCUS_RIGHT) return focused
+                }
                 if (position != RecyclerView.NO_POSITION) {
                     if (direction == View.FOCUS_UP && position == 0) {
                         return focused

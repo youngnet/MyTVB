@@ -44,6 +44,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.mytvb.R
+import com.mytvb.feature.player.sleep.VideoSleepTimer
+import com.mytvb.core.ui.base.UiOrientation
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.model.dm.DmMaskRepository
 import com.mytvb.model.dm.DmModel
@@ -64,6 +66,7 @@ import com.mytvb.feature.player.danmaku.common.DanmakuController
 import com.mytvb.feature.player.danmaku.common.LiveDanmakuController
 import com.mytvb.feature.player.DanmakuFilterContext
 import com.mytvb.feature.player.ZeroFrameSimStub
+import com.mytvb.feature.player.interaction.InteractionOverlayView
 import com.mytvb.feature.player.sponsor.SponsorSegment
 import com.mytvb.feature.player.viewpoint.NormalizedViewPointSegment
 import com.mytvb.feature.player.viewpoint.ViewPointSegments
@@ -154,7 +157,41 @@ class MyPlayerView @JvmOverloads constructor(
     fun getVideoSurfaceView(): View? = videoSurfaceView
 
     private var controller: MyPlayerControlView? = null
+    private var controlStyle = PlayerControlStyle.STANDARD
+    internal val tvVodControls get() = controlStyle == PlayerControlStyle.TV_VOD
+    private val tvControls get() = controlStyle != PlayerControlStyle.STANDARD
+    private var hasVideoQualities = false
+    private var selectedVideoQuality: VideoQuality? = null
+    private var liveQualityLabel: String? = null
+    private var liveLineIndex = 0
+
+    /** 在控制栏首次创建前选择外观。点播预览、进度操作仍只在点播页启用。 */
+    internal fun enableTvVodControls(kids: Boolean = false) {
+        configureTvControls(PlayerControlStyle.TV_VOD, kids)
+    }
+
+    internal fun enableTvLiveControls() {
+        configureTvControls(PlayerControlStyle.TV_LIVE, kids = false)
+    }
+
+    private fun configureTvControls(style: PlayerControlStyle, kids: Boolean) {
+        controlStyle = if (UiOrientation.isPortraitMode() || UiOrientation.isPortraitScreen(resources)) {
+            PlayerControlStyle.STANDARD
+        } else style
+        settingView?.configureMenus(tvControls, kids)
+    }
+
     private var settingView: MyPlayerSettingView? = null
+    private var videoSleep: VideoSleepTimer? = null
+
+    internal fun setSleepTimer(sleep: VideoSleepTimer) {
+        videoSleep = sleep
+        settingView?.setSleepTimer(sleep.timer)
+    }
+
+    internal fun refreshSleepTimer() {
+        settingView?.refreshSleepTimer()
+    }
     private var seekOverlayView: SeekOverlayView? = null
     private var dmkMaskHost: DanmakuMaskHostLayout? = null
     private var pauseIndicatorView: View? = null
@@ -180,7 +217,7 @@ class MyPlayerView @JvmOverloads constructor(
 
     private var controllerVisibilityListener: ControllerVisibilityListener? = null
     var douyinModeKeyListener: DouyinModeKeyListener? = null
-    private var pendingTitle: String? = null
+    private var pendingTitle: CharSequence? = null
     private var pendingSubTitle: String? = null
     private var pendingLiveDuration: String? = null
     private var pendingPlayerSettingChangeListener: OnPlayerSettingChange? = null
@@ -230,6 +267,8 @@ class MyPlayerView @JvmOverloads constructor(
     private var douyinGestureCommittedTransition = false
     private var douyinTouchStartedInInteractiveArea = false
     private var douyinFirstFrameWaitRegistered = false
+    private var douyinTransitionTimeout: Runnable? = null
+    private var restoreLayersOnFirstFrame = false
 
     /** 提交阈值：屏高 12%（红果/直播/CCTV点播滑动切换同款公式）。 */
     private val douyinCommitThresholdPx by lazy {
@@ -313,20 +352,21 @@ class MyPlayerView @JvmOverloads constructor(
         return (SystemClock.elapsedRealtime() - base)
             .coerceIn(0L, Int.MAX_VALUE.toLong())
     }
-    private val uiFrameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNs: Long) {
-            val lastFrameTimeNs = lastUiFrameTimeNs
-            if (lastFrameTimeNs > 0L && player?.isPlaying == true) {
-                val intervalMs = (frameTimeNs - lastFrameTimeNs) / 1_000_000L
-                if (intervalMs >= 40L) {
-                    AppLog.w("PlaybackPerf", "ui_frame_jank interval=${intervalMs}ms")
-                }
-            }
-            lastUiFrameTimeNs = frameTimeNs
-            if (uiFrameMonitorStarted) {
-                Choreographer.getInstance().postFrameCallback(this)
-            }
+    private val uiFrameCallback = Choreographer.FrameCallback(::recordUiFrame)
+
+    private fun recordUiFrame(frameTimeNs: Long) {
+        if (!uiFrameMonitorStarted) return
+        if (!AppLog.isEnabled) {
+            stopUiFrameMonitor()
+            return
         }
+        val last = lastUiFrameTimeNs
+        lastUiFrameTimeNs = frameTimeNs
+        if (last > 0L && frameTimeNs - last >= 40_000_000L) {
+            val intervalMs = (frameTimeNs - last) / 1_000_000L
+            AppLog.w("PlaybackPerf", "ui_frame_jank interval=${intervalMs}ms")
+        }
+        Choreographer.getInstance().postFrameCallback(uiFrameCallback)
     }
     private var downTouchX = 0f
     private var downTouchY = 0f
@@ -520,6 +560,7 @@ class MyPlayerView @JvmOverloads constructor(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            syncUiFrameMonitor()
             // 长按临时倍速期间播放被中断（暂停/结束），立即还原原速，避免卡在加速态
             if (!isPlaying) {
                 cancelOkLongPressSpeed()
@@ -592,6 +633,7 @@ class MyPlayerView @JvmOverloads constructor(
                     }
                 }
                 ?.start()
+            finishFirstFrameEffects()
             renderEventListener?.onRenderedFirstFrame()
         }
     }
@@ -649,7 +691,20 @@ class MyPlayerView @JvmOverloads constructor(
         val startMs = SystemClock.elapsedRealtime()
         val placeholder: View? = findViewById(R.id.exo_controller_placeholder)
         placeholder?.let { ph ->
-            val newController = MyPlayerControlView(context)
+            val newController = MyPlayerControlView(context, controlStyle = controlStyle)
+            if (tvVodControls) {
+                newController.onVideoQualityClick = {
+                    newController.rememberVideoQualityTarget()
+                    settingView?.showVideoQualityMenu()
+                }
+                newController.onTvScrubPreview = { positionMs ->
+                    if (positionMs == null) {
+                        hideTimelineThumbPreviewNow()
+                    } else {
+                        showTimelineThumbPreview(positionMs, player?.duration ?: 0L)
+                    }
+                }
+            }
             newController.id = R.id.exo_controller
             newController.layoutParams = ph.layoutParams
             newController.descendantFocusability = FOCUS_AFTER_DESCENDANTS
@@ -716,6 +771,8 @@ class MyPlayerView @JvmOverloads constructor(
         pendingScSwitchEnabled?.let(target::scSwitchButtonChange)
         pendingMirrorVisible?.let(target::showHideMirrorButton)
         pendingPlaySpeedButtonVisible?.let(target::showHidePlaySpeedButton)
+        target.updateVideoQualityShortcut(hasVideoQualities, selectedVideoQuality)
+        target.updateLiveShortcuts(liveQualityLabel, liveLineIndex)
         pendingNextPreviousVisible?.let { (prevShow, nextShow) -> target.showHideNextPrevious(prevShow, nextShow) }
         pendingFfReVisible?.let(target::showHideFfRe)
         pendingEpisodeButtonVisible?.let(target::showHideEpisodeButton)
@@ -741,6 +798,17 @@ class MyPlayerView @JvmOverloads constructor(
         target.dmEnableButtonChange(settingView?.getDmEnable() ?: true)
     }
 
+    private fun focusedControlForLog(): String {
+        val focus = findFocus() ?: return "none"
+        val id = focus.id
+        val name = if (id == View.NO_ID) "no-id" else try {
+            resources.getResourceEntryName(id)
+        } catch (_: android.content.res.Resources.NotFoundException) {
+            id.toString() // 动态创建的控件可能使用 View.generateViewId()
+        }
+        return "${focus.javaClass.simpleName}#$name"
+    }
+
     private fun setupSettingView() {
         settingView = findViewById(R.id.setting_view)
         settingView?.setOnPlayerSettingChange(pendingPlayerSettingChangeListener)
@@ -751,21 +819,18 @@ class MyPlayerView @JvmOverloads constructor(
             } else if (controller?.isFullyVisible() == true) {
                 // 主恢复在 onHideAnimationStart（GONE 前焦点已就位）；这里幂等
                 // 补一次 + 复位自动隐藏计时（issue#140 两段跳变修复）
-                val before = findViewById<View>(android.R.id.content)?.findFocus()
+                val before = if (AppLog.isEnabled) focusedControlForLog() else null
                 controller?.restoreRememberedFocus()
-                val after = findViewById<View>(android.R.id.content)?.findFocus()
-                AppLog.d("SettingFocus", "goneCb: before=${before?.javaClass?.simpleName}#${before?.id?.let { resources.getResourceEntryName(it) }} after=${after?.javaClass?.simpleName}#${after?.id?.let { resources.getResourceEntryName(it) }}")
+                AppLog.d("SettingFocus") { "goneCb: before=$before after=${focusedControlForLog()}" }
                 controller?.resetHideCallbacks()
             }
         }
         settingView?.setOnHideAnimationStartListener {
-            val before = findViewById<View>(android.R.id.content)?.findFocus()
-            AppLog.d("SettingFocus", "hideStart: focused=${before?.javaClass?.simpleName}#${before?.id?.let { resources.getResourceEntryName(it) }}")
+            AppLog.d("SettingFocus") { "hideStart: focused=${focusedControlForLog()}" }
             if (controller?.isFullyVisible() != false) {
                 controller?.restoreRememberedFocus()
             }
-            val after = findViewById<View>(android.R.id.content)?.findFocus()
-            AppLog.d("SettingFocus", "hideStart restored: focused=${after?.javaClass?.simpleName}#${after?.id?.let { resources.getResourceEntryName(it) }}")
+            AppLog.d("SettingFocus") { "hideStart restored: focused=${focusedControlForLog()}" }
         }
         settingView?.setOnPlayerSettingInnerChange(object : OnPlayerSettingInnerChange {
             override fun onAspectRatioChange(ratio: Int) {
@@ -874,6 +939,7 @@ class MyPlayerView @JvmOverloads constructor(
 
     fun setPlayer(player: ExoPlayer?) {
         val previousPlayer = this.player
+        if (previousPlayer != null && previousPlayer !== player) clearFirstFrameEffects()
         previousPlayer?.removeListener(componentListener)
         when (val surfaceView = videoSurfaceView) {
             is SurfaceView -> previousPlayer?.clearVideoSurfaceView(surfaceView)
@@ -883,6 +949,7 @@ class MyPlayerView @JvmOverloads constructor(
             closeShutter()
         }
         this.player = player
+        syncUiFrameMonitor()
         updateVideoFrameRateStrategy(buildDanmakuSettingsSnapshot().enabled)
         player?.addListener(componentListener)
         // player 切换会带来新的播放参数，立即同步当前速度，避免 mask 在拿到首个
@@ -907,19 +974,20 @@ class MyPlayerView @JvmOverloads constructor(
         updateErrorMessage()
     }
 
-    /**
-     * 监听下一次视频首帧渲染，触发后自动移除监听。
-     * 用于抖音模式切换动画：等新视频首帧就绪后再滑出遮罩。
-     */
-    fun observeNextFirstFrame(onFirstFrame: () -> Unit) {
-        val p = player ?: run { onFirstFrame(); return }
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                p.removeListener(this)
-                onFirstFrame()
-            }
+    // 复用页面自身的首帧通知。共享播放器不能在切换取消后继续持有旧页面。
+    internal fun finishFirstFrameEffects() {
+        if (douyinFirstFrameWaitRegistered) cancelDouyinPageTransition()
+        if (restoreLayersOnFirstFrame) {
+            restoreLayersOnFirstFrame = false
+            restoreOverlayZOrder()
         }
-        p.addListener(listener)
+    }
+
+    private fun clearFirstFrameEffects() {
+        restoreLayersOnFirstFrame = false
+        if (douyinTransitionRunning || isDouyinDragging || douyinTransitionTimeout != null) {
+            cancelDouyinPageTransition()
+        }
     }
 
     private fun closeShutter() {
@@ -1150,6 +1218,14 @@ class MyPlayerView @JvmOverloads constructor(
         controller?.hide()
     }
 
+    internal fun backFromControls() {
+        if (controller?.dismissTvOverflow() != true) hideController()
+    }
+
+    internal fun backFromSettings() {
+        if (tvControls) settingView?.onBack() else showHideSettingView(false)
+    }
+
     fun getController(): MyPlayerControlView? = controller
 
     fun showController() {
@@ -1307,6 +1383,7 @@ class MyPlayerView @JvmOverloads constructor(
             endHoldPlaybackFreeze()
             controller?.cancelSeekPreview()
             seekOverlayView?.cancelSwipeSeek()
+            hideTimelineThumbPreviewNow()
             controller?.exitSeekProgressOnly()
         }
         return null
@@ -1472,12 +1549,14 @@ class MyPlayerView @JvmOverloads constructor(
 
     /** 加速角标文案：原速 1x 显示"2x"；原速非 1x 显示"2x1.5x"（在原速上再×2）。 */
     private fun acceleratedSpeedBadgeText(): String {
+        if (tvVodControls) return formatTvSpeed(okLongPressOriginalSpeed * okLongPressSpeedMultiplier)
         if (okLongPressOriginalSpeed == 1f) return "2x"
         return "2x${formatSpeedBadgeText(okLongPressOriginalSpeed)}"
     }
 
     /** 档位文案：整数倍速显示"2x"，小数档显示"1.25x"。 */
     private fun formatSpeedBadgeText(speed: Float): String {
+        if (tvVodControls) return formatTvSpeed(speed)
         val rounded = kotlin.math.round(speed * 100f) / 100f
         return if (rounded % 1f == 0f) "${rounded.toInt()}x" else "${rounded}x"
     }
@@ -1515,29 +1594,33 @@ class MyPlayerView @JvmOverloads constructor(
         }
     }
 
-    /** 样式对齐控制栏顶栏时钟（text_clock：clockPillTextSize 粗体白字+胶囊底板），位置同右上角，格式走系统默认。 */
+    /** 常驻时钟与对应控制栏共用字号和位置，唤起控件时不跳动。 */
     private fun createAlwaysOnClock(): TextClock {
         val clock = TextClock(context).apply {
             setTextSize(
                 android.util.TypedValue.COMPLEX_UNIT_PX,
-                resources.getDimension(R.dimen.clockPillTextSize)
+                resources.getDimension(if (tvControls) R.dimen.px32 else R.dimen.clockPillTextSize)
             )
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            // 胶囊底板（clock_pill_on_video）+ 内边距，与布局里各时钟同款；底板已给对比度不再加文字阴影
-            setBackgroundResource(R.drawable.clock_pill_on_video)
-            val padH = resources.getDimensionPixelSize(R.dimen.clockPillPaddingH)
-            val padV = resources.getDimensionPixelSize(R.dimen.clockPillPaddingV)
-            setPadding(padH, padV, padH, padV)
+            if (tvControls) {
+                gravity = Gravity.CENTER_VERTICAL
+                setShadowLayer(5f, 0f, 0f, 0xAA000000.toInt())
+            } else {
+                setBackgroundResource(R.drawable.clock_pill_on_video)
+                val padH = resources.getDimensionPixelSize(R.dimen.clockPillPaddingH)
+                val padV = resources.getDimensionPixelSize(R.dimen.clockPillPaddingV)
+                setPadding(padH, padV, padH, padV)
+            }
             visibility = GONE
         }
         addView(
             clock,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.TOP or Gravity.END
-                // 对齐 my_player_control_view.xml 顶栏时钟：top = px10 + px8 = px18，end = px30 + px20 = px50
-                topMargin = resources.getDimensionPixelSize(R.dimen.px18)
-                marginEnd = resources.getDimensionPixelSize(R.dimen.px50)
+                if (tvControls) height = resources.getDimensionPixelSize(R.dimen.px76)
+                topMargin = resources.getDimensionPixelSize(if (tvControls) R.dimen.px52 else R.dimen.px18)
+                marginEnd = resources.getDimensionPixelSize(if (tvControls) R.dimen.px96 else R.dimen.px50)
             }
         )
         restoreOverlayZOrder()
@@ -1546,18 +1629,17 @@ class MyPlayerView @JvmOverloads constructor(
 
     private fun createSpeedBadge(): TextView {
         val badge = AppCompatTextView(context).apply {
-            text = "2x"
             setTextColor(Color.WHITE)
             setTextSize(
                 android.util.TypedValue.COMPLEX_UNIT_PX,
                 resources.getDimension(R.dimen.px34)
             )
             gravity = Gravity.CENTER
-            val padHorizontal = dp(10)
-            val padVertical = dp(4)
+            val padHorizontal = dp(if (tvVodControls) 24 else 10)
+            val padVertical = dp(if (tvVodControls) 10 else 4)
             setPadding(padHorizontal, padVertical, padHorizontal, padVertical)
             background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(if (tvVodControls) 40 else 6).toFloat()
                 setColor(0xB3000000.toInt())
             }
             visibility = GONE
@@ -1565,9 +1647,14 @@ class MyPlayerView @JvmOverloads constructor(
         addView(
             badge,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.BOTTOM or Gravity.END
-                bottomMargin = dp(16)
-                marginEnd = dp(16)
+                if (tvVodControls) {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(60)
+                } else {
+                    gravity = Gravity.BOTTOM or Gravity.END
+                    bottomMargin = dp(16)
+                    marginEnd = dp(16)
+                }
             }
         )
         return badge
@@ -1625,7 +1712,7 @@ class MyPlayerView @JvmOverloads constructor(
             }
             return true
         }
-        // 对齐 blbl：控制栏可见时 UP 显式聚焦进度条（blbl UP = focusSeekBar）。
+        // 控制栏可见时显式处理上键。点播聚焦进度条，电视横屏直播聚焦左上角返回。
         // 不依赖系统焦点导航——控制栏淡入/布局变化时 FocusFinder 会把 UP 导到
         // 别的按钮上，进度条聚焦不稳定，长按/点按的 timebar 路径随之失效。
         if (controllerVisible
@@ -1635,7 +1722,7 @@ class MyPlayerView @JvmOverloads constructor(
         ) {
             val focused = findFocus()
             if (focused == null || isViewDescendant(focused)) {
-                controller?.requestTimeBarFocus()
+                controller?.requestFocusAboveButtons()
                 return true
             }
         }
@@ -1876,7 +1963,7 @@ class MyPlayerView @JvmOverloads constructor(
     private fun endHoldPlaybackFreeze(): Boolean {
         if (!holdPlaybackFrozen) return false
         holdPlaybackFrozen = false
-        val shouldResume = holdPlaybackWasPlaying
+        val shouldResume = holdPlaybackWasPlaying && videoSleep?.allowAutomaticPlay() != false
         holdPlaybackWasPlaying = false
         if (shouldResume) {
             player?.play()
@@ -1922,16 +2009,17 @@ class MyPlayerView @JvmOverloads constructor(
             .coerceIn(0L, com.mytvb.feature.player.SeekSession.seekUpperBoundMs(duration))
 
         controller?.beginSeekPreview(targetMs)
-        showTimelineThumbPreview(targetMs, duration)
+        val hasTimeLabel = showTimelineThumbPreview(targetMs, duration, targetMs - tapAccumulateBaseMs)
         val seekSeconds = kotlin.math.abs(tapAccumulateDeltaMs / 1000L).toInt().coerceAtLeast(1)
-        // blbl smartSeek：中央只有"快进 Xs"文字提示，缩略图由跟随浮窗展示
+        // 横屏点播把累积秒数放到目标时间旁，避免中央再叠一组大箭头。
         ensureSeekOverlay("tap_seek")?.showSwipeSeek(
             targetPositionMs = targetMs,
             durationMs = duration,
             deltaMs = tapAccumulateDeltaMs,
             showBottomProgress = false,
             showThumbnails = false,
-            seekSeconds = seekSeconds
+            seekSeconds = seekSeconds,
+            showCenterIndicator = !hasTimeLabel
         )
 
         val commitRunnable = Runnable {
@@ -2179,24 +2267,26 @@ class MyPlayerView @JvmOverloads constructor(
 
     private fun ensureTimelineThumbPreview(): TimelineThumbPreviewView {
         timelineThumbPreview?.let { return it }
-        val preview = TimelineThumbPreviewView(context)
+        val preview = TimelineThumbPreviewView(context, tvPreview = tvVodControls)
         addView(
             preview,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         )
-        preview.translationZ = 3f
+        // 横屏预览在控制栏遮罩 (5) 之上、设置面板 (8) 之下。
+        preview.translationZ = if (tvVodControls) 6.5f else 3f
         pendingSeekPreviewSnapshot?.let { preview.setSnapshot(it) }
         timelineThumbPreview = preview
         return preview
     }
 
-    /** 把缩略图浮窗定位到进度条上方、水平跟随预览位置（blbl positionVideoShotPreviewX 语义）。 */
-    private fun showTimelineThumbPreview(positionMs: Long, durationMs: Long) {
-        val controllerRef = controller ?: return
-        if (!controllerRef.getTimeBarTrackBounds(timelineTrackBounds)) return
+    /** 返回浮窗是否已包含时间，便于未完成布局时保留原有中央提示。 */
+    private fun showTimelineThumbPreview(positionMs: Long, durationMs: Long, deltaMs: Long = 0L): Boolean {
+        val controllerRef = controller ?: return false
+        if (!controllerRef.getTimeBarTrackBounds(timelineTrackBounds)) return false
         getLocationInWindow(timelineHostLoc)
         timelineTrackBounds.offset(-timelineHostLoc[0], -timelineHostLoc[1])
-        ensureTimelineThumbPreview().show(positionMs, durationMs, timelineTrackBounds)
+        ensureTimelineThumbPreview().show(positionMs, durationMs, timelineTrackBounds, deltaMs)
+        return tvVodControls && durationMs > 0
     }
 
     private fun hideTimelineThumbPreviewNow() {
@@ -2329,16 +2419,10 @@ class MyPlayerView @JvmOverloads constructor(
                 DouyinSwipeDirection.Previous -> douyinModeKeyListener?.onDouyinNavigatePrevious() == true
             }
             if (!handled) {
-                resetDouyinVisualState()
-                douyinTransitionRunning = false
+                cancelDouyinPageTransition()
                 return@animateDouyinLayers
             }
-            postDelayed({
-                if (douyinTransitionRunning) {
-                    resetDouyinVisualState()
-                    douyinTransitionRunning = false
-                }
-            }, 3000)
+            scheduleDouyinTransitionTimeout()
         }
     }
 
@@ -2371,14 +2455,21 @@ class MyPlayerView @JvmOverloads constructor(
             durationMs = douyinAnimationDurationMs
         ) {
             onReady()
-            postDelayed({
-                if (douyinTransitionRunning) {
-                    resetDouyinVisualState()
-                    douyinTransitionRunning = false
-                }
-            }, 3000)
+            scheduleDouyinTransitionTimeout()
         }
         return true
+    }
+
+    private fun scheduleDouyinTransitionTimeout() {
+        if (!douyinTransitionRunning) return
+        douyinTransitionTimeout?.let(::removeCallbacks)
+        val timeout = object : Runnable {
+            override fun run() {
+                if (douyinTransitionTimeout === this) cancelDouyinPageTransition()
+            }
+        }
+        douyinTransitionTimeout = timeout
+        postDelayed(timeout, 3_000L)
     }
 
     fun consumeDouyinGestureTransition(): Boolean {
@@ -2390,10 +2481,7 @@ class MyPlayerView @JvmOverloads constructor(
     fun awaitDouyinPageTransitionFirstFrame() {
         if (!douyinTransitionRunning || douyinFirstFrameWaitRegistered) return
         douyinFirstFrameWaitRegistered = true
-        observeNextFirstFrame {
-            resetDouyinVisualState()
-            douyinTransitionRunning = false
-        }
+        if (player == null) finishFirstFrameEffects()
     }
 
     fun cancelDouyinPageTransition() {
@@ -2436,6 +2524,8 @@ class MyPlayerView @JvmOverloads constructor(
     }
 
     private fun resetDouyinVisualState() {
+        douyinTransitionTimeout?.let(::removeCallbacks)
+        douyinTransitionTimeout = null
         parent?.requestDisallowInterceptTouchEvent(false)
         contentFrame?.animate()?.cancel()
         dmkMaskHost?.animate()?.cancel()
@@ -2620,7 +2710,7 @@ class MyPlayerView @JvmOverloads constructor(
         dmkMaskHost?.invalidate()
     }
 
-    fun setTitle(title: String?) {
+    fun setTitle(title: CharSequence?) {
         pendingTitle = title
         controller?.setTitle(title)
     }
@@ -2693,6 +2783,8 @@ class MyPlayerView @JvmOverloads constructor(
 
     fun setQualities(qualities: List<VideoQuality>) {
         settingView?.setVideoQualities(qualities)
+        hasVideoQualities = qualities.isNotEmpty()
+        controller?.updateVideoQualityShortcut(hasVideoQualities, selectedVideoQuality)
     }
 
     fun setLiveQualities(qualities: List<LiveQualityInfo>) {
@@ -2703,12 +2795,16 @@ class MyPlayerView @JvmOverloads constructor(
         settingView?.setSubtitles(models)
     }
 
-    fun selectQuality(quality: VideoQuality) {
-        settingView?.setCurrentVideoQuality(quality)
+    fun selectQuality(quality: VideoQuality?) {
+        if (quality != null) settingView?.setCurrentVideoQuality(quality)
+        selectedVideoQuality = quality
+        controller?.updateVideoQualityShortcut(hasVideoQualities, quality)
     }
 
-    fun selectLiveQuality(qn: Int) {
-        settingView?.selectLiveQuality(qn)
+    fun selectLiveQuality(quality: LiveQualityInfo) {
+        settingView?.selectLiveQuality(quality.qn)
+        liveQualityLabel = quality.desc
+        controller?.updateLiveShortcuts(liveQualityLabel, liveLineIndex)
     }
 
     fun showLiveQualityMenu() {
@@ -2718,10 +2814,14 @@ class MyPlayerView @JvmOverloads constructor(
 
     fun setLiveLines(lines: List<LiveLineInfo>, selectedIndex: Int) {
         settingView?.setLiveLines(lines, selectedIndex)
+        liveLineIndex = selectedIndex.takeIf { it in lines.indices } ?: 0
+        controller?.updateLiveShortcuts(liveQualityLabel, liveLineIndex)
     }
 
     fun selectLiveLine(index: Int) {
         settingView?.selectLiveLine(index)
+        liveLineIndex = index
+        controller?.updateLiveShortcuts(liveQualityLabel, liveLineIndex)
     }
 
     fun showLiveLineMenu() {
@@ -2799,7 +2899,7 @@ class MyPlayerView @JvmOverloads constructor(
             // show(focusPlayPause=true) 会 post 把焦点抢给播放按钮，覆盖面板关闭
             // 前刚恢复到原按钮的焦点（issue#140 两段跳变的真正机制），这里显示
             // 时 focusPlayPause=false，焦点交给 hideStart 回调一次性恢复。
-            showController(indefinitely = true, focusPlayPause = false)
+            showController(indefinitely = !tvControls || shouldShowControllerIndefinitely(), focusPlayPause = false)
             controller?.resetHideCallbacks()
         }
         settingView?.showHide(show)
@@ -2901,13 +3001,11 @@ class MyPlayerView @JvmOverloads constructor(
                 if (stateBefore == Player.STATE_READY || stateBefore == Player.STATE_BUFFERING) {
                     currentPlayer.seekTo(pos)
                 }
-                if (wasPlaying) {
+                if (wasPlaying && videoSleep?.allowAutomaticPlay() != false) {
                     currentPlayer.playWhenReady = true
                 }
                 // 出帧后再归位 Z 序，避免切换瞬间弹幕层被新 surface 盖住。
-                observeNextFirstFrame {
-                    restoreOverlayZOrder()
-                }
+                restoreLayersOnFirstFrame = true
                 AppLog.i("PlayerViewMirror", "mirror=true surface=TextureView created bound seekTo=${pos}ms")
             }
 
@@ -3060,10 +3158,12 @@ class MyPlayerView @JvmOverloads constructor(
             }
             alpha = 1f
             visibility = GONE
-            setPadding(dp(10), dp(5), dp(10), dp(5))
+            val h = dp(if (tvVodControls) 24 else 10)
+            val v = dp(if (tvVodControls) 12 else 5)
+            setPadding(h, v, h, v)
             background = GradientDrawable().apply {
-                cornerRadius = dp(2).toFloat()
-                setColor(0xCC111216.toInt())
+                cornerRadius = dp(if (tvVodControls) 44 else 2).toFloat()
+                setColor(if (tvVodControls) 0xEB17202D.toInt() else 0xCC111216.toInt())
             }
         }
         val positionText = ScaledTextView(context).apply {
@@ -3077,7 +3177,7 @@ class MyPlayerView @JvmOverloads constructor(
         }
         val actionText = ScaledTextView(context).apply {
             text = context.getString(R.string.resume_hint_play_from_start)
-            setTextColor(0xFFFF5A9E.toInt())
+            setTextColor(if (tvVodControls) 0xFFD1E1F7.toInt() else 0xFFFF5A9E.toInt())
             setTextSize(
                 android.util.TypedValue.COMPLEX_UNIT_PX,
                 resources.getDimension(R.dimen.px30)
@@ -3098,9 +3198,15 @@ class MyPlayerView @JvmOverloads constructor(
         addView(
             hint,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.START or Gravity.BOTTOM
-                marginStart = dp(RESUME_HINT_MARGIN_START_DP)
-                bottomMargin = dp(RESUME_HINT_MARGIN_BOTTOM_DP)
+                if (tvVodControls) {
+                    gravity = Gravity.TOP or Gravity.START
+                    marginStart = dp(96)
+                    topMargin = dp(158)
+                } else {
+                    gravity = Gravity.START or Gravity.BOTTOM
+                    marginStart = dp(RESUME_HINT_MARGIN_START_DP)
+                    bottomMargin = dp(RESUME_HINT_MARGIN_BOTTOM_DP)
+                }
             }
         )
         resumeHintView = hint
@@ -3110,7 +3216,7 @@ class MyPlayerView @JvmOverloads constructor(
 
     private fun updateResumeHintPosition(animate: Boolean) {
         val hint = resumeHintView ?: return
-        val targetTranslationY = if (controller?.isFullyVisible() == true) {
+        val targetTranslationY = if (!tvVodControls && controller?.isFullyVisible() == true) {
             -dp(RESUME_HINT_CONTROLLER_OFFSET_DP).toFloat()
         } else {
             0f
@@ -3499,10 +3605,21 @@ class MyPlayerView @JvmOverloads constructor(
     }
 
     fun destroy() {
+        findViewById<InteractionOverlayView>(R.id.interaction_view)?.release()
+        clearFirstFrameEffects()
+        resetTapAccumulate()
+        cancelPendingTimebarHoldStart()
+        qualitySwitchingHideRunnable?.let(::removeCallbacks)
+        qualitySwitchingHideRunnable = null
         cancelSeekDiag()
         hideResumeHint()
         controller?.clearVideoSettingChangeListener()
+        // Fragment 也会把实例归还共享池，必须对称解除控制栏自己的监听。
+        controller?.setPlayer(null)
+        seekOverlayView?.setPlayer(null)
+        setSeekPreviewSnapshot(null)
         val currentPlayer = player
+        player = null
         currentPlayer?.removeListener(componentListener)
         when (val surfaceView = videoSurfaceView) {
             is SurfaceView -> currentPlayer?.clearVideoSurfaceView(surfaceView)
@@ -3521,11 +3638,29 @@ class MyPlayerView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startUiFrameMonitor()
+        syncUiFrameMonitor()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        syncUiFrameMonitor()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncUiFrameMonitor()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        // 从设置返回时接收日志开关的变化，无需注册全局监听。
+        if (hasWindowFocus) syncUiFrameMonitor()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        resetTapAccumulate()
+        cancelPendingTimebarHoldStart()
         cancelOkLongPressSpeed()
         cancelPendingHoldStart()
         cancelPendingExitSeekProgressOnly()
@@ -3538,7 +3673,14 @@ class MyPlayerView @JvmOverloads constructor(
         stopUiFrameMonitor()
     }
 
-    private fun startUiFrameMonitor() {
+    private fun syncUiFrameMonitor() {
+        // 采样只用于 PlaybackPerf 日志。暂停、不可见、日志关闭时没有逐帧工作。
+        if (!AppLog.isEnabled || !isAttachedToWindow || windowVisibility != VISIBLE ||
+            !isShown || player?.isPlaying != true
+        ) {
+            stopUiFrameMonitor()
+            return
+        }
         if (uiFrameMonitorStarted) return
         uiFrameMonitorStarted = true
         lastUiFrameTimeNs = 0L
@@ -4036,5 +4178,3 @@ class MyPlayerView @JvmOverloads constructor(
     }
 
 }
-
-

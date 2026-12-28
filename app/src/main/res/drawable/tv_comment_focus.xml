@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <corners android:radius="@dimen/px24" />
+            <solid android:color="?attr/focusFillColor" />
+            <stroke android:width="@dimen/px3" android:color="?android:attr/textColorPrimary" />
+        </shape>
+    </item>
+    <item android:width="@dimen/px6" android:top="@dimen/px28"
+        android:bottom="@dimen/px28" android:gravity="start|fill_vertical">
+        <shape>
+            <corners android:radius="@dimen/px3" />
+            <solid android:color="?android:attr/textColorPrimary" />
+        </shape>
+    </item>
+</layer-list>

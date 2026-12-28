@@ -26,6 +26,7 @@ import com.mytvb.core.ui.base.BaseFragment
 import com.mytvb.core.ui.base.ChoiceDialog
 import com.mytvb.core.ui.base.OnBackPressedHandler
 import com.mytvb.core.ui.base.adaptiveSpanCount
+import com.mytvb.core.ui.base.isPortraitScreen
 import com.mytvb.core.ui.decoration.GridSpacingItemDecoration
 import com.mytvb.core.ui.focus.tv.GridTvFocusStrategy
 import com.mytvb.core.ui.focus.tv.TvListFocusController
@@ -151,7 +152,10 @@ class CctvVodFragment : BaseFragment<FragmentCctvVodBinding>(),
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_DOWN -> focusCategoryRow()
-                KeyEvent.KEYCODE_DPAD_UP -> true
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (!resources.isPortraitScreen()) mainActivity?.focusSidebarCurrentTab()
+                    true
+                }
                 else -> false
             }
         }
@@ -338,7 +342,13 @@ class CctvVodFragment : BaseFragment<FragmentCctvVodBinding>(),
     private fun createChip(text: String, onClick: () -> Unit): AppCompatTextView {
         return AppCompatTextView(requireContext()).apply {
             this.text = text
-            setTextColor(chipTextColors())
+            val tv = !resources.isPortraitScreen()
+            if (tv) {
+                setTextColor(ContextCompat.getColorStateList(context, R.color.tv_media_chip_text))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            } else {
+                setTextColor(chipTextColors())
+            }
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px28))
             setPadding(
                 resources.getDimensionPixelSize(R.dimen.px20),
@@ -348,7 +358,7 @@ class CctvVodFragment : BaseFragment<FragmentCctvVodBinding>(),
             )
             isFocusable = true
             isClickable = true
-            setBackgroundResource(R.drawable.tab_item_round_background)
+            setBackgroundResource(if (tv) R.drawable.tv_media_chip else R.drawable.tab_item_round_background)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT

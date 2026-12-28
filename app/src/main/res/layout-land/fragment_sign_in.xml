@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/ProfilePage"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/view_login"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px120"
+        android:layout_marginEnd="@dimen/px76"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/qr_frame"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:layout_width="@dimen/px140"
+            android:layout_height="@dimen/px90"
+            android:importantForAccessibility="no"
+            android:scaleType="fitStart"
+            app:srcCompat="@drawable/spotlight_logo"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/textView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px26"
+            android:text="@string/scan_sign_in"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="@dimen/px60"
+            android:textStyle="bold" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px22"
+            android:lineSpacingExtra="@dimen/px8"
+            android:text="@string/tv_profile_scan_hint"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="@dimen/px32" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/tvCountdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px40"
+            android:background="@drawable/spotlight_nav"
+            android:paddingStart="@dimen/px26"
+            android:paddingTop="@dimen/px12"
+            android:paddingEnd="@dimen/px26"
+            android:paddingBottom="@dimen/px12"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="@dimen/px28"
+            android:visibility="gone" />
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/qr_start"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.52" />
+
+    <!-- 正方形由可用宽高共同限制。超宽屏以高度为限，扫码状态切换不改变二维码的位置。 -->
+    <FrameLayout
+        android:id="@+id/qr_frame"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginEnd="@dimen/px120"
+        android:layout_marginTop="@dimen/px60"
+        android:layout_marginBottom="@dimen/px60"
+        android:background="@drawable/tv_profile_qr"
+        app:layout_constraintWidth_max="@dimen/px800"
+        app:layout_constraintHeight_max="@dimen/px800"
+        app:layout_constraintDimensionRatio="1:1"
+        app:layout_constraintStart_toEndOf="@id/qr_start"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/imageView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/scan_sign_in"
+            android:padding="@dimen/px30"
+            android:scaleType="fitCenter" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            android:layout_width="@dimen/px96"
+            android:layout_height="@dimen/px96"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/tv_section_ink" />
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/overlayScanned"
+            style="@style/TvProfileQrStatus">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_width="@dimen/px100"
+                android:layout_height="@dimen/px100"
+                android:layout_marginBottom="@dimen/px28"
+                android:background="@drawable/qr_scanned_circle_bg"
+                android:importantForAccessibility="no"
+                android:padding="@dimen/px18"
+                app:srcCompat="@drawable/ic_check"
+                app:tint="@color/tv_section_ink" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileQrTitle"
+                android:text="@string/sign_in_qr_scan_success" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                style="@style/TvProfileQrHint"
+                android:text="@string/sign_in_qr_confirm_hint" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/overlayExpired"
+            style="@style/TvProfileQrStatus"
+            android:clickable="true"
+            android:focusable="true">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tvExpiredTitle"
+                style="@style/TvProfileQrTitle"
+                android:text="@string/sign_in_qr_expired" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tvExpiredAction"
+                style="@style/TvProfileQrHint"
+                android:background="@drawable/spotlight_glass"
+                android:paddingStart="@dimen/px36"
+                android:paddingTop="@dimen/px14"
+                android:paddingEnd="@dimen/px36"
+                android:paddingBottom="@dimen/px14"
+                android:text="@string/sign_in_qr_refresh" />
+        </androidx.appcompat.widget.LinearLayoutCompat>
+    </FrameLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

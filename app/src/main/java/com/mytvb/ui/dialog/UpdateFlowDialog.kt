@@ -1,8 +1,7 @@
 package com.mytvb.ui.dialog
 
-import com.mytvb.core.ui.video.resolveThemedTextColor
-
 import android.content.Context
+import android.content.res.Configuration
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -11,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDialog
+import androidx.appcompat.content.res.AppCompatResources
 import com.mytvb.BuildConfig
 import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
@@ -20,7 +20,9 @@ import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.core.ui.base.ScaledTextView
 import com.mytvb.core.ui.base.UiScale
+import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.ui.widget.NonFocusableScrollView
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * 更新流程弹窗：发现新版本确认弹窗 + 下载进度弹窗。
@@ -60,6 +61,31 @@ object UpdateFlowDialog {
     /** 下载专用应用级 scope：脱离宿主页面生命周期，转后台/离开设置页都不中断下载。 */
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private fun ScaledTextView.styleUpdateAction(tv: Boolean, textColor: Int, compact: Boolean = false) {
+        val horizontal = resources.getDimensionPixelSize(if (tv) R.dimen.px24 else R.dimen.px16)
+        val vertical = resources.getDimensionPixelSize(R.dimen.px14)
+        val size = when {
+            tv -> R.dimen.px28
+            compact -> R.dimen.px30
+            else -> R.dimen.px32
+        }
+        isClickable = true
+        isFocusable = true
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(size))
+        if (tv) {
+            setBackgroundResource(R.drawable.tv_setting_dialog_button)
+            setTextColor(context.getColorStateList(R.color.tv_setting_dialog_text))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            minHeight = resources.getDimensionPixelSize(R.dimen.px76)
+            minWidth = resources.getDimensionPixelSize(R.dimen.px140)
+        } else {
+            setBackgroundResource(R.drawable.bg_dialog_button)
+            setTextColor(textColor)
+        }
+        setPadding(horizontal, vertical, horizontal, vertical)
+    }
+
     fun showConfirmDialog(
         context: Context,
         releaseInfo: ApkUpdater.ReleaseInfo,
@@ -76,12 +102,11 @@ object UpdateFlowDialog {
         UiScale.ensureApplied(context.resources)
 
         val resources = context.resources
+        val tv = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val px40 = resources.getDimensionPixelSize(R.dimen.px40)
         val px35 = resources.getDimensionPixelSize(R.dimen.px35)
         val px20 = resources.getDimensionPixelSize(R.dimen.px20)
         val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
-        val px14 = resources.getDimensionPixelSize(R.dimen.px14)
         val px10 = resources.getDimensionPixelSize(R.dimen.px10)
         val textColor = resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
 
@@ -90,7 +115,7 @@ object UpdateFlowDialog {
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
+            setBackgroundResource(if (tv) R.drawable.tv_setting_dialog_panel else R.drawable.dialog_background)
             isClickable = true
             isFocusable = false
             isFocusableInTouchMode = false
@@ -100,7 +125,7 @@ object UpdateFlowDialog {
         root.addView(ScaledTextView(context).apply {
             text = context.getString(R.string.update_found_new)
             setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(if (tv) R.dimen.px40 else R.dimen.px36))
             setTypeface(null, android.graphics.Typeface.BOLD)
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.setMargins(px40, px35, px40, px20)
@@ -108,9 +133,10 @@ object UpdateFlowDialog {
         })
 
         root.addView(View(context).apply {
-            setBackgroundColor(0x1FFFFFFF)
+            setBackgroundColor(if (tv) (textColor and 0x00FFFFFF) or 0x24000000 else 0x1FFFFFFF)
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-            lp.setMargins(px18, 0, px18, 0)
+            val inset = if (tv) px40 else px18
+            lp.setMargins(inset, 0, inset, 0)
             layoutParams = lp
         })
 
@@ -122,6 +148,7 @@ object UpdateFlowDialog {
             // 滚动条常驻且加粗（内容不满 maxHeight 不显示，不会误显示），
             // 上下渐隐边缘提示还有未滚到的内容
             persistentScrollBar = true
+            if (tv) scrollBarColor = (textColor and 0x00FFFFFF) or 0x66000000
             // ScrollView 构造默认 focusable，不关掉会抢走弹窗初始焦点，按钮永远落不上
             isFocusable = false
             scrollBarWidth = resources.getDimensionPixelSize(R.dimen.px8)
@@ -146,6 +173,7 @@ object UpdateFlowDialog {
             )
             setTextColor(textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
+            if (tv) setPaddingRelative(0, 0, px20, 0)
             setLineSpacing(resources.getDimension(R.dimen.px6), 1f)
         })
         root.addView(notesScroll)
@@ -154,7 +182,8 @@ object UpdateFlowDialog {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px18, px20, px18, px18)
+            val inset = if (tv) px35 else px18
+            lp.setMargins(inset, px20, inset, inset)
             layoutParams = lp
         }
 
@@ -172,12 +201,7 @@ object UpdateFlowDialog {
         if (usbTargets.isNotEmpty()) {
             var locationChoice = UpdateStorage.currentChoice(context)
             val locationButton = ScaledTextView(context).apply {
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px30))
-                setPadding(px16, px14, px16, px14)
-                isClickable = true
-                isFocusable = true
-                setBackgroundResource(R.drawable.bg_dialog_button)
+                styleUpdateAction(tv, textColor, compact = true)
             }
             fun refreshLocationLabel() {
                 locationButton.text = context.getString(
@@ -220,13 +244,8 @@ object UpdateFlowDialog {
         }).forEach { (text, action) ->
             val button = ScaledTextView(context).apply {
                 this.text = text
-                setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-                setPadding(px16, px14, px16, px14)
-                isClickable = true
-                isFocusable = true
+                styleUpdateAction(tv, textColor)
                 setOnClickListener { action() }
-                setBackgroundResource(R.drawable.bg_dialog_button)
             }
             if (text == context.getString(cancelTextRes)) cancelButton = button
             actionContainer.addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -237,7 +256,7 @@ object UpdateFlowDialog {
         root.addView(actionContainer)
         DialogWindowFit.overlay(
             dialog,
-            DialogWindowFit.wrapContentInScroll(context, root),
+            if (tv) root else DialogWindowFit.wrapContentInScroll(context, root),
             // 更新日志单行动辄 20+ 字，px800 档正文区仅约 24 字宽必然折行破碎，
             // 用使用技巧弹窗同款 px1100
             resources.getDimensionPixelSize(R.dimen.px1100),
@@ -340,11 +359,11 @@ object UpdateFlowDialog {
         UiScale.ensureApplied(context.resources)
 
         val resources = context.resources
+        val tv = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val px40 = resources.getDimensionPixelSize(R.dimen.px40)
         val px35 = resources.getDimensionPixelSize(R.dimen.px35)
         val px20 = resources.getDimensionPixelSize(R.dimen.px20)
         val px18 = resources.getDimensionPixelSize(R.dimen.px18)
-        val px16 = resources.getDimensionPixelSize(R.dimen.px16)
         val px14 = resources.getDimensionPixelSize(R.dimen.px14)
         val px10 = resources.getDimensionPixelSize(R.dimen.px10)
         val textColor = resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
@@ -355,13 +374,13 @@ object UpdateFlowDialog {
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.dialog_background)
+            setBackgroundResource(if (tv) R.drawable.tv_setting_dialog_panel else R.drawable.dialog_background)
         }
 
         val titleView = ScaledTextView(context).apply {
             text = context.getString(R.string.update_downloading_title)
             setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(if (tv) R.dimen.px40 else R.dimen.px36))
             setTypeface(null, android.graphics.Typeface.BOLD)
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.setMargins(px40, px35, px40, px20)
@@ -370,16 +389,23 @@ object UpdateFlowDialog {
         root.addView(titleView)
 
         root.addView(View(context).apply {
-            setBackgroundColor(0x1FFFFFFF)
+            setBackgroundColor(if (tv) (textColor and 0x00FFFFFF) or 0x24000000 else 0x1FFFFFFF)
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-            lp.setMargins(px18, 0, px18, 0)
+            val inset = if (tv) px40 else px18
+            lp.setMargins(inset, 0, inset, 0)
             layoutParams = lp
         })
 
         val progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
+            if (tv) {
+                progressDrawable = AppCompatResources.getDrawable(context, R.drawable.tv_download_progress)
+                progressTintList = android.content.res.ColorStateList.valueOf(textColor)
+                indeterminateTintList = progressTintList
+            }
             progress = 0
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px20))
+            val height = resources.getDimensionPixelSize(if (tv) R.dimen.px14 else R.dimen.px20)
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height)
             lp.setMargins(px40, px20, px40, 0)
             layoutParams = lp
         }
@@ -414,7 +440,8 @@ object UpdateFlowDialog {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(px18, px20, px18, px18)
+            val inset = if (tv) px35 else px18
+            lp.setMargins(inset, px20, inset, inset)
             layoutParams = lp
         }
 
@@ -422,12 +449,7 @@ object UpdateFlowDialog {
         // 自动检查/重复下载）；完成/失败/取消由下载 job 收尾统一复位
         val backgroundButton = ScaledTextView(context).apply {
             text = context.getString(R.string.update_download_background)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-            setPadding(px16, px14, px16, px14)
-            isClickable = true
-            isFocusable = true
-            setBackgroundResource(R.drawable.bg_dialog_button)
+            styleUpdateAction(tv, textColor)
             setOnClickListener {
                 dialog.dismiss()
                 AppToast.show(appContext, appContext.getString(R.string.update_background_toast), Toast.LENGTH_LONG)
@@ -436,12 +458,7 @@ object UpdateFlowDialog {
 
         val cancelButton = ScaledTextView(context).apply {
             text = context.getString(R.string.cancel)
-            setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
-            setPadding(px16, px14, px16, px14)
-            isClickable = true
-            isFocusable = true
-            setBackgroundResource(R.drawable.bg_dialog_button)
+            styleUpdateAction(tv, textColor)
             setOnClickListener {
                 downloadJob?.cancel()
                 dialog.dismiss()
@@ -473,7 +490,7 @@ object UpdateFlowDialog {
         // 触发任何复位，完成/失败/取消三条路径都收口到这里
         downloadJob = downloadScope.launch {
             try {
-                val apkFile = withContext(Dispatchers.IO) {
+                val verified = withContext(Dispatchers.IO) {
                     // 目标目录在这里解析：U 盘可用性靠写入探针实测，不能在主线程做。
                     // 用户选了 U 盘但此刻没插/只读 → resolveDir 静默回退内部缓存，这里补一句提示
                     val targetDir = UpdateStorage.resolveDir(appContext)
@@ -499,39 +516,36 @@ object UpdateFlowDialog {
                         )
                         pathText.visibility = View.VISIBLE
                     }
-                    // 同一会话内已有同版本完整包（如下载完但安装界面被关掉没装）：
-                    // 直接复用弹安装界面，不重新下载
-                    ApkUpdater.findDownloadedApk(appContext, releaseInfo.versionName, targetDir)
-                        ?: ApkUpdater.downloadApk(appContext, releaseInfo.apkUrl, targetDir) { progress ->
-                            progressText.post {
-                                if (!dialog.isShowing) return@post
-                                when (progress) {
-                                    is ApkUpdater.Progress.Connecting -> {
-                                        progressText.text = appContext.getString(R.string.connecting)
-                                        progressBar.isIndeterminate = true
-                                    }
-                                    is ApkUpdater.Progress.Downloading -> {
-                                        progressBar.isIndeterminate = false
-                                        progress.percent?.let { progressBar.progress = it }
-                                        progressText.text = progress.hint
-                                    }
-                                    is ApkUpdater.Progress.Done -> {}
-                                    is ApkUpdater.Progress.Retrying -> {
-                                        progressText.text = appContext.getString(R.string.retrying_format, progress.attempt, progress.maxAttempts)
-                                        progressBar.isIndeterminate = true
-                                    }
+                    ApkUpdater.downloadApk(appContext, releaseInfo, targetDir) { progress ->
+                        progressText.post {
+                            if (!dialog.isShowing) return@post
+                            when (progress) {
+                                is ApkUpdater.Progress.Connecting -> {
+                                    progressText.text = appContext.getString(R.string.connecting)
+                                    progressBar.isIndeterminate = true
+                                }
+                                is ApkUpdater.Progress.Downloading -> {
+                                    progressBar.isIndeterminate = false
+                                    progress.percent?.let { progressBar.progress = it }
+                                    progressText.text = progress.hint
+                                }
+                                is ApkUpdater.Progress.Done -> {}
+                                is ApkUpdater.Progress.Retrying -> {
+                                    progressText.text = appContext.getString(R.string.retrying_format, progress.attempt, progress.maxAttempts)
+                                    progressBar.isIndeterminate = true
                                 }
                             }
                         }
+                    }
                 }
                 dialog.dismiss()
-                val submitted = ApkUpdater.installApk(appContext, apkFile)
+                val submitted = ApkUpdater.installApk(appContext, verified)
                 if (!submitted) {
                     // Session 提交失败（个别 ROM 的 PackageInstaller 缺陷）：包已在盘上，
                     // 告知路径让用户用文件管理器手动安装，不当作下载失败
                     AppToast.show(
                         appContext,
-                        appContext.getString(R.string.update_install_saved_to_format, apkFile.absolutePath),
+                        appContext.getString(R.string.update_install_saved_to_format, verified.file.absolutePath),
                         Toast.LENGTH_LONG
                     )
                 }
@@ -541,6 +555,7 @@ object UpdateFlowDialog {
                 AppLog.e("UpdateFlowDialog", "download apk failed", e)
                 val raw = e.message.orEmpty()
                 val hint = when {
+                    e is com.mytvb.core.common.update.InvalidUpdate -> appContext.getString(R.string.update_invalid_apk)
                     e is java.net.SocketTimeoutException -> appContext.getString(R.string.net_timeout_toast)
                     e is java.net.UnknownHostException -> appContext.getString(R.string.net_unavailable_toast)
                     // U 盘写满/只读：ENOSPC、Read-only file system、Permission denied

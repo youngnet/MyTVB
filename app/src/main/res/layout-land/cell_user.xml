@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/click_view"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/px150"
+    android:paddingStart="@dimen/px24"
+    android:paddingEnd="@dimen/px24"
+    android:paddingTop="@dimen/px18"
+    android:paddingBottom="@dimen/px18"
+    android:defaultFocusHighlightEnabled="false"
+    android:background="@drawable/tv_search_user"
+    android:clickable="true"
+    android:focusable="true">
+
+    <com.mytvb.core.ui.image.AvatarBadgeView
+        android:id="@+id/image_view"
+        android:layout_width="@dimen/px90"
+        android:layout_height="@dimen/px90"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:srcCompat="@drawable/default_avatar" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_view"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px20"
+        android:layout_marginEnd="@dimen/px8"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="@dimen/px30"
+        android:textStyle="bold"
+        app:layout_constrainedWidth="true"
+        app:layout_constraintBottom_toTopOf="@id/text_meta"
+        app:layout_constraintEnd_toStartOf="@id/text_level"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintHorizontal_chainStyle="packed"
+        app:layout_constraintStart_toEndOf="@id/image_view"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_chainStyle="packed" />
+
+    <com.mytvb.core.ui.user.UserLevelBadgeView
+        android:id="@+id/text_level"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/px24"
+        android:layout_marginEnd="@dimen/px12"
+        android:visibility="gone"
+        app:layout_constrainedWidth="true"
+        app:layout_constraintBottom_toBottomOf="@id/text_view"
+        app:layout_constraintEnd_toStartOf="@id/text_action"
+        app:layout_constraintStart_toEndOf="@id/text_view"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintTop_toTopOf="@id/text_view" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_meta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px20"
+        android:layout_marginEnd="@dimen/px12"
+        android:layout_marginTop="@dimen/px8"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="@dimen/px24"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/text_action"
+        app:layout_constraintStart_toEndOf="@id/image_view"
+        app:layout_constraintTop_toBottomOf="@id/text_view" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/px20"
+        android:paddingTop="@dimen/px10"
+        android:paddingEnd="@dimen/px20"
+        android:paddingBottom="@dimen/px10"
+        android:singleLine="true"
+        android:textStyle="bold"
+        android:textSize="@dimen/px22"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+</androidx.constraintlayout.widget.ConstraintLayout>

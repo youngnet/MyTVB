@@ -16,6 +16,7 @@ import com.mytvb.feature.player.VideoPlayerStreamResolver
 import com.mytvb.feature.player.VideoPlayerUrlUtils
 import com.mytvb.model.player.DashVideo
 import com.mytvb.model.player.PlayInfoModel
+import com.mytvb.model.player.VideoSnapshotData
 import com.mytvb.model.video.quality.VideoCodecEnum
 import com.mytvb.model.video.quality.VideoQuality
 import com.mytvb.network.NetworkManager
@@ -25,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** 单页面、单会话内存列表。不读普通首页缓存，不接入普通播放队列。 */
-internal class KidFeedRepository(private val context: Context) {
+internal class KidFeedRepository(private val context: Context, private val daily: KidDailyTimer) {
     private val session = RequestSessionScope.capture()
     private val api get() = NetworkManager.apiService
     private var region: KidRegion? = null
@@ -175,7 +176,26 @@ internal class KidFeedRepository(private val context: Context) {
     )
 
     fun canPlay(card: KidCard) =
-        isCurrent() && shelf.contains(card) && !blocked(card) && !TeenModeTimer.isResting()
+        isCurrent() && daily.allowsPlayback() && shelf.contains(card) && !blocked(card) && !TeenModeTimer.isResting()
+
+    /** 只为本次已通过少儿校验的正片请求快进缩略图，不查询普通视频详情或推荐。 */
+    suspend fun seekPreview(card: KidCard, episode: KidEpisode?): VideoSnapshotData? {
+        if (!canPlay(card)) return null
+        if (card.seasonId > 0) {
+            if (episode == null || episode.seasonId != card.seasonId || episode !in episodes) return null
+        } else if (episode != null) return null
+        val aid = episode?.aid ?: card.aid
+        val cid = episode?.cid ?: card.cid
+        if (aid <= 0 || cid <= 0) return null
+        val response = api.getVideoSnapshot(aid = aid, bvid = null, cid = cid)
+        return response.data.takeIf { response.isSuccess && canPlay(card) }
+    }
+
+    /** 正片和静音预览共用一个时钟，原有定时休息仍只按播放时间计算。 */
+    fun playingChanged(playing: Boolean) {
+        daily.playingChanged(playing)
+        if (playing) TeenModeTimer.onPlayStart() else TeenModeTimer.onPlayStop()
+    }
 
     @OptIn(UnstableApi::class)
     suspend fun mediaSource(card: KidCard, episode: KidEpisode?): MediaSource {

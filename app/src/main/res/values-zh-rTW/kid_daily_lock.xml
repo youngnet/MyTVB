@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kid_daily_lock_title">今天的觀看時間已用完</string>
+    <string name="kid_daily_message">每日限額 %1$d 分鐘，明天 00:00 恢復。</string>
+    <string name="kid_daily_unlock_today">家長解鎖今天</string>
+</resources>

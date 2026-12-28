@@ -44,10 +44,32 @@ class VideoAdapter(
     onItemsChanged: (() -> Unit)? = null,
     private val detectPortraitFromCover: Boolean = true,
     private val fastFirstScreenCovers: Boolean = false,
-    private val fastFirstScreenCoverCount: Int = 8
+    private val fastFirstScreenCoverCount: Int = 8,
+    private val fixedTvTitleLines: Int? = null
 ) : BaseVideoAdapter<VideoModel, VideoAdapter.VideoViewHolder>() {
 
     var currentPlayingAid: Long = 0
+
+    // 仅横屏推荐页会暂缓封面。保留已绑定的卡片，打开网格时只补图片，不刷新列表或移动焦点。
+    private var pendingCovers: MutableSet<VideoViewHolder>? = null
+
+    internal fun deferCovers() {
+        if (pendingCovers == null) pendingCovers = linkedSetOf()
+    }
+
+    internal fun deferCoverIfHidden(holder: VideoViewHolder): Boolean {
+        val waiting = pendingCovers ?: return false
+        // 重绑时不保留旧图片或请求。恢复时从卡片读取最新内容。
+        holder.clearImage()
+        waiting.add(holder)
+        return true
+    }
+
+    internal fun resumeCovers() {
+        val waiting = pendingCovers ?: return
+        pendingCovers = null
+        waiting.forEach { it.loadDeferredCover(this) }
+    }
 
     companion object {
         /**
@@ -238,6 +260,7 @@ class VideoAdapter(
     }
 
     override fun onContentViewRecycled(holder: VideoViewHolder) {
+        pendingCovers?.remove(holder)
         holder.clearImage()
         // 回池的空 holder 不应钉住旧 VideoModel
         holder.clearBoundVideo()
@@ -282,23 +305,16 @@ class VideoAdapter(
         }
 
         companion object {
-            // 封面的圆角半径来自 dimen，但每个 holder resources 一致，半径也一致；
-            // 用单例缓存避免每个 holder 创建匿名类。第一次访问时通过 resources 把 px 值算出来锁住。
-            @Volatile
-            private var coverOutlineProvider: ViewOutlineProvider? = null
-
-            fun coverOutlineProviderFor(resources: android.content.res.Resources): ViewOutlineProvider {
-                coverOutlineProvider?.let { return it }
-                synchronized(this) {
-                    coverOutlineProvider?.let { return it }
-                    val radius = resources.getDimension(R.dimen.px15)
-                    return object : ViewOutlineProvider() {
-                        override fun getOutline(view: View, outline: Outline) {
-                            outline.setRoundRect(0, 0, view.width, view.height, radius)
-                        }
-                    }.also { coverOutlineProvider = it }
+            // 复用裁剪器，不缓存第一张卡的半径，避免横屏视频、竖版海报与竖屏列表互相影响。
+            private val coverOutlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, VideoLightCardFactory.coverRadius(view))
                 }
             }
+
+            fun coverOutlineProviderFor(
+                @Suppress("UNUSED_PARAMETER") resources: android.content.res.Resources
+            ): ViewOutlineProvider = coverOutlineProvider
         }
 
         internal val keyListener = View.OnKeyListener { view, keyCode, event ->
@@ -368,19 +384,32 @@ class VideoAdapter(
             applySurfaceTheme(adapter)
 
             val title = resolveDisplayTitle(video)
-            if (isCurrentlyPlaying) {
-                titleInPlayingMode = true
-                val accentColor = resolveThemedTextColor(views.root.context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())
-                views.textLayer.setTitle(title, lines = adapter.titleLines, isPlaying = true, color = accentColor)
+            titleInPlayingMode = isCurrentlyPlaying
+            val color = if (isCurrentlyPlaying) {
+                resolveThemedTextColor(views.root.context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())
             } else {
-                titleInPlayingMode = false
-                views.textLayer.setTitle(title, lines = adapter.titleLines, isPlaying = false, color = defaultTitleColor)
+                defaultTitleColor
             }
+            views.textLayer.setTitle(
+                title, lines = adapter.titleLines, isPlaying = isCurrentlyPlaying, color = color,
+                fixedTvLines = adapter.fixedTvTitleLines
+            )
             when (adapter.displayStyle) {
                 DisplayStyle.DEFAULT -> bindDefault(adapter, video)
                 DisplayStyle.HISTORY -> bindHistory(video)
             }
 
+            if (!adapter.deferCoverIfHidden(this)) loadCover(adapter, video, adapterPosition)
+        }
+
+        internal fun loadDeferredCover(adapter: VideoAdapter) {
+            if (boundAdapter !== adapter) return
+            val position = bindingAdapterPosition
+            if (position == RecyclerView.NO_POSITION) return
+            loadCover(adapter, currentVideo ?: return, position)
+        }
+
+        private fun loadCover(adapter: VideoAdapter, video: VideoModel, adapterPosition: Int) {
             val coverUrl = resolveCoverUrl(video)
             val cachedPortrait = video.bvid.isNotBlank() && video.bvid in portraitDetectedBvids
             val needPortraitDetect = adapter.detectPortraitFromCover &&
@@ -420,11 +449,9 @@ class VideoAdapter(
                 // 紧凑卡片（如播放结束推荐页）：不设 owner 内容，文字层测量时该行高度归零
                 views.textLayer.setOwner(ownerText = "", showAvatar = false)
             } else {
-                val ownerName = video.authorName
-                val publishLabel = TimeUtils.formatRelativeTime(views.root.context, if (video.pubDate > 0) video.pubDate else video.createTime)
                 views.textLayer.setOwner(
-                    ownerText = buildOwnerLine(ownerName, publishLabel),
-                    showAvatar = ownerName.isNotBlank() && !video.isPortrait,
+                    ownerText = buildOwnerLine(video),
+                    showAvatar = video.authorName.isNotBlank() && !video.isPortrait,
                     badgeText = badgeTextFor(video)
                 )
             }
@@ -447,16 +474,19 @@ class VideoAdapter(
                 }
             } else {
                 views.progressBar.visibility = View.GONE
-                durationText = NumberUtils.formatDuration(duration.coerceAtLeast(0L))
+                durationText = if (views.textLayer.tvStyle && duration <= 0L) ""
+                    else NumberUtils.formatDuration(duration.coerceAtLeast(0L))
             }
 
+            // 电视网格将播放量放在作者后，封面只留时长、进度及内容属性。
+            val coverStats = !views.textLayer.tvStyle || !adapter.showOwnerLine
             views.coverMetaOverlay.bind(
-                playCountText = views.root.context.let { NumberUtils.formatCount(it, video.viewCount) },
-                showPlayCount = true,
-                danmakuText = views.root.context.let { NumberUtils.formatCount(it, video.danmakuCount) },
+                playCountText = if (coverStats) NumberUtils.formatCount(views.root.context, video.viewCount) else "",
+                showPlayCount = coverStats,
+                danmakuText = if (coverStats) NumberUtils.formatCount(views.root.context, video.danmakuCount) else "",
                 // 弹幕数为 0 不画弹幕段：直播回放（x/series/archives）接口不返回弹幕数，
                 // 显示固定 "0" 会误导（与搜索页 showDanmakuCount = danmaku > 0 同款降级）
-                showDanmakuCount = video.danmakuCount > 0L,
+                showDanmakuCount = coverStats && video.danmakuCount > 0L,
                 durationText = durationText,
                 // 动态视频「动态视频」右上粉标（issue#151/#172）：UP 空间/弹窗动态视频页签与列表共用 VideoAdapter，
                 // 非动态视频为空串不显标，ViewHolder 复用每次显式覆盖防残留
@@ -510,8 +540,15 @@ class VideoAdapter(
             )
         }
 
-        private fun buildOwnerLine(video: VideoModel): String =
-            buildOwnerLine(video.authorName, TimeUtils.formatRelativeTime(views.root.context, if (video.pubDate > 0) video.pubDate else video.createTime))
+        private fun buildOwnerLine(video: VideoModel): String {
+            val context = views.root.context
+            val caption = if (views.textLayer.tvStyle && video.viewCount > 0L) {
+                context.getString(R.string.spotlight_views, NumberUtils.formatCount(context, video.viewCount))
+            } else {
+                TimeUtils.formatRelativeTime(context, if (video.pubDate > 0) video.pubDate else video.createTime)
+            }
+            return buildOwnerLine(video.authorName, caption)
+        }
 
         private fun buildOwnerLine(ownerName: String, publishLabel: String): String = buildString {
             if (ownerName.isNotBlank()) {
@@ -532,6 +569,7 @@ class VideoAdapter(
             return when {
                 video.isFollowed -> views.root.context.getString(R.string.followed)
                 video.isPortrait -> views.root.context.getString(R.string.adapter_portrait)
+                views.textLayer.tvStyle -> ""
                 video.rcmdReason.isNotBlank() -> video.rcmdReason
                 !isBadgeSampled(video) -> ""
                 (video.viewCount) >= 1_000_000L -> "百万播放"

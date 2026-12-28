@@ -248,8 +248,9 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
             "&account_sdk_source=app" +
             "&passport_support_flow=captcha%2Cverify" +
             "&mix_mode=1"
-        val payload = passportPost("/passport/mobile/sms_login/", form)
-        return finishSmsLogin(payload, mobile, code, attempt)
+        var headerToken = ""
+        val payload = passportPost("/passport/mobile/sms_login/", form) { headerToken = it }
+        return finishSmsLogin(payload, mobile, code, attempt, headerToken)
     }
 
     /**
@@ -287,13 +288,14 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
         }
         form["passport_mfa_retry_tag"] = "1"
         if (!hasSmsCodeKey) form["sms_code_key"] = xor05Hex(extraCode)
+        var headerToken = ""
         val payload = passportPost(
             "/passport/mobile/sms_login/",
             form.entries.joinToString("&") { (k, v) ->
                 "$k=${java.net.URLEncoder.encode(v, "UTF-8")}"
             }
-        )
-        return finishSmsLogin(payload, mobile, code, attempt)
+        ) { headerToken = it }
+        return finishSmsLogin(payload, mobile, code, attempt, headerToken)
     }
 
     /**
@@ -302,7 +304,7 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
      * 会话票据缺失单独成句——服务端已受理但没下发 cookie，与「验证码错误」是两回事，
      * 用户按提示才能判断是重试还是换通道。
      */
-    private fun finishSmsLogin(payload: JSONObject, mobile: String, code: String, attempt: Int): Profile {
+    private fun finishSmsLogin(payload: JSONObject, mobile: String, code: String, attempt: Int, headerToken: String): Profile {
         val data = payload.optJSONObject("data")
         val errCode = data?.optString("error_code").orEmpty().ifEmpty { payload.optString("error_code") }
         val description = data?.optString("description").orEmpty().ifEmpty { payload.optString("description") }
@@ -340,9 +342,9 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
             // 官方 h() 的成功判定是「sessionid cookie 或 X-Tt-Token 二选一」；我们只认 cookie。
             // 若这里 token 有值而 cookie 没有（token-only 下发形态），日志能一眼辨出，届时再对齐放行链路
             // （不能简单把 token 并进 loggedIn 判据：passportPost 在被拒响应上也会滚收 token，会造成假登录）
-            diagWarn("sms login no session cookie dataKeys=${data.keys().asSequence().joinToString(",")} tokenLen=${session.accountToken.length}")
+            diagWarn("sms login no session cookie dataKeys=${data.keys().asSequence().joinToString(",")} tokenLen=${headerToken.length}")
             throw AccountException(
-                if (session.accountToken.isNotEmpty()) {
+                if (headerToken.isNotEmpty()) {
                     "服务端仅下发了令牌票据（未发会话 Cookie），暂不支持该形态，请改用扫码登录"
                 } else {
                     "会话建立失败：服务端未下发登录票据，请重试或改用扫码登录"
@@ -351,13 +353,13 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
             )
         }
         // 落盘前查一次业务侧资料：拿到可用资料且本地缺失时补全；查不到不影响登录
-        val verified = verifyProfile()
+        val verified = verifyProfile(headerToken)
         if (verified != null && (uid.isEmpty() || name == "红果用户")) {
             uid = verified.uid.ifEmpty { uid }
             name = verified.name.ifEmpty { name }
             avatar = verified.avatar.ifEmpty { avatar }
         }
-        return saveAccount(uid, name, avatar, "phone", attempt)
+        return saveAccount(uid, name, avatar, "phone", attempt, headerToken)
     }
 
     /** MFA 短信上行挑战（passport verify_center 下发的 mobile_up_sms_verify）。 */
@@ -518,7 +520,7 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
      *
      * @return 可用的资料;null = 请求失败或没有明确结论。
      */
-    fun verifyProfile(): Profile? {
+    fun verifyProfile(headerToken: String = ""): Profile? {
         val sid = cookieValue("sessionid").ifEmpty { cookieValue("sessionid_ss") }
             .ifEmpty { session.accountCookies["sessionid"].orEmpty() }
         if (sid.isEmpty()) {
@@ -532,7 +534,7 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
         }
         if (cookies["sessionid"].isNullOrEmpty()) cookies["sessionid"] = sid
         // 新账号的 x-tt-token 只认 jar 里的;session 里存的是上一个账号的,不能带
-        val token = cookieValue("x-tt-token").takeIf { it.length >= 99 }
+        val token = cookieValue("x-tt-token").takeIf { it.length >= 99 } ?: headerToken
         var payload: JSONObject? = null
         for (attempt in 1..2) {
             try {
@@ -557,21 +559,19 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
 
     // ---- 票据存取 ----
 
-    private fun saveAccount(uid: String, name: String, avatar: String, method: String, attempt: Int): Profile {
+    @Synchronized private fun saveAccount(
+        uid: String, name: String, avatar: String, method: String, attempt: Int, headerToken: String = ""
+    ): Profile {
         // 落盘前核对登录代次：期间若发生登出 / 关闭登录弹窗 / 另一次登录已成功，放弃这次落盘
         if (loginGeneration.get() != attempt) {
             diagWarn("login cancelled: attempt=$attempt now=${loginGeneration.get()} method=$method")
             throw AccountException("账号状态已变化，已取消这次登录", "LOGIN_CANCELLED")
         }
-        // 重新登录成功：清掉「登录态已过期」标记
-        session.sessionExpired = false
         // 登录域优先（snapshot 内已按 cookieJar.loginHost 排序）：跨域同名 cookie
         // 取本次登录写入的那份，避免先扫码再短信登录时读到旧票据
         val cookies = HashMap(cookieJar.snapshot())
-        session.accountCookies = cookies
+        session.replaceAccount(cookies, cookies["x-tt-token"]?.takeIf { it.length >= 99 } ?: headerToken)
         session.loginMethod = method
-        // x-tt-token 第二票据（passport Set-Cookie 下发；请求 header 随带+响应滚动续期，对照 HGTV H0/b.java）
-        cookies["x-tt-token"]?.takeIf { it.length >= 99 }?.let { session.accountToken = it }
         // sid_guard 过期解析（AbstractC0133c.b：`<uid>|<登录ts>|<有效秒>|...`，%7C 解码）
         cookies["sid_guard"]?.let { guard ->
             val parts = guard.replace("%7C", "|").split("|")
@@ -601,20 +601,10 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
         }
     }
 
-    /** 退出：清账号票据（设备身份保留，对照 Go logout 语义）。
-     *  票据全部走 Session 持久 setter，赋空即落盘清除——含 x-tt-token/expires/beat，
-     *  否则 Client/Sync 的 x-tt-token 注入会在登出后仍带旧票据发请求。 */
-    fun logout() {
-        // 作废在途登录：防止登出后被旧票据覆盖
+    /** 退出清空账号票据与未完成的写入，保留设备注册信息。 */
+    @Synchronized fun logout() {
         loginGeneration.incrementAndGet()
-        // 登出后是未登录态，不是「已过期」态
-        session.sessionExpired = false
-        session.accountCookies = mutableMapOf()
-        session.profile = null
-        session.loginMethod = ""
-        session.accountToken = ""
-        session.accountExpires = 0L
-        session.lastBeatAt = 0L
+        session.replaceAccount(emptyMap(), "")
         cookieJar.clear()
     }
 
@@ -633,7 +623,7 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
             .build()
     }
 
-    private fun passportPost(path: String, form: String): JSONObject {
+    private fun passportPost(path: String, form: String, onToken: (String) -> Unit = {}): JSONObject {
         // 设备须已注册（未注册的 device_id 会被 Passport 拒）
         if (!session.registered) {
             throw AccountException("设备身份未注册，请稍后重试")
@@ -679,9 +669,9 @@ class HongguoAccount(private val session: HongguoSession, private val client: Ho
                 .build()
         ).execute().use { resp ->
             // x-tt-token 第二票据（HGTV H0/Y.java case2 同款：响应头 >=99 字符直接收，
-            // 每次 passport 响应滚动续期；saveAccount 里只处理 cookie 形态的兜底）
+            // 暂存在这次登录尝试中，等 saveAccount 验证代次后再落盘）
             resp.headers.values("X-Tt-Token").firstOrNull()?.takeIf { it.length >= 99 }?.let {
-                session.accountToken = it
+                onToken(it)
                 diag("passport X-Tt-Token len=${it.length}")
             }
             val body = resp.body?.string().orEmpty()
@@ -881,10 +871,10 @@ internal class HongguoCookieJar : CookieJar {
         // 报告人复现 1202；tsukiyo 实证「不带 cookie 回 1202」同款）。同名跨域以登录域优先。
         val loginMap = loginHost.takeIf { it.isNotEmpty() }?.let { store[it] }
         val out = LinkedHashMap<String, Cookie>()
-        loginMap?.values?.forEach { c -> if (c.matches(url)) out.putIfAbsent(c.name, c) }
+        loginMap?.values?.forEach { c -> if (c.matches(url)) out.getOrPut(c.name) { c } }
         for ((_, m) in store) {
             if (m === loginMap) continue
-            m.values.forEach { c -> if (c.matches(url)) out.putIfAbsent(c.name, c) }
+            m.values.forEach { c -> if (c.matches(url)) out.getOrPut(c.name) { c } }
         }
         return out.values.toList()
     }

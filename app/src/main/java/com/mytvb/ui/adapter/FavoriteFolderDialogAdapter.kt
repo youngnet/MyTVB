@@ -1,5 +1,6 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +42,8 @@ class FavoriteFolderDialogAdapter(
         private val binding: CellFavoriteChoiceBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val tv = binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
         init {
             binding.root.setOnClickListener {
                 val position = bindingAdapterPosition
@@ -60,6 +63,11 @@ class FavoriteFolderDialogAdapter(
         }
 
         fun bind(folder: FavoriteFolderModel) {
+            if (tv) {
+                val inFolder = folder.favState == 1
+                binding.root.isSelected = inFolder
+                binding.iconCheck.visibility = if (inFolder) View.VISIBLE else View.GONE
+            }
             binding.tvTitle.text = folder.title
             binding.tvCount.text = binding.root.context.getString(
                 R.string.favorite_folder_media_count_format,
@@ -69,6 +77,7 @@ class FavoriteFolderDialogAdapter(
         }
 
         private fun applyFocusState(isFocused: Boolean) {
+            if (tv) return
             binding.root.animate()
                 .scaleX(if (isFocused) 1.02f else 1f)
                 .scaleY(if (isFocused) 1.02f else 1f)

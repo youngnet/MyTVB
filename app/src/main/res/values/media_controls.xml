@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="MediaAction">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:textColor">@color/hongguo_neutral_btn_text</item>
+    </style>
+
+    <style name="MediaPrimaryAction">
+        <item name="android:background">@drawable/bg_hongguo_btn_primary</item>
+        <item name="android:textColor">@color/hongguo_neutral_btn_text</item>
+    </style>
+
+    <style name="MediaClose">
+        <item name="android:background">@drawable/cell_background</item>
+        <item name="android:padding">@dimen/px12</item>
+        <item name="android:layout_width">@dimen/px56</item>
+        <item name="android:layout_height">@dimen/px56</item>
+    </style>
+
+    <style name="MediaLoginTab">
+        <item name="android:background">@drawable/tab_item_round_background</item>
+    </style>
+
+    <style name="MediaInput">
+        <item name="android:background">@drawable/bg_search_input</item>
+    </style>
+
+    <style name="MediaLoginPanel">
+        <item name="android:background">@drawable/bg_hongguo_login_shell</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="MediaLoginQr">
+        <item name="android:background">@drawable/bg_hongguo_qr_card</item>
+    </style>
+
+    <style name="MediaGroup" />
+
+    <style name="MediaAccount" />
+
+    <style name="MediaAccountButton">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:textColor">@color/hongguo_neutral_btn_text</item>
+        <item name="android:layout_height">@dimen/px44</item>
+        <item name="android:textSize">@dimen/px20</item>
+    </style>
+
+    <style name="MediaHistoryClear">
+        <item name="android:background">@drawable/button_common</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+
+    <style name="MediaSearchBack">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:padding">@dimen/px10</item>
+        <item name="tint">?android:attr/textColorPrimary</item>
+    </style>
+
+    <style name="MediaLoginHost">
+        <item name="android:layout_height">@dimen/px360</item>
+        <item name="android:padding">@dimen/px20</item>
+    </style>
+
+    <style name="MediaGuest" />
+
+    <style name="MediaLoginPaste">
+        <item name="android:background">@drawable/bg_hongguo_paste_box</item>
+    </style>
+
+    <style name="MediaProfileLabel">
+        <item name="android:textSize">@dimen/px20</item>
+    </style>
+
+    <style name="MediaSearchBoard" />
+
+    <style name="MediaPage" />
+
+    <style name="MediaSectionTitle">
+        <item name="android:textSize">@dimen/px30</item>
+    </style>
+
+    <style name="MediaDialogPanel">
+        <item name="android:background">@drawable/dialog_background</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="MediaCompactAction">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+
+    <style name="MediaShelfBack">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:padding">@dimen/px10</item>
+        <item name="tint">?android:attr/textColorPrimary</item>
+        <item name="android:layout_width">@dimen/px56</item>
+        <item name="android:layout_height">@dimen/px56</item>
+    </style>
+
+    <style name="MediaSideInsets">
+        <item name="android:paddingStart">@dimen/px30</item>
+        <item name="android:paddingEnd">@dimen/px30</item>
+    </style>
+
+    <style name="MediaSearchHeader">
+        <item name="android:paddingStart">@dimen/px30</item>
+        <item name="android:paddingEnd">@dimen/px30</item>
+        <item name="android:paddingTop">@dimen/px24</item>
+    </style>
+
+    <style name="MediaRetry">
+        <item name="android:background">@drawable/bg_hongguo_btn_detail</item>
+        <item name="android:textColor">@color/hongguo_neutral_btn_text</item>
+        <item name="android:layout_height">@dimen/px56</item>
+    </style>
+
+    <style name="MediaListTitle">
+        <item name="android:textSize">@dimen/px32</item>
+        <item name="android:paddingStart">@dimen/px24</item>
+        <item name="android:paddingTop">@dimen/px20</item>
+        <item name="android:paddingEnd">@dimen/px24</item>
+        <item name="android:paddingBottom">@dimen/px12</item>
+    </style>
+</resources>

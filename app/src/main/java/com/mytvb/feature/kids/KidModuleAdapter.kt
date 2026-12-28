@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -14,12 +15,14 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.OrientationHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.appcompat.content.res.AppCompatResources
 import com.mytvb.R
 import com.mytvb.core.ui.base.ScaledTextView
 import com.mytvb.core.ui.base.UiScale
@@ -30,6 +33,15 @@ import kotlin.math.roundToInt
 private fun Context.px(dp: Int) = (resources.displayMetrics.density * dp).roundToInt()
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+/** 缩放仅使用现有卡片外边距，不改变双横幅的吸附位置和每行可见列数。 */
+internal fun View.animateKidFocus(focused: Boolean) {
+    val zoom = if (focused) {
+        1f + minOf(0.035f, context.px(24) / width.coerceAtLeast(1).toFloat(),
+            context.px(12) / height.coerceAtLeast(1).toFloat())
+    } else 1f
+    animate().scaleX(zoom).scaleY(zoom).setDuration(150L).start()
+}
 
 private fun Context.label(size: Int, bold: Boolean = false) = ScaledTextView(this).apply {
     setTextColor(Color.WHITE)
@@ -124,8 +136,11 @@ internal class KidModuleAdapter(
             BannerSnapHelper(requireNotNull(holder.strip.layoutManager)).also { it.attachToRecyclerView(holder.strip) }
         } else null
         holder.strip.adapter = Tiles(row, hero, open) { column ->
-            lastRow = position
-            columns[position] = column
+            val currentRow = holder.bindingAdapterPosition
+            if (currentRow in columns.indices) {
+                lastRow = currentRow
+                columns[currentRow] = column
+            }
         }
         (holder.strip.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(columns[position], 0)
     }
@@ -154,7 +169,8 @@ internal class KidModuleAdapter(
             UiScale.ensureApplied(parent.resources)
             return Tile(parent.context, row.style, hero).apply {
                 itemView.setOnClickListener { row.entries.getOrNull(bindingAdapterPosition)?.let(open) }
-                itemView.setOnFocusChangeListener { _, gain ->
+                itemView.setOnFocusChangeListener { view, gain ->
+                    view.animateKidFocus(gain)
                     if (gain && bindingAdapterPosition >= 0) focused(bindingAdapterPosition)
                 }
             }
@@ -203,28 +219,56 @@ internal class KidModuleAdapter(
                     setMargins(horizontalMargin, px(9), horizontalMargin, px(9))
                 }
                 wrap.isFocusable = true
-                wrap.background = shape(if (shortcut) 0xFF53417B.toInt() else 0xFF392859.toInt())
-                wrap.clipToOutline = true
-                wrap.foreground = getDrawable(R.drawable.kid_focus)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) wrap.defaultFocusHighlightEnabled = false
+                // 焦点框沿封面轮廓绘制，片名留在图片外。首行标题与封面共用同一个圆角。
+                when {
+                    hero -> {
+                        wrap.setBackgroundResource(R.drawable.kid_art)
+                        wrap.clipToOutline = true
+                        wrap.foreground = AppCompatResources.getDrawable(wrap.context, R.drawable.kid_focus)
+                    }
+                    shortcut -> {
+                        wrap.setBackgroundResource(R.drawable.kid_shortcut)
+                        label.isDuplicateParentStateEnabled = true
+                        label.setTextColor(resources.getColorStateList(R.color.kid_label, theme))
+                    }
+                    else -> {
+                        image.isDuplicateParentStateEnabled = true
+                        image.clipToOutline = true
+                        if (portrait) {
+                            image.background = shape(0xFF24354F.toInt(), 500)
+                            image.foreground = AppCompatResources.getDrawable(image.context, R.drawable.kid_portrait_focus)
+                        } else {
+                            image.setBackgroundResource(R.drawable.kid_art)
+                            image.foreground = AppCompatResources.getDrawable(image.context, R.drawable.kid_focus)
+                        }
+                    }
+                }
                 image.scaleType = if (portrait) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
                 image.isVisible = !shortcut
                 wrap.addView(image, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
                 if (shade != null) {
                     wrap.addView(shade.apply {
                         background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                            intArrayOf(Color.TRANSPARENT, 0xDA120D25.toInt()))
+                            intArrayOf(0x00050912, 0x78050912, 0xF2050912.toInt()))
                     }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+                    label.setShadowLayer(px(8).toFloat(), 0f, px(2).toFloat(), 0xA0000000.toInt())
                 }
                 label.gravity = if (portrait || shortcut) Gravity.CENTER else Gravity.CENTER_VERTICAL
                 label.setPadding(px(if (hero) 36 else 16), 0, px(if (hero) 142 else 16), 0)
                 wrap.addView(label, FrameLayout.LayoutParams(MATCH,
                     if (shortcut) MATCH else px(if (hero) 112 else 74), Gravity.BOTTOM))
-                badge.background = shape(0xEBCA3973.toInt(), 12)
+                badge.setBackgroundResource(R.drawable.kid_badge)
                 badge.setPadding(px(12), px(5), px(12), px(5))
                 wrap.addView(badge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
                     setMargins(0, px(14), px(14), 0)
                 })
-                if (!hero) number.background = shape(0xED7032B3.toInt(), 12)
+                if (hero) {
+                    number.setBackgroundResource(R.drawable.kid_badge)
+                } else if (style == KidStyle.RANK) {
+                    number.background = shape(0xF5FFFFFF.toInt(), 12)
+                    number.setTextColor(0xFF10131B.toInt())
+                }
                 number.setPadding(px(16), px(6), px(16), px(6))
                 val gravity = if (hero) Gravity.BOTTOM or Gravity.END else Gravity.TOP or Gravity.START
                 wrap.addView(number, FrameLayout.LayoutParams(WRAP, WRAP, gravity).apply {
@@ -247,9 +291,8 @@ internal class KidModuleAdapter(
                 is KidLink -> {
                     label.text = entry.title
                     if (portrait) {
-                        val color = runCatching { Color.parseColor(entry.color) }.getOrDefault(0xFF836CBD.toInt())
-                        image.background = image.context.shape(color, 500)
-                        image.clipToOutline = true
+                        val color = runCatching { Color.parseColor(entry.color) }.getOrDefault(0xFF52709A.toInt())
+                        image.background = image.context.shape(ColorUtils.blendARGB(color, 0xFF172033.toInt(), .35f), 500)
                         ImageLoader.load(image, entry.image.replaceFirst("http://", "https://"))
                     }
                 }

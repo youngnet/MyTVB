@@ -3,12 +3,12 @@ package com.mytvb.feature.category
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatDialog
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
@@ -250,7 +250,11 @@ object CategoryTabsDialog {
                     .scaleY(if (isFocused) 1.02f else 1f)
                     .setDuration(120L)
                     .start()
-                // 三态统一：焦点块（粉色）上文字恒主文字色；非聚焦勾选项=强调粉字
+                if (binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    // 横屏的文字和勾选图标跟随行焦点变色，勾选状态与焦点独立。
+                    binding.root.isSelected = isChecked
+                    return
+                }
                 val titleColor = when {
                     isFocused -> resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
                     isChecked -> resolveThemedTextColor(binding.root.context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())

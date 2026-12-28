@@ -10,6 +10,7 @@ import com.mytvb.ui.activity.PlayerActivity
 import com.mytvb.feature.detail.VideoDetailFragment
 import com.mytvb.feature.series.SeriesDetailFragment
 import com.mytvb.feature.player.PlaybackStartupTrace
+import com.mytvb.feature.player.progress.PlaybackProgressStore
 import com.mytvb.feature.player.settings.PlayerSettingsStore
 import com.mytvb.feature.player.settings.ResumePlaybackMode
 import com.mytvb.core.common.ext.isOpenDetailFirstEnabled
@@ -62,7 +63,7 @@ object VideoRouteNavigator {
                 // 视频也下发 season_type=1 + sid，playbackSeasonId 会非零（issue#119
                 // 「点推荐视频啥都木有」），误走番剧路由后 getSeriesDetail 返回 -404。
                 // 只认显式集 id、番剧 uri、goto=pgc 三种番剧特征。
-                if (video.isPgc && video.playbackSeasonId > 0L && hasExplicitPgcEntry(video)) {
+                if (hasSeriesDetail(video)) {
                     AppLog.d(TAG, "openVideo: pgc route seasonId=${video.playbackSeasonId} epId=${video.playbackEpId}" +
                         " goto=${video.goto} sid=${video.sid} epid=${video.epid} seasonType=${video.seasonType}" +
                         " isOgv=${video.isOgv} redirect=${video.redirectUrl.take(60)}")
@@ -80,14 +81,16 @@ object VideoRouteNavigator {
         }
         AppLog.d(TAG, "openVideo: starting PlayerActivity")
         PlaybackStartupTrace.log(traceId, traceStartElapsedMs, "play_confirm")
-        val playbackVideo = if (preferLastWatchedPage) video.withLastWatchedPage() else video
-        val shouldUseHistoryProgress = seekPositionMs <= 0L &&
-            PlayerSettingsStore.load(context).resumeMode != ResumePlaybackMode.OFF
+        val target = resolvePlaybackTarget(
+            video, seekPositionMs,
+            resumeEnabled = seekPositionMs <= 0L &&
+                PlayerSettingsStore.load(context).resumeMode != ResumePlaybackMode.OFF,
+            preferLastWatchedPage = preferLastWatchedPage
+        )
         PlayerActivity.start(
             context = context,
-            video = playbackVideo,
-            seekPositionMs = seekPositionMs.takeIf { it > 0L }
-                ?: if (shouldUseHistoryProgress) video.historyProgress * 1000L else 0L,
+            video = target.video,
+            seekPositionMs = target.seekPositionMs,
             playQueue = playQueue,
             startEpisodeIndex = startEpisodeIndex,
             startupTraceId = traceId,
@@ -95,21 +98,29 @@ object VideoRouteNavigator {
         )
     }
 
-    /**
-     * 多P稿件所有分P共用 bvid；入口只带稿件 cid（通常是 P1）时，按本地记录换成
-     * 上次观看的分P，避免每次从详情页/首页卡片进入都回到 P1（issue#190 3-3）。
-     * PGC 集（bvid 空/带 epId）不参与。
-     */
-    private fun VideoModel.withLastWatchedPage(): VideoModel {
-        if (bvid.isBlank() || playbackEpId > 0L) return this
-        val lastCid = com.mytvb.feature.player.progress.PlaybackProgressStore
-            .getLastWatchedCid(bvid)
-        return if (lastCid > 0L && lastCid != cid) {
-            AppLog.d(TAG, "openVideo: resume last watched page bvid=$bvid cid=$cid -> $lastCid")
-            copy(cid = lastCid)
-        } else {
-            this
+    internal data class PlaybackTarget(val video: VideoModel, val seekPositionMs: Long)
+
+    /** 历史记录和明确点选的分 P 优先。稿件级卡片切换到本地上次分 P 时，不能沿用原时间。 */
+    internal fun resolvePlaybackTarget(
+        video: VideoModel,
+        seekPositionMs: Long,
+        resumeEnabled: Boolean,
+        preferLastWatchedPage: Boolean,
+        lastWatchedCid: (String) -> Long = PlaybackProgressStore::getLastWatchedCid
+    ): PlaybackTarget {
+        val canUseLastPage = preferLastWatchedPage && seekPositionMs <= 0L &&
+            !video.hasHistoryPage &&
+            video.bvid.isNotBlank() && !hasSeriesIdentity(video)
+        val lastCid = if (canUseLastPage) lastWatchedCid(video.bvid) else 0L
+        val target = if (lastCid > 0L && lastCid != video.cid) {
+            video.copy(cid = lastCid, historyProgress = 0L)
+        } else video
+        val position = when {
+            seekPositionMs > 0L -> seekPositionMs
+            resumeEnabled && target.historyProgress in 1..Long.MAX_VALUE / 1000L -> target.historyProgress * 1000L
+            else -> 0L
         }
+        return PlaybackTarget(target, position)
     }
 
     /**
@@ -161,12 +172,14 @@ object VideoRouteNavigator {
         return video.aid > 0L || video.bvid.isNotBlank()
     }
 
-    /** 显式番剧特征：episode id、番剧 uri 或 goto=pgc。 */
-    private fun hasExplicitPgcEntry(video: VideoModel): Boolean {
-        return video.playbackEpId > 0L ||
+    /** 普通投稿也可能有 sid，需同时有显式番剧特征才能打开番剧详情。 */
+    internal fun hasSeriesDetail(video: VideoModel): Boolean =
+        video.playbackSeasonId > 0L && hasSeriesIdentity(video)
+
+    private fun hasSeriesIdentity(video: VideoModel): Boolean =
+        video.playbackEpId > 0L ||
             video.redirectUrl.contains("/bangumi/play/") ||
             video.goto.equals("pgc", ignoreCase = true)
-    }
 
     private fun resolveLiveRoomId(historyVideo: HistoryVideoModel): Long? {
         val history = historyVideo.history ?: return null

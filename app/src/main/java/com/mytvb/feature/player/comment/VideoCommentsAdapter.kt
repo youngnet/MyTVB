@@ -1,5 +1,6 @@
 package com.mytvb.feature.player.comment
 
+import android.content.res.Configuration
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.graphics.drawable.GradientDrawable
@@ -244,6 +245,9 @@ internal class VideoCommentsAdapter(
         private var rootClickFromTouch = false
 
         init {
+            if (binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                binding.root.setBackgroundResource(R.drawable.tv_comment_row)
+            }
             // 焦点模式边缘导航（对齐合集列表惯例）：第一项按"上"交由面板回排序 tab，
             // 最后一项按"下"消费防焦点飞出，纵向列表内左右键消费。
             // 注意必须在 ACTION_DOWN 拦截：一次"上"键的 ACTION_UP 会派发给移入的新焦点，

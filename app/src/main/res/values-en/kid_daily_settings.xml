@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kid_daily_limit_title">Daily limit</string>
+    <string name="kid_daily_limit_hint">Videos and muted previews count. The limit resets at midnight. Changing it keeps the time already used today.</string>
+    <string name="kid_daily_mode_title">What counts toward the limit</string>
+    <string name="kid_daily_mode_hint">Count playback only or choose “All time” to include browsing, pauses and time in the background.</string>
+    <string name="kid_daily_count_all">All time</string>
+    <string name="kid_daily_playing_only">Playback time only</string>
+    <string name="kid_daily_limit_on">Daily limit of %1$d min, resetting at midnight.</string>
+    <string name="kid_daily_limit_off">No daily limit.</string>
+    <string name="kid_daily_count_all_hint">All time in kids mode counts, including browsing, pauses and time in the background. Counting stops when you leave kids mode, close the app or turn off the TV.</string>
+    <string name="kid_daily_playing_only_hint">Only videos and muted previews count. Browsing, pauses and time in the background do not count.</string>
+    <string name="kid_daily_break_hint">Set a rest duration too. Watch time starts over after each break. The daily limit in kids mode is separate.</string>
+    <string name="kid_daily_break_on">Take a %2$d min break after every %1$d min of playback.</string>
+    <string name="kid_daily_break_off">Scheduled breaks are off.</string>
+    <string name="kid_daily_break_partial">To enable breaks, set the missing option (%1$s).</string>
+</resources>

@@ -6,6 +6,8 @@ import android.os.SystemClock
 import com.mytvb.core.common.cache.FileCacheManager
 import com.mytvb.core.common.cache.GlobalCacheBudget
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.startup.StartupSample
+import com.mytvb.core.startup.StartupSample.Step
 import com.mytvb.core.common.media.VideoCodecSupport
 import com.mytvb.core.common.settings.AppSettingsDataStore
 import com.mytvb.core.common.update.ApkUpdater
@@ -32,18 +34,19 @@ import org.koin.mp.KoinPlatform
 class MyBLBLApplication : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val settings by lazy { AppSettingsDataStore(this) }
+    @Volatile private var knownProcessName: String? = null
     private val startupPrewarmScheduled = AtomicBoolean(false)
     private val uiRuntimeReady = AtomicBoolean(false)
     private val sessionRuntimeReady = AtomicBoolean(false)
     private val dataRuntimeReady = AtomicBoolean(false)
-    private val firstPagePreloadScheduled = AtomicBoolean(false)
+    private val startupDataScheduled = AtomicBoolean(false)
     private val uiRuntimeInitLock = Any()
     private val sessionRuntimeInitLock = Any()
     private val dataRuntimeInitLock = Any()
     
     companion object {
         private const val TAG = "AppStartup"
-        private const val LEGACY_KEY_DANMAKU_LITE_ENGINE = "danmaku_lite_engine"
 
         lateinit var instance: MyBLBLApplication
             private set
@@ -75,6 +78,12 @@ class MyBLBLApplication : Application() {
     // :web 进程拿不到名字会被误判为主进程(误装投屏收端致端口冲突、
     // 两进程 WebView 数据目录相同直接崩溃),故三级取值。
     internal fun currentProcessName(): String? {
+        knownProcessName?.let { return it }
+        // 进程名在一次启动内固定。旧电视查询进程列表需跨进程调用，只缓存有效结果。
+        return resolveProcessName()?.takeIf { it.isNotBlank() }?.also { knownProcessName = it }
+    }
+
+    private fun resolveProcessName(): String? {
         return try {
             // 1) API 28+ 官方 API,最可靠
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
@@ -123,14 +132,24 @@ class MyBLBLApplication : Application() {
         val processName = currentProcessName()
         val isMainProcess = processName == null || processName == packageName
         if (isMainProcess) {
+            StartupSample.begin(startMs)
+            // 与语言、投屏、依赖初始化并行。首个 Activity 用同一实例等待，不能先套用默认主题。
+            settings.initCache()
+            // AppCompat handles system locales on API 33+. Earlier devices need a portable language setting.
+            if (android.os.Build.VERSION.SDK_INT < 33) {
+                val language = com.mytvb.core.common.settings.PortableSettings.open(this)
+                    .getString("ui_language", null)
+                if (!language.isNullOrBlank()) {
+                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                        androidx.core.os.LocaleListCompat.forLanguageTags(language)
+                    )
+                }
+            }
             // 仅主进程启动投屏接收端，避免 :web 子进程重复绑定 TCP 9958 / SSDP 1900 导致端口冲突
             // 哔哩必连接收端：让手机 B 站 App 能把视频投到本机（开关默认开；socket 绑定在后台线程，
             // 不碰 Koin/网络初始化，不影响冷启动时序；开关关闭时零开销直接返回）
             runCatching { com.mytvb.feature.cast.NvaCastController.install(this) }
                 .onFailure { AppLog.w(TAG, "NVA cast init failed", it) }
-            // 仅主进程初始化 B 站播放进度本地缓存，:web 进程不读写该 SP
-            // 播放进度本地缓存装载（文件小、毫秒级）：供续播插层与 UP 空间卡片进度使用
-            com.mytvb.feature.player.progress.PlaybackProgressStore.init(this)
             // 起播零帧模拟桩 adb 广播（仅 debug 构建 / 主进程注册，release no-op）
             com.mytvb.feature.player.ZeroFrameSimStub.registerDebugReceiver(this)
             // 红果播放空 body 模拟桩 adb 广播（仅 debug 构建 / 主进程注册，release no-op）
@@ -138,6 +157,7 @@ class MyBLBLApplication : Application() {
         }
         // Toast 等使用 Application 级 Resources 的场景与 Activity 同倍率
         com.mytvb.core.ui.base.UiScale.apply(resources, "app")
+        StartupSample.current?.mark(Step.APP)
         AppLog.i(TAG, "STARTUP T0 app.onCreate start")
         AppLog.i(TAG, "STARTUP T1 app.onCreate end minimal elapsed=${SystemClock.elapsedRealtime() - startMs}ms")
     }
@@ -171,16 +191,19 @@ class MyBLBLApplication : Application() {
             AppLog.i(TAG, "STARTUP sessionRuntimeInit start reason=$reason")
             // 登录态只需要设置缓存、Cookie 和持久化用户资料，不需要先构造 OkHttp/Retrofit。
             trace("initSettingsBlocking", startMs) { initSettingsBlocking(reason) }
-            // 清理已下线的"弹幕引擎"设置（老包可能存"关"=功能优先引擎，该引擎已删除，
-            // 播放器现已固定轻量引擎）。removeAsync 幂等，key 不存在时不会写盘。
-            cleanupLegacyDanmakuEngineSetting()
             // 青少年模式：设置缓存就绪后刷新休息状态，让 restingFlow 反映持久化中的真实值
             com.mytvb.core.common.content.TeenModeTimer.initOnStartup()
             trace("initNetworkSession", startMs) { initNetworkSession() }
+            // 等账号恢复后再装载个人进度。WebView 子进程不读写主进程的进度文件。
+            if (!isWebProcess()) {
+                com.mytvb.feature.player.progress.PlaybackProgressStore.init(this)
+                appScope.launch { com.mytvb.feature.player.progress.PlaybackProgressStore.preload() }
+            }
             // 设置缓存已同步就绪：后台扫描缓存目录并按当前上限 trim 一次。
             // 既能收敛旧版 totalSize 计数 bug 遗留的超额，也避免后续 Fragment 首次访问时
             // 才支付扫描成本。init() 内部是 Thread.start() fire-and-forget，不阻塞启动。
             trace("initFileCache", startMs) { initFileCache() }
+            if (!isWebProcess()) com.mytvb.feature.player.CdnProfile.initPersistence(cacheDir, appScope)
             // 上一次会话遗留的升级包（update/）已无跨会话用途，启动时后台删掉，
             // 避免几十 MB 的 APK 一直算在"清除缓存"的数字里。
             ApkUpdater.cleanupStaleDownload(this)
@@ -217,6 +240,11 @@ class MyBLBLApplication : Application() {
     private inline fun trace(name: String, appStartMs: Long, block: () -> Unit) {
         val stepStartMs = SystemClock.elapsedRealtime()
         block()
+        StartupSample.current?.let { sample ->
+            val cost = SystemClock.elapsedRealtime() - stepStartMs
+            if (name == "initSettingsBlocking") sample.mark(Step.SETTINGS_WAIT, cost)
+            if (name == "initNetworkSession") sample.mark(Step.SESSION_LOAD, cost)
+        }
         AppLog.i(
             TAG,
             "$name end step=${SystemClock.elapsedRealtime() - stepStartMs}ms total=${SystemClock.elapsedRealtime() - appStartMs}ms"
@@ -229,11 +257,6 @@ class MyBLBLApplication : Application() {
 
     private fun initSettingsBlocking(reason: String) {
         KoinPlatform.getKoin().get<AppSettingsDataStore>().initCacheBlocking(reason)
-    }
-
-    private fun cleanupLegacyDanmakuEngineSetting() {
-        KoinPlatform.getKoin().get<AppSettingsDataStore>()
-            .removeBlocking(LEGACY_KEY_DANMAKU_LITE_ENGINE)
     }
 
     private fun initFileCache() {
@@ -266,35 +289,31 @@ class MyBLBLApplication : Application() {
         NetworkManager.init(this, syncWebViewCookies = false)
     }
 
-    fun scheduleStartupFirstPagePreload(delayMillis: Long = 0L) {
+    fun scheduleStartupDataWarmup(preloadRecommendations: Boolean) {
         if (com.mytvb.feature.kids.KidMode.active(this)) return
-        if (!firstPagePreloadScheduled.compareAndSet(false, true)) {
-            return
-        }
+        if (!startupDataScheduled.compareAndSet(false, true)) return
         appScope.launch {
-            if (delayMillis > 0) {
-                delay(delayMillis)
-            }
             val startMs = SystemClock.elapsedRealtime()
-            AppLog.i(TAG, "STARTUP firstPagePreload schedule start delay=${delayMillis}ms")
-            if (com.mytvb.feature.kids.KidMode.active(this@MyBLBLApplication)) return@launch
+            AppLog.i(TAG, "STARTUP dataWarmup recommendations=$preloadRecommendations")
+            if (com.mytvb.feature.kids.KidMode.active(this@MyBLBLApplication)) {
+                startupDataScheduled.set(false)
+                return@launch
+            }
             ensureDataRuntimeReady("firstPagePreload")
             // 推荐首页只依赖本地持久化的 cookies。CookieJar 在 NetworkManager.init 阶段
             // 已经从 SP 加载完毕（initSettings 同步阻塞保证 cache 就绪），此处直接发请求即可。
             // 不再做 WebView cookie 同步：webCookieManager 里的 cookie 全部来自 OkHttp
             // saveFromResponse 反向写入，跟我们的 SP 同源，冷启动期没有任何"新 cookie"
             // 可同步；而 WebView 冷加载在电视上 300~800ms，是纯负担。
-            if (NetworkManager.isLoggedIn()) {
-                KoinPlatform.getKoin().get<com.mytvb.event.AppEventHub>()
-                    .dispatch(com.mytvb.event.AppEventHub.Event.UserSessionChanged)
-            }
+            // 登录状态在创建主页前已恢复。仅准备网络不会换号，避免通知离屏页重复拉取。
             // 等首屏接口响应的空闲期顺手把内容过滤的关键词自动机构建好（首启一次性 ~20ms）。
             // 单开子协程并行：不推迟下面的首屏请求发出。
             launch { com.mytvb.core.common.content.ContentFilter.prewarm() }
+            if (!preloadRecommendations) return@launch
             runCatching {
                 KoinPlatform.getKoin().get<RecommendFeedRepository>().preloadFirstPage()
             }.onFailure {
-                firstPagePreloadScheduled.set(false)
+                startupDataScheduled.set(false)
                 AppLog.w(TAG, "STARTUP firstPagePreload failed: ${it.message}")
             }
             AppLog.i(TAG, "STARTUP firstPagePreload schedule end elapsed=${SystemClock.elapsedRealtime() - startMs}ms")

@@ -1,5 +1,7 @@
 package com.mytvb.feature.detail
 
+import android.content.res.Configuration
+import android.util.TypedValue
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import com.mytvb.R
@@ -66,6 +68,28 @@ class ChannelVideoFragment : BaseListFragment<VideoModel>(), com.mytvb.ui.activi
     override fun initView() {
         super.initView()
         setMainTitle(title)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            rootView?.setBackgroundResource(R.drawable.tv_detail_shelf)
+            buttonBack?.apply {
+                setBackgroundResource(R.drawable.spotlight_detail_action)
+                val inset = resources.getDimensionPixelSize(R.dimen.px20)
+                layoutParams = layoutParams.apply {
+                    height = resources.getDimensionPixelSize(R.dimen.px80)
+                    width = height
+                }
+                setPadding(inset, inset, inset, inset)
+                contentDescription = getString(R.string.back)
+            }
+            textMainTitle?.apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px44))
+            }
+            recyclerView?.apply {
+                val inset = resources.getDimensionPixelSize(R.dimen.px60)
+                setPaddingRelative(inset, paddingTop, inset, paddingBottom)
+            }
+        }
         recyclerView?.addItemDecoration(
             GridSpacingItemDecoration(getSpanCount(), resources.getDimensionPixelSize(R.dimen.px20), true)
         )

@@ -1,5 +1,6 @@
 package com.mytvb.feature.series
 
+import android.content.res.Configuration
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.os.Parcelable
@@ -560,7 +561,11 @@ class AllSeriesFragment : BaseFragment<FragmentAllSeriesBinding>(), OnBackPresse
 
     private fun setFilterExpanded(expanded: Boolean, animate: Boolean = true) {
         val targetWidth = resources.getDimensionPixelSize(
-            if (expanded) R.dimen.px200 else R.dimen.px85
+            when {
+                !expanded -> R.dimen.px85
+                resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE -> R.dimen.px250
+                else -> R.dimen.px200
+            }
         )
         val currentWidth = binding.viewFilter.layoutParams.width.takeIf { it > 0 } ?: targetWidth
         if (isFilterExpanded == expanded && currentWidth == targetWidth) {

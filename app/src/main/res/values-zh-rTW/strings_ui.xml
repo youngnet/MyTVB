@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="hongguo_selected_filter">%1$s·%2$s</string>
     <!-- ===== dialog：操作彈窗 ===== -->
     <string name="dialog_action_failed">操作失敗</string>
     <string name="dialog_action_failed_retry_later">操作失敗，請稍後重試</string>
@@ -69,7 +70,7 @@
     <string name="activity_quality_downgraded_format">已降級到 %1$s</string>
     <string name="activity_cctv_script_update_failed">央視播放器腳本更新失敗</string>
     <string name="activity_channel_load_failed">頻道資料載入失敗</string>
-    <string name="activity_channel_loading">頻道資料載入中...</string>
+    <string name="activity_channel_loading">頻道資料載入中…</string>
     <string name="activity_no_cctv_channels">無 CCTV 頻道資料</string>
     <string name="activity_no_channels">無頻道資料</string>
     <string name="activity_no_quality_options">目前頻道暫無畫質選項</string>
@@ -121,19 +122,18 @@
     <string name="core_teen_rest_needed_format">請關閉電視注意休息，還需休息 %1$d 分鐘</string>
 
     <!-- ===== x5：X5 核心下載安裝進度提示 ===== -->
-    <string name="x5_status_processing">正在處理中...</string>
+    <string name="x5_status_processing">正在處理中…</string>
     <string name="x5_server_error_format">伺服器回傳錯誤: %1$d</string>
     <string name="x5_downloading_percent_format">下載中 %1$d%%</string>
     <string name="x5_md5_check_failed">MD5 校驗失敗</string>
     <string name="x5_download_failed_format">下載失敗: %1$s</string>
-    <string name="x5_installing">安裝中...</string>
-    <string name="x5_installed_restart_countdown">✓ X5已安裝！3秒後重啟...</string>
+    <string name="x5_installing">安裝中…</string>
+    <string name="x5_installed_restart_countdown">✓ X5已安裝！3秒後重啟…</string>
     <string name="x5_install_failed_code_format">安裝失敗(code:%1$d)，點按重試</string>
     <string name="x5_install_unsupported">安裝後 canLoadX5 仍為 false，可能裝置不支援</string>
     <string name="x5_install_error_format">安裝異常: %1$s</string>
 
     <!-- ===== layout 佔位/標題 ===== -->
-    <string name="cell_title_placeholder">標題標題標題標題標題標題標題標題標題</string>
     <string name="cell_fans_placeholder">0粉絲</string>
     <string name="cell_user_stat_placeholder">0粉絲 · 0個影片</string>
     <string name="setting_tv_live">電視直播</string>

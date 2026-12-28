@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
@@ -120,10 +121,11 @@ object ApkUpdater {
         for (item in items) {
             val trimmed = item.trim().trim('"').trim()
             if (!trimmed.startsWith("https://", ignoreCase = true)) continue
-            val host = trimmed.removePrefix("https://").removePrefix("HTTPS://").trimEnd('/')
-            if (host.isBlank() || host.contains(' ')) continue
-            if (!host.substringBefore('/').contains('.')) continue
-            result += "https://$host/"
+            val url = trimmed.toHttpUrlOrNull() ?: continue
+            if (!url.isHttps || '.' !in url.host || trimmed.any(Char::isWhitespace) ||
+                url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                url.query != null || url.fragment != null) continue
+            result += url.toString().trimEnd('/') + "/"
             if (result.size >= MAX_REMOTE_MIRRORS) break
         }
         return result.toList()
@@ -146,6 +148,7 @@ object ApkUpdater {
     private val okHttpLazy: Lazy<OkHttpClient> = lazy {
         SharedHttpClientPool.newBuilder()
             .dns(SharedHttpClientPool.ipv4Only)
+            .followSslRedirects(false)
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
@@ -156,6 +159,7 @@ object ApkUpdater {
     private val metaOkHttpLazy: Lazy<OkHttpClient> = lazy {
         SharedHttpClientPool.newBuilder()
             .dns(SharedHttpClientPool.ipv4Only)
+            .followSslRedirects(false)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .build()
@@ -175,9 +179,13 @@ object ApkUpdater {
 
     data class ReleaseInfo(
         val versionName: String,
-        val apkUrl: String,
         val releaseNotes: String,
-    )
+    ) {
+        val apkUrl = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/download/v$versionName/" +
+            ApkVerification.name(versionName)
+    }
+
+    internal data class VerifiedApk(val file: File, val version: String, val sha256: String)
 
     sealed class Progress {
         data object Connecting : Progress()
@@ -259,7 +267,9 @@ object ApkUpdater {
         metaOkHttpLazy.value.newCall(req).execute().use { r ->
             if (r.code == 404) throw VersionJsonAbsentException(url)
             check(r.isSuccessful) { "HTTP ${r.code} ${r.message}" }
-            return r.body?.string() ?: error("empty body")
+            val source = r.body?.source() ?: error("empty body")
+            if (source.request(1_048_577L)) throw InvalidUpdate()
+            return source.readUtf8()
         }
     }
 
@@ -269,9 +279,7 @@ object ApkUpdater {
         check(versionName.isNotBlank()) { "version.json version 为空" }
         check(parseVersion(versionName) != null) { "版本号格式不正确：$versionName" }
         val apkName = json.optString("apk", "").trim()
-        check(apkName.isNotBlank()) { "version.json apk 为空" }
-        // latest/download/<资产名>：version.json 与 APK 同属 latest release，无需感知 tag 名
-        val apkUrl = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest/download/$apkName"
+        if (apkName != ApkVerification.name(versionName)) throw InvalidUpdate()
         // 镜像热更（可选）：字段缺失保留上一次下发的值；存在但全非法则回落内置列表
         json.optJSONArray("apk_mirrors")?.let { rawMirrors ->
             remoteMirrors = parseMirrorList(
@@ -288,7 +296,6 @@ object ApkUpdater {
         }
         return ReleaseInfo(
             versionName = versionName,
-            apkUrl = apkUrl,
             releaseNotes = json.optString("notes", "").trim(),
         )
     }
@@ -325,7 +332,8 @@ object ApkUpdater {
         res.use { r ->
             check(r.isSuccessful) { "HTTP ${r.code} ${r.message}" }
             val body = r.body ?: error("empty body")
-            val json = JSONObject(body.string())
+            if (body.source().request(1_048_577L)) throw InvalidUpdate()
+            val json = JSONObject(body.source().readUtf8())
 
             val tagName = json.optString("tag_name", "").trim().removePrefix("v")
             check(tagName.isNotBlank()) { "Release tag_name 为空" }
@@ -333,30 +341,12 @@ object ApkUpdater {
 
             val releaseNotes = json.optString("body", "").trim()
 
-            // Release 同时挂着 release/debug 两个包，assets 顺序不保证（并行上传），
-            // 必须显式挑 release 包，否则可能把 debug 包推给用户
             val assets = json.optJSONArray("assets") ?: error("没有找到附件")
-            var releaseApkUrl = ""
-            var fallbackApkUrl = ""
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                val name = asset.optString("name", "")
-                if (!name.endsWith(".apk", ignoreCase = true)) continue
-                if (name.endsWith("-debug.apk", ignoreCase = true)) continue
-                val url = asset.optString("browser_download_url", "")
-                if (url.isBlank()) continue
-                if (name.endsWith("-release.apk", ignoreCase = true)) {
-                    releaseApkUrl = url
-                    break
-                }
-                if (fallbackApkUrl.isBlank()) fallbackApkUrl = url
-            }
-            val apkUrl = releaseApkUrl.ifBlank { fallbackApkUrl }
-            check(apkUrl.isNotBlank()) { "Release 中没有找到 APK 文件" }
-
+            val expected = ApkVerification.name(tagName)
+            if ((0 until assets.length()).none { assets.getJSONObject(it).optString("name") == expected })
+                throw InvalidUpdate()
             return ReleaseInfo(
                 versionName = tagName,
-                apkUrl = apkUrl,
                 releaseNotes = releaseNotes,
             )
         }
@@ -372,31 +362,18 @@ object ApkUpdater {
         return compareVersion(remote, current) > 0
     }
 
-    /**
-     * 查找当前会话内已下载完成、且版本号与目标版本一致的本地安装包（供复用免重下）。
-     * 下载完成才会 rename 为 update.apk（中断只留 .part 文件），存在即完整；
-     * 再用 PackageManager 解析包内 versionName 比对，防止旧版本残留包被误用。
-     * 版本比对走 parseVersion 归一化：GitHub tag 带 v 前缀而 APK 内 versionName 不带，
-     * 裸字符串比对永远不命中。
-     */
-    fun findDownloadedApk(context: Context, versionName: String, dir: File = UpdateStorage.internalDir(context)): File? {
-        val apk = File(dir, "update.apk")
-        if (!apk.isFile || apk.length() == 0L) return null
-        val remote = parseVersion(versionName) ?: return null
-        val info = runCatching {
-            context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
-        }.getOrNull()
-        val cached = info?.versionName?.let { parseVersion(it) }
-        if (cached != null && cached == remote) {
-            AppLog.i(TAG, "findDownloadedApk: reuse downloaded apk cached=${info.versionName} want=$versionName")
-            return apk
+    private fun fetchChecksum(candidate: String, version: String): String {
+        val request = Request.Builder().url("$candidate.sha256").header("User-Agent", USER_AGENT).build()
+        metaOkHttpLazy.value.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw InvalidUpdate()
+            val src = response.body?.source() ?: throw InvalidUpdate()
+            if (src.request(1025)) throw InvalidUpdate()
+            return ApkVerification.checksum(src.readUtf8(), version)
         }
-        AppLog.i(TAG, "findDownloadedApk: no match, cached=${info?.versionName} want=$versionName")
-        return null
     }
 
     /**
-     * 启动时清理上一次会话遗留的安装包。复用（findDownloadedApk）只在同一会话内
+     * 启动时清理上一次会话遗留的安装包。校验后复用只在同一会话内
      * 发生（如安装界面被关掉后再次点下载），跨会话没有复用路径，残留包在磁盘上
      * 只会白占缓存空间（几十 MB），因此启动时整目录删除即可；下次下载会在同目录
      * 重建，不影响更新流程。
@@ -410,12 +387,16 @@ object ApkUpdater {
         }.apply { isDaemon = true }.start()
     }
 
-    suspend fun downloadApk(
+    internal suspend fun downloadApk(
         context: Context,
-        url: String,
+        release: ReleaseInfo,
         targetDir: File,
         onProgress: (Progress) -> Unit,
-    ): File {
+    ): VerifiedApk {
+        val url = release.apkUrl
+        val version = release.versionName
+        val cached = File(targetDir, "update.apk")
+        var invalid = false
         // 逐候选换源重试（镜像→…→直连）：国内访问 GitHub 直链经常龟速/失败，
         // 换一个源远比对同一源干等重试有效。
         val candidates = downloadCandidates(url)
@@ -427,18 +408,35 @@ object ApkUpdater {
             // 否则镜像全灭时连龟速直连也下不完。同理，只剩 1 个候选时全程放行。
             val allowSlow = index == candidates.lastIndex
             try {
-                AppLog.i(TAG, "download attempt ${index + 1}/${candidates.size} via=${candidate.take(64)} dir=${targetDir.absolutePath}")
-                return downloadApkOnce(context, candidate, targetDir, onProgress, allowSlow = allowSlow)
+                AppLog.i(TAG, "download attempt ${index + 1}/${candidates.size}")
+                val digest = fetchChecksum(candidate, version)
+                if (cached.isFile) {
+                    try {
+                        ApkVerification.verify(context, cached, version, digest)
+                        return VerifiedApk(cached, version, digest)
+                    } catch (_: InvalidUpdate) {
+                        cached.delete()
+                    }
+                }
+                val apk = downloadApkOnce(candidate, targetDir, onProgress, allowSlow, digest)
+                ApkVerification.verify(context, apk, version, digest)
+                return VerifiedApk(apk, version, digest)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 lastError = t
-                AppLog.w(TAG, "download failed via ${candidate.take(64)}: ${t.message}")
+                if (t is InvalidUpdate) {
+                    invalid = true
+                    cached.delete()
+                    File(targetDir, "update.apk.part").delete()
+                }
+                AppLog.w(TAG, "candidate rejected reason=${t.javaClass.simpleName}")
                 if (index < candidates.lastIndex) {
                     onProgress(Progress.Retrying(index + 1, candidates.size))
                     delay(800L.milliseconds)
                 }
             }
         }
+        if (invalid) throw InvalidUpdate()
         throw lastError ?: IllegalStateException("download failed")
     }
 
@@ -446,11 +444,11 @@ object ApkUpdater {
     private class SlowSourceException(message: String) : IOException(message)
 
     private suspend fun downloadApkOnce(
-        context: Context,
         url: String,
         targetDir: File,
         onProgress: (Progress) -> Unit,
-        allowSlow: Boolean = false,
+        allowSlow: Boolean,
+        digest: String,
     ): File {
         val dir = targetDir.apply { mkdirs() }
         check(dir.isDirectory) { "target dir unavailable: ${dir.absolutePath}" }
@@ -464,7 +462,8 @@ object ApkUpdater {
         // 才走分片，探测失败自动回落单流+原看门狗逻辑，镜像兼容性参差由回落兜住。
         val probedTotal = probeTotalSize(url)
         if (probedTotal != null) {
-            downloadSharded(url, part, probedTotal, onProgress)
+            if (probedTotal !in 1..ApkVerification.MAX_BYTES) throw InvalidUpdate()
+            downloadSharded(url, part, probedTotal, onProgress, digest)
         } else {
             downloadSingleStream(url, part, onProgress, allowSlow)
         }
@@ -501,6 +500,7 @@ object ApkUpdater {
             check(r.isSuccessful) { "HTTP ${r.code} ${r.message}" }
             val body = r.body ?: error("empty body")
             val total = body.contentLength().takeIf { it > 0 }
+            if (total != null && total > ApkVerification.MAX_BYTES) throw InvalidUpdate()
             withContext(Dispatchers.IO) {
                 body.byteStream().use { input ->
                     FileOutputStream(part).use { output ->
@@ -521,6 +521,7 @@ object ApkUpdater {
                             ensureActive()
                             val read = input.read(buf)
                             if (read <= 0) break
+                            if (downloaded + read > ApkVerification.MAX_BYTES) throw InvalidUpdate()
                             output.write(buf, 0, read)
                             downloaded += read
                             watchdogBytes += read
@@ -584,8 +585,14 @@ object ApkUpdater {
         part: File,
         total: Long,
         onProgress: (Progress) -> Unit,
+        digest: String,
     ) {
         val shardDir = File(part.parentFile, "shards").apply { mkdirs() }
+        val stamp = File(shardDir, "sha256")
+        if (!stamp.isFile || stamp.length() != 64L || stamp.readText() != digest) {
+            repeat(SHARD_COUNT) { File(shardDir, "shard_$it").delete() }
+            stamp.writeText(digest)
+        }
         val ranges = (0 until SHARD_COUNT).map { i ->
             val start = total * i / SHARD_COUNT
             val end = (total * (i + 1) / SHARD_COUNT).coerceAtMost(total) - 1
@@ -664,6 +671,7 @@ object ApkUpdater {
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
+                        if (out.channel.position() + n > range.last - range.first + 1) throw InvalidUpdate()
                         out.write(buf, 0, n)
                         downloaded.addAndGet(n.toLong())
                     }
@@ -713,7 +721,16 @@ object ApkUpdater {
      * @return true=已提交安装（含等待用户确认）；false=提交失败，调用方应提示
      *         「已保存到 <路径>，可用文件管理器手动安装」
      */
-    suspend fun installApk(context: Context, apkFile: File): Boolean {
+    internal suspend fun installApk(context: Context, verified: VerifiedApk): Boolean {
+        val apkFile = verified.file
+        withContext(Dispatchers.IO) {
+            try {
+                ApkVerification.verify(context, apkFile, verified.version, verified.sha256)
+            } catch (invalid: InvalidUpdate) {
+                apkFile.delete()
+                throw invalid
+            }
+        }
         val appContext = context.applicationContext
         if (UpdateStorage.isInternalDir(appContext, apkFile.parentFile ?: apkFile)) {
             AppLog.i(TAG, "install via FileProvider path=${apkFile.absolutePath} size=${apkFile.length()}")
@@ -723,7 +740,7 @@ object ApkUpdater {
                     .isSuccess
             }
         }
-        val submitted = withContext(Dispatchers.IO) { installViaSession(appContext, apkFile) }
+        val submitted = withContext(Dispatchers.IO) { installViaSession(appContext, apkFile, verified.sha256) }
         AppLog.i(TAG, "install via session path=${apkFile.absolutePath} submitted=$submitted")
         return submitted
     }
@@ -740,30 +757,39 @@ object ApkUpdater {
         context.startActivity(intent)
     }
 
-    private fun installViaSession(context: Context, apkFile: File): Boolean {
+    private fun installViaSession(context: Context, apkFile: File, expected: String): Boolean {
         return try {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(context.packageName)
             params.setSize(apkFile.length())
             val sessionId = installer.createSession(params)
-            installer.openSession(sessionId).use { session ->
-                apkFile.inputStream().use { input ->
-                    session.openWrite("base.apk", 0, apkFile.length()).use { output ->
-                        input.copyTo(output, 64 * 1024)
-                        session.fsync(output)
+            try {
+                installer.openSession(sessionId).use { session ->
+                    apkFile.inputStream().use { input ->
+                        session.openWrite("base.apk", 0, apkFile.length()).use { output ->
+                            if (ApkVerification.digest(input, output) != expected) throw InvalidUpdate()
+                            session.fsync(output)
+                        }
                     }
+                    val resultIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
+                        action = UpdateInstallReceiver.ACTION_INSTALL_RESULT
+                        putExtra(UpdateInstallReceiver.EXTRA_APK_PATH, apkFile.absolutePath)
+                    }
+                    // API 31+ 必须显式声明 mutable：安装器要向该 Intent 里回填用户确认意图
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                    val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
+                    session.commit(pending.intentSender)
                 }
-                val resultIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
-                    action = UpdateInstallReceiver.ACTION_INSTALL_RESULT
-                    putExtra(UpdateInstallReceiver.EXTRA_APK_PATH, apkFile.absolutePath)
-                }
-                // API 31+ 必须显式声明 mutable：安装器要向该 Intent 里回填用户确认意图
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
-                session.commit(pending.intentSender)
+            } catch (e: Exception) {
+                runCatching { installer.abandonSession(sessionId) }
+                throw e
             }
             true
+        } catch (invalid: InvalidUpdate) {
+            apkFile.delete()
+            throw invalid
         } catch (t: Throwable) {
             AppLog.e(TAG, "install via session failed", t)
             false

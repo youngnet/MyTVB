@@ -16,7 +16,6 @@ import com.mytvb.ui.activity.MainActivity
 object VideoCardFocusHelper {
     private const val TAG = "VideoCardFocus"
     private val TAG_DETACH_LISTENER = R.id.tag_focus_detach_listener
-    private val TAG_LINEAR_FOCUS_TOKEN = R.id.tag_linear_focus_token
 
     fun bindSidebarExit(
         view: View,
@@ -31,6 +30,7 @@ object VideoCardFocusHelper {
         view.setOnKeyListener { target, keyCode, event ->
             if (shouldOfferHorizontalKeyToChainedListener(target, keyCode, event)) {
                 if (chainedListener?.onKey(target, keyCode, event) == true) {
+                    (target.findParentRecyclerView()?.getTag(TAG_DETACH_LISTENER) as? CardNavigation)?.cancel()
                     return@setOnKeyListener true
                 }
             }
@@ -62,55 +62,128 @@ object VideoCardFocusHelper {
         return layoutManager.orientation == RecyclerView.HORIZONTAL
     }
 
+    private val attachToList = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            v.removeOnAttachStateChangeListener(this)
+            v.findParentRecyclerView()?.cardNavigation()
+        }
+        override fun onViewDetachedFromWindow(v: View) = Unit
+    }
+
     private fun installDetachProtection(view: View) {
-        tryInstallDetachProtection(view)
-        if (view.parent == null) {
-            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    v.removeOnAttachStateChangeListener(this)
-                    tryInstallDetachProtection(v)
-                }
-                override fun onViewDetachedFromWindow(v: View) = Unit
-            })
+        val list = view.findParentRecyclerView()
+        if (list != null) {
+            list.cardNavigation()
+        } else {
+            // 创建卡片时它可能还没加入列表，重复绑定只需等待一次。
+            view.removeOnAttachStateChangeListener(attachToList)
+            view.addOnAttachStateChangeListener(attachToList)
         }
     }
 
-    private fun tryInstallDetachProtection(view: View) {
-        val rv = view.findParentRecyclerView() ?: return
-        if (rv.getTag(TAG_DETACH_LISTENER) != null) return
-        val listener = object : RecyclerView.OnChildAttachStateChangeListener {
-            override fun onChildViewAttachedToWindow(v: View) = Unit
+    private fun RecyclerView.cardNavigation(): CardNavigation {
+        (getTag(TAG_DETACH_LISTENER) as? CardNavigation)?.let { return it }
+        return CardNavigation(this).also {
+            setTag(TAG_DETACH_LISTENER, it)
+            addOnChildAttachStateChangeListener(it)
+            addOnAttachStateChangeListener(it)
+        }
+    }
 
-            override fun onChildViewDetachedFromWindow(detached: View) {
-                val focused = detached.rootView.findFocus() ?: return
-                if (focused !== detached && !focused.isDescendantOf(detached)) return
-                val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                if (lm.orientation == RecyclerView.HORIZONTAL) {
-                    return
-                }
-                val first = lm.findFirstVisibleItemPosition()
-                val last = lm.findLastVisibleItemPosition()
-                if (first == RecyclerView.NO_POSITION) return
-                val action = Runnable {
-                    if (!rv.isAttachedToWindow) return@Runnable
-                    transferFocusAfterDetach(rv, detached, lm, first, last)
-                }
-                if (rv.isComputingLayout) {
-                    rv.post(action)
-                } else {
-                    action.run()
+    /** 监听器与列表同寿命。离开窗口只撤销待处理操作，返回时不依赖卡片重新绑定。 */
+    private class CardNavigation(private val list: RecyclerView) :
+        RecyclerView.OnChildAttachStateChangeListener, View.OnAttachStateChangeListener {
+        private var pending: Move? = null
+
+        fun cancel(keepKey: Int? = null) {
+            val move = pending ?: return
+            if (move.key == keepKey) return
+            pending = null
+            list.removeCallbacks(move)
+        }
+
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) = cancel()
+        override fun onChildViewAttachedToWindow(v: View) = Unit
+
+        override fun onChildViewDetachedFromWindow(detached: View) {
+            if (pending != null || !list.isAttachedToWindow || !list.isShown || !list.hasWindowFocus()) return
+            val focused = detached.rootView.findFocus() ?: return
+            if (!focused.isDescendantOf(detached)) return
+            val lm = list.layoutManager as? LinearLayoutManager ?: return
+            if (lm.orientation == RecyclerView.HORIZONTAL) return
+            val first = lm.findFirstVisibleItemPosition()
+            val last = lm.findLastVisibleItemPosition()
+            if (first == RecyclerView.NO_POSITION) return
+            if (list.isComputingLayout) {
+                enqueue(Move(detached, lm, KeyEvent.KEYCODE_UNKNOWN, RecyclerView.NO_POSITION) {
+                    transferFocusAfterDetach(list, detached, lm, first, last)
+                })
+            } else {
+                transferFocusAfterDetach(list, detached, lm, first, last)
+            }
+        }
+
+        fun focus(source: View, lm: LinearLayoutManager, key: Int, position: Int): Boolean {
+            val target = visibleTarget(position)
+            if (target != null) {
+                cancel()
+                if (target.requestFocus()) return true
+                if (key == KeyEvent.KEYCODE_DPAD_DOWN) return false
+            }
+            val waiting = pending
+            if (waiting != null && waiting.source === source && waiting.key == key &&
+                waiting.position == position && waiting.isCurrent()
+            ) return true
+            cancel()
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (!list.isComputingLayout) lm.scrollToPosition(position)
+            } else {
+                lm.scrollToPositionWithOffset(position, 0)
+            }
+            enqueue(Move(source, lm, key, position) { visibleTarget(position)?.requestFocus() })
+            return true
+        }
+
+        private fun visibleTarget(position: Int): View? {
+            val view = list.findViewHolderForAdapterPosition(position)?.itemView ?: return null
+            return view.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable }
+        }
+
+        private fun enqueue(move: Move) {
+            pending = move
+            if (!list.post(move)) pending = null
+        }
+
+        private inner class Move(
+            val source: View,
+            private val layout: LinearLayoutManager,
+            val key: Int,
+            val position: Int,
+            private val action: () -> Unit
+        ) : Runnable {
+            private val data = list.adapter
+            private val stableKey = if (position >= 0) (data as? TvFocusableAdapter)?.stableKeyAt(position) else null
+
+            fun isCurrent(): Boolean {
+                if (list.adapter !== data || list.layoutManager !== layout) return false
+                if (position == RecyclerView.NO_POSITION) return true
+                if (data == null || position !in 0 until data.itemCount) return false
+                return data !is TvFocusableAdapter || (data.isFocusablePosition(position) &&
+                    (stableKey == null || stableKey == data.stableKeyAt(position)))
+            }
+
+            override fun run() {
+                if (pending !== this) return
+                pending = null
+                if (!list.isAttachedToWindow || !list.isShown || !list.hasWindowFocus() || !isCurrent()) return
+                val current = list.rootView.findFocus()
+                // 布局可能暂时让焦点消失。用户已经走到其他卡片、页签或侧栏时不再拉回。
+                if (current == null || current === list || current.isDescendantOf(source)) {
+                    action()
                 }
             }
         }
-        rv.addOnChildAttachStateChangeListener(listener)
-        rv.setTag(TAG_DETACH_LISTENER, true)
-        rv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) {
-                rv.removeOnChildAttachStateChangeListener(listener)
-                rv.setTag(TAG_DETACH_LISTENER, null)
-            }
-        })
     }
 
     private fun transferFocusAfterDetach(
@@ -167,6 +240,7 @@ object VideoCardFocusHelper {
             return false
         }
         val rv = target.findParentRecyclerView()
+        (rv?.getTag(TAG_DETACH_LISTENER) as? CardNavigation)?.cancel(keepKey = keyCode)
         val pos = rv?.getChildAdapterPosition(target) ?: RecyclerView.NO_POSITION
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -243,7 +317,7 @@ object VideoCardFocusHelper {
                         )
                         AppLog.d(TAG) { "DPAD_DOWN pos=$pos grid down target=$targetPos" }
                         if (targetPos != RecyclerView.NO_POSITION) {
-                            if (requestGridDownFocus(rv, targetPos, lm)) {
+                            if (rv.cardNavigation().focus(target, lm, keyCode, targetPos)) {
                                 return true
                             }
                         }
@@ -284,31 +358,8 @@ object VideoCardFocusHelper {
         if (targetPosition == RecyclerView.NO_POSITION) {
             return false
         }
-        val token = ((recyclerView.getTag(TAG_LINEAR_FOCUS_TOKEN) as? Int) ?: 0) + 1
-        recyclerView.setTag(TAG_LINEAR_FOCUS_TOKEN, token)
-        if (requestHorizontalPositionFocus(recyclerView, targetPosition)) {
-            return true
-        }
-        layoutManager.scrollToPositionWithOffset(targetPosition, 0)
-        recyclerView.post {
-            if ((recyclerView.getTag(TAG_LINEAR_FOCUS_TOKEN) as? Int) != token) {
-                return@post
-            }
-            requestHorizontalPositionFocus(recyclerView, targetPosition)
-        }
-        return true
-    }
-
-    private fun requestHorizontalPositionFocus(
-        recyclerView: RecyclerView,
-        position: Int
-    ): Boolean {
-        val holder = recyclerView.findViewHolderForAdapterPosition(position) ?: return false
-        val itemView = holder.itemView
-        if (!itemView.isAttachedToWindow || !itemView.isShown || !itemView.isFocusable) {
-            return false
-        }
-        return itemView.requestFocus()
+        val key = if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        return recyclerView.cardNavigation().focus(view, layoutManager, key, targetPosition)
     }
 
     private fun isAtLeftEdge(view: View): Boolean {
@@ -331,7 +382,7 @@ object VideoCardFocusHelper {
         }
     }
 
-    private fun isAtTopEdge(view: View): Boolean {
+    internal fun isAtTopEdge(view: View): Boolean {
         val recyclerView = view.findParentRecyclerView() ?: return false
         val layoutManager = recyclerView.layoutManager ?: return false
         val position = recyclerView.getChildAdapterPosition(view)
@@ -433,32 +484,6 @@ object VideoCardFocusHelper {
             i++
         }
         return RecyclerView.NO_POSITION
-    }
-
-    private fun requestGridDownFocus(
-        rv: RecyclerView,
-        position: Int,
-        lm: GridLayoutManager
-    ): Boolean {
-        val holder = rv.findViewHolderForAdapterPosition(position)
-        if (holder != null) {
-            val itemView = holder.itemView
-            if (itemView.isAttachedToWindow && itemView.isShown && itemView.isFocusable) {
-                return itemView.requestFocus()
-            }
-        }
-        // 目标 ViewHolder 未附着：先滚动到目标行，再在下一帧请求焦点
-        if (!rv.isComputingLayout) {
-            lm.scrollToPosition(position)
-        }
-        rv.post {
-            if (!rv.isAttachedToWindow) return@post
-            val h = rv.findViewHolderForAdapterPosition(position)
-            if (h != null && h.itemView.isAttachedToWindow && h.itemView.isShown && h.itemView.isFocusable) {
-                h.itemView.requestFocus()
-            }
-        }
-        return true
     }
 
     private fun View.findParentRecyclerView(): RecyclerView? {

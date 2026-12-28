@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
 import com.mytvb.core.common.log.AppLog
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayOutputStream
@@ -212,7 +213,7 @@ object H5eWebViewDecryptor {
 
     /** WebView 是否可用（车机等无 WebView 环境返回 false，调用方直接走 native/回退）。 */
     fun isWebViewAvailable(context: Context): Boolean = runCatching {
-        android.webkit.WebView.getCurrentWebViewPackage() != null
+        WebViewCompat.getCurrentWebViewPackage(context) != null
     }.getOrDefault(true)
 
     /**
@@ -383,7 +384,7 @@ object H5eWebViewDecryptor {
         fun pushChunk(id: Int, b64: String) {
             val session = segments[id] ?: return
             runCatching {
-                session.output.write(java.util.Base64.getDecoder().decode(b64))
+                session.output.write(android.util.Base64.decode(b64, android.util.Base64.NO_WRAP))
             }.onFailure {
                 AppLog.w(TAG, "pushChunk 写入失败 id=$id b64长度=${b64.length} 异常=${it.javaClass.name}: ${it.message}")
                 session.result = "err:bad-chunk"

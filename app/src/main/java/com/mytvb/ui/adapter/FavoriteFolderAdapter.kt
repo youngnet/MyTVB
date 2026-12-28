@@ -1,6 +1,8 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
 import android.graphics.Outline
+import android.os.Build
 import android.view.View
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -9,7 +11,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.appcompat.content.res.AppCompatResources
 import com.mytvb.R
+import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.databinding.CellFavoriteFolderBinding
 import com.mytvb.model.favorite.FavoriteFolderModel
 import com.mytvb.core.ui.image.ImageLoader
@@ -108,6 +112,15 @@ class FavoriteFolderAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         init {
+            if (binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                binding.root.background = null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    binding.root.defaultFocusHighlightEnabled = false
+                }
+                binding.coverStack.isDuplicateParentStateEnabled = true
+                binding.cardCover.isDuplicateParentStateEnabled = true
+                binding.cardCover.foreground = AppCompatResources.getDrawable(binding.root.context, R.drawable.tv_lane_poster)
+            }
             val coverRadiusPx = binding.imageCover.resources.getDimension(R.dimen.px15)
             binding.imageCover.clipToOutline = true
             binding.imageCover.outlineProvider = object : ViewOutlineProvider() {
@@ -153,7 +166,7 @@ class FavoriteFolderAdapter(
             binding.root.isSelected = isFocused
             binding.tvTitle.isSelected = isFocused
             binding.tvTitle.text = item.title
-            binding.tvCount.text = item.mediaCount.toString()
+            binding.tvCount.text = NumberUtils.formatInteger(item.mediaCount)
             // 卡片封面为 16:9 横版，须用 loadVideoCover；loadSeriesCover 的竖版裁剪参数
             // (@320w_426h_1c) 会把横图先裁成竖条再被 centerCrop 放大，显示成局部放大图
             ImageLoader.loadVideoCover(

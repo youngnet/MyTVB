@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kid_daily_lock_title">You’ve reached your daily viewing limit</string>
+    <string name="kid_daily_message">Your daily limit of %1$d min resets at midnight.</string>
+    <string name="kid_daily_unlock_today">Ask a parent to unlock today</string>
+</resources>

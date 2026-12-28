@@ -2,6 +2,7 @@
 
 package com.mytvb.feature.me
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewTreeObserver
@@ -9,6 +10,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
+import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -31,6 +33,7 @@ import com.mytvb.core.ui.layout.WrapContentGridLayoutManager
 import com.mytvb.core.common.content.ContentFilter
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.log.PagePerfLogger
+import com.mytvb.core.ui.focus.SpatialFocusNavigator
 import com.mytvb.core.ui.focus.TabContentFocusHelper
 import com.mytvb.core.ui.focus.tv.GridTvFocusStrategy
 import com.mytvb.core.ui.focus.tv.TvDataChangeReason
@@ -134,7 +137,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             historyAdapter = HistoryVideoAdapter(
                 onItemClick = ::onHistoryVideoClick,
                 onTopEdgeUp = {
-                    focusTopTab()
+                    focusContinuation(binding.recyclerView.findFocus()) || focusTopTab()
                 },
                 onLeftEdge = ::switchToPrevMeTab,
                 onRightEdge = ::switchToNextMeTab,
@@ -201,6 +204,9 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
                     false,
                 )
         }
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            configureTvRows()
+        }
         binding.emptyContainer.visibility = View.GONE
         binding.progressBar.visibility = View.GONE
         binding.btnRetry.setOnClickListener {
@@ -224,6 +230,46 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         )
     }
     
+    private fun configureTvRows() {
+        // 和首页网格相同：首图从屏宽的 5% 开始，两种卡片各自已留 15dp。
+        val edge = resources.displayMetrics.widthPixels / 20
+        val inset = (edge - resources.getDimensionPixelSize(R.dimen.px15)).coerceAtLeast(0)
+        binding.recyclerView.updatePaddingRelative(start = inset, end = inset)
+        if (type != TYPE_HISTORY) return
+        binding.continuationTitle.updatePaddingRelative(start = edge)
+        binding.recyclerContinuation.updatePaddingRelative(start = inset, end = inset)
+        binding.recyclerContinuation.addOnChildAttachStateChangeListener(
+            object : RecyclerView.OnChildAttachStateChangeListener {
+                override fun onChildViewAttachedToWindow(view: View) {
+                    view.setOnKeyListener { card, code, event ->
+                        if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                        when (code) {
+                            KeyEvent.KEYCODE_DPAD_UP -> focusTopTab()
+                            KeyEvent.KEYCODE_DPAD_DOWN -> SpatialFocusNavigator.requestBestDescendant(
+                                card, binding.recyclerView, View.FOCUS_DOWN
+                            ) || TabContentFocusHelper.requestVisibleFocus(binding.btnRetry)
+                            else -> false
+                        }
+                    }
+                }
+
+                override fun onChildViewDetachedFromWindow(view: View) {
+                    view.setOnKeyListener(null)
+                }
+            }
+        )
+    }
+
+    private fun focusContinuation(anchor: View? = null): Boolean {
+        if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE ||
+            !binding.recyclerContinuation.isShown
+        ) return false
+        // 从网格往上按时优先同列，从页签往下按时选首个可见项。
+        return SpatialFocusNavigator.requestBestDescendant(
+            anchor, binding.recyclerContinuation, if (anchor == null) View.FOCUS_DOWN else View.FOCUS_UP
+        )
+    }
+
     private fun setupLoadMore() {
         binding.recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -263,6 +309,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
     }
 
     override fun initData() {
+        resetIfAccountChanged()
         lastKnownLoggedIn = viewModel.isLoggedIn()
         AppLog.d("MePerf", "MeListFragment.initData: type=$type, network_only")
         // 不在 initData 里直接 loadData()，等 onTabSelected() 触发首次加载，
@@ -271,6 +318,10 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
 
     override fun onResume() {
         super.onResume()
+        if (resetIfAccountChanged() && !isHidden && isVisible) {
+            reloadFirstPage(forceRefresh = false)
+            return
+        }
         val restoringFromPlayer = pendingRestoreFocus
         if (restoringFromPlayer || type == TYPE_HISTORY) {
             AppLog.d(
@@ -304,7 +355,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             if (isLoggedIn && !lastKnownLoggedIn) {
                 lastKnownLoggedIn = isLoggedIn
                 if (!restoringFromPlayer && !pendingSilentHistoryRefresh) {
-                    refresh()
+                    reloadFirstPage(forceRefresh = false)
                 }
             } else {
                 lastKnownLoggedIn = isLoggedIn
@@ -329,7 +380,8 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
+                viewModel.uiState.collectLatest { state ->
+                    if (!viewModel.isCurrentAccount()) return@collectLatest
                     if (type == TYPE_HISTORY) {
                         bindHistoryData(state.historyVideos)
                     } else {
@@ -389,16 +441,15 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 appEventHub.events.collectLatest { event ->
+                    val changed = event == AppEventHub.Event.UserSessionChanged && resetIfAccountChanged()
                     if (isHidden || !isVisible) {
                         return@collectLatest
                     }
                     when (event) {
-
-
                         AppEventHub.Event.UserSessionChanged -> {
                             if (type == TYPE_HISTORY || type == TYPE_LATER) {
-                                if (!shouldDeferSessionRefresh()) {
-                                    refresh()
+                                if (changed || !shouldDeferSessionRefresh()) {
+                                    reloadFirstPage(forceRefresh = false)
                                 }
                             }
                         }
@@ -432,7 +483,33 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         }
     }
 
-    private fun loadData() {
+    private fun resetIfAccountChanged(): Boolean {
+        if (!viewModel.resetIfAccountChanged()) return false
+        FirstScreenRenderer.cancel(binding.recyclerView, pageTag(), "account_changed")
+        lastKnownLoggedIn = viewModel.isLoggedIn()
+        lastListLoadedAtMs = 0L
+        lastTabSelectedAtMs = 0L
+        lastRenderedHistorySignature = ""
+        lastRenderedLaterSignature = ""
+        pendingRestoreFocus = false
+        returningFromPlayer = false
+        pendingSilentHistoryReturn = false
+        pendingLaterSilentReturn = false
+        pendingSilentHistoryRefresh = false
+        pendingLaterSilentRefresh = false
+        pendingHistoryReturnRestore = false
+        currentPage = 1
+        tvFocusController?.clearAnchorForUserRefresh()
+        historyAdapter?.clearFocusMemory()
+        historyAdapter?.setData(emptyList())
+        videoAdapter?.setData(emptyList())
+        continuationAdapter?.submitList(emptyList())
+        binding.continuationContainer.visibility = View.GONE
+        return true
+    }
+
+    private fun loadData(forceRefresh: Boolean = false) {
+        resetIfAccountChanged()
         latestRequestStartMs = PagePerfLogger.now()
         lastListLoadedAtMs = System.currentTimeMillis()
         if (type == TYPE_HISTORY && currentPage <= 1) {
@@ -445,10 +522,10 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         )
         when (type) {
             TYPE_HISTORY -> {
-                viewModel.loadHistory(currentPage, pageSize)
+                viewModel.loadHistory(currentPage, pageSize, forceRefresh)
                 viewModel.loadHistoryContinuation()
             }
-            TYPE_LATER -> viewModel.loadLaterWatch()
+            TYPE_LATER -> viewModel.loadLaterWatch(forceRefresh)
         }
     }
 
@@ -545,6 +622,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             bindStartMs,
             "raw=${videos.size} filtered=${filtered.size}"
         )
+        if (!viewModel.isCurrentAccount()) return
         lastRenderedHistorySignature = rawSignature
         val shouldRestoreFocus = requestedRestoreFocus && filtered.isNotEmpty()
         val shouldScrollToTop = requestedScrollToTop && filtered.isNotEmpty()
@@ -658,6 +736,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             bindStartMs,
             "raw=${videos.size} filtered=${filtered.size}"
         )
+        if (!viewModel.isCurrentAccount()) return
         lastRenderedLaterSignature = rawSignature
         val applyStartMs = PagePerfLogger.now()
         if (pendingLaterSilentRefresh && adapter.contentCount() > 0) {
@@ -919,7 +998,10 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             pendingLaterSilentRefresh ||
             (lastSilentHistoryAppliedAtMs > 0L && android.os.SystemClock.elapsedRealtime() - lastSilentHistoryAppliedAtMs < 2_500L)
 
-    override fun refresh() {
+    override fun refresh() = reloadFirstPage(forceRefresh = true)
+
+    private fun reloadFirstPage(forceRefresh: Boolean) {
+        resetIfAccountChanged()
         returningFromPlayer = false
         currentPage = 1
         pendingRestoreFocus = false
@@ -941,7 +1023,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             lastFocusedHistoryKey = null
             historyAdapter?.clearFocusMemory()
         }
-        loadData()
+        loadData(forceRefresh)
     }
 
     override fun onTabSelected() {
@@ -950,6 +1032,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             AppLog.d("MeDebug", "[$type] onTabSelected: EARLY RETURN (isAdded/view)")
             return
         }
+        resetIfAccountChanged()
         if (pendingRestoreFocus && hasContentItems()) {
             AppLog.d("MeDebug", "[$type] onTabSelected: restore pending, keep current anchor")
             restoreContentFocus()
@@ -1039,6 +1122,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             val handled = TabContentFocusHelper.requestVisibleFocus(binding.btnRetry)
             return handled
         }
+        if (!binding.recyclerView.canScrollVertically(-1) && focusContinuation()) return true
         val itemCount = binding.recyclerView.adapter?.itemCount ?: 0
         if (itemCount == 0) {
             return false

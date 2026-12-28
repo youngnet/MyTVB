@@ -1,5 +1,6 @@
 package com.mytvb.feature.favorite
 
+import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.KeyEvent
 import android.view.View
@@ -16,6 +17,7 @@ import com.mytvb.R
 import com.mytvb.databinding.FragmentFavoriteBinding
 import com.mytvb.event.AppEventHub
 import com.mytvb.network.session.SessionStateRepository
+import com.mytvb.network.session.RequestSessionScope
 import com.mytvb.network.userHttpMessage
 import com.mytvb.repository.UserRepository
 import com.mytvb.repository.FavoriteRepository
@@ -38,7 +40,6 @@ import com.mytvb.core.ui.focus.hasFocusInChildren
 import com.mytvb.core.ui.focus.TabContentFocusHelper
 import com.mytvb.core.ui.refresh.SwipeRefreshHelper
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,6 +81,7 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
     private var foldersLoadedAtMs = 0L
     private var folderRequestSerial = 0
     private var activeFolderRequestId = 0
+    private var folderOwner = RequestSessionScope.capture()
     private val appSettings: AppSettingsDataStore by inject()
 
     override fun initArguments() {
@@ -116,7 +118,13 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
         binding.recyclerViewFavorite.layoutManager = WrapContentGridLayoutManager(requireContext(), spanCount)
         binding.recyclerViewFavorite.adapter = adapter
         binding.recyclerViewFavorite.setHasFixedSize(true)
-        if (binding.recyclerViewFavorite.itemDecorationCount == 0) {
+        if (embedded && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            val inset = (resources.displayMetrics.widthPixels / 20 -
+                resources.getDimensionPixelSize(R.dimen.px15)).coerceAtLeast(0)
+            binding.recyclerViewFavorite.apply {
+                setPadding(inset, 0, inset, paddingBottom)
+            }
+        } else if (binding.recyclerViewFavorite.itemDecorationCount == 0) {
             binding.recyclerViewFavorite.addItemDecoration(
                 GridSpacingItemDecoration(
                     spanCount,
@@ -193,6 +201,7 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
 
     override fun onResume() {
         super.onResume()
+        if (resetIfAccountChanged() && !isHidden && isVisible) loadFavoriteFolders()
         if (pendingRestoreFocus) {
             pendingRestoreFocus = false
             restoreFocus()
@@ -203,8 +212,9 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 appEventHub.events.collectLatest { event ->
-                    if (event == AppEventHub.Event.UserSessionChanged && !isHidden && isVisible) {
-                        loadFavoriteFolders()
+                    if (event == AppEventHub.Event.UserSessionChanged) {
+                        resetIfAccountChanged()
+                        if (!isHidden && isVisible) loadFavoriteFolders()
                     }
                 }
             }
@@ -220,18 +230,36 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
                         return@collectLatest
                     }
                     if (event is MainNavigationViewModel.Event.MenuPressed && !isLoadingFolders) {
-                        loadFavoriteFolders()
+                        refresh()
                     }
                 }
             }
         }
     }
 
-    private fun loadFavoriteFolders() {
+    private fun resetIfAccountChanged(): Boolean {
+        val current = RequestSessionScope.capture()
+        if (current == folderOwner) return false
+        folderOwner = current
+        activeFolderRequestId = ++folderRequestSerial
+        folderLoadJob?.cancel()
+        coverHydrationJob?.cancel()
+        isLoadingFolders = false
+        foldersLoadedAtMs = 0L
+        lastFocusedPosition = RecyclerView.NO_POSITION
+        pendingRestoreFocus = false
+        tvFocusController?.clearAnchorForUserRefresh()
+        adapter.submitList(null)
+        binding.recyclerViewFavorite.visibility = View.GONE
+        return true
+    }
+
+    private fun loadFavoriteFolders(usePrewarm: Boolean = true) {
+        resetIfAccountChanged()
+        if (!usePrewarm) feedPrewarmer.invalidateFolders()
         val requestId = ++folderRequestSerial
         activeFolderRequestId = requestId
         val requestStartMs = PagePerfLogger.now()
-        foldersLoadedAtMs = System.currentTimeMillis()
         folderLoadJob?.cancel()
         coverHydrationJob?.cancel()
         PagePerfLogger.markNow(
@@ -240,6 +268,7 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
             "request=$requestId hasContent=${adapter.itemCount > 0}"
         )
         if (!sessionGateway.isLoggedIn()) {
+            swipeRefreshLayout?.isRefreshing = false
             binding.progressBar.visibility = View.GONE
             binding.tvEmpty.visibility = View.VISIBLE
             binding.tvEmpty.text = getString(R.string.need_sign_in)
@@ -253,11 +282,7 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
         isLoadingFolders = true
 
         folderLoadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val mid = try {
-                userRepository.resolveCurrentUserMid().getOrNull()
-            } catch (e: CancellationException) {
-                throw e
-            }
+            val mid = userRepository.resolveCurrentUserMid().getOrNull()
             if (!isActiveFolderRequest(requestId)) {
                 AppLog.d("MeDebug", "[favorite] drop stale mid result request=$requestId")
                 return@launch
@@ -273,13 +298,9 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
                 return@launch
             }
 
-            val result = try {
-                feedPrewarmer.takeFolders()
-                    ?.let { Result.success(it) }
-                    ?: favoriteRepository.getFavoriteFolders(mid)
-            } catch (e: CancellationException) {
-                throw e
-            }
+            val cached = if (usePrewarm) feedPrewarmer.takeFolders(mid) else null
+            if (!isActiveFolderRequest(requestId)) return@launch
+            val result = cached?.let { Result.success(it) } ?: favoriteRepository.getFavoriteFolders(mid)
             if (!isActiveFolderRequest(requestId)) {
                 AppLog.d("MeDebug", "[favorite] drop stale folder result request=$requestId")
                 return@launch
@@ -297,8 +318,10 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
                     "request=$requestId success=${response.isSuccess}"
                 )
                 if (response.isSuccess) {
+                    foldersLoadedAtMs = System.currentTimeMillis()
                     val folders = response.data?.list.orEmpty().map(::applySavedCover).toList()
                     if (folders.isEmpty()) {
+                        adapter.submitList(null)
                         binding.tvEmpty.visibility = View.VISIBLE
                         binding.tvEmpty.text = getString(R.string.favorite_folder_empty)
                         binding.recyclerViewFavorite.visibility = View.GONE
@@ -340,11 +363,15 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
     }
 
     private fun isActiveFolderRequest(requestId: Int): Boolean {
-        return requestId == activeFolderRequestId
+        if (requestId != activeFolderRequestId) return false
+        if (RequestSessionScope.isCurrent(folderOwner)) return true
+        // 补齐个人资料也可能更新会话代次，重新取得当前 mid，不能继续用旧属主。
+        if (view != null && !isHidden && isVisible) loadFavoriteFolders()
+        return false
     }
 
     private fun finishFolderRequest(requestId: Int) {
-        if (isActiveFolderRequest(requestId)) {
+        if (requestId == activeFolderRequestId) {
             isLoadingFolders = false
         }
     }
@@ -356,7 +383,8 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
         if (pendingFolders.isEmpty()) {
             return
         }
-        coverHydrationJob = lifecycleScope.launch {
+        val requestId = activeFolderRequestId
+        coverHydrationJob = viewLifecycleOwner.lifecycleScope.launch {
             pendingFolders.forEachIndexed { index, folder ->
                 if (!isActive) {
                     return@launch
@@ -364,7 +392,8 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
                 if (index > 0) delay(FOLDER_COVER_HYDRATE_INTERVAL_MS)
                 favoriteRepository.getFavoriteFolderDetail(folder.id, 1, 1)
                     .onSuccess { response ->
-                        if (!response.isSuccess) {
+                        if (!isActive || requestId != activeFolderRequestId ||
+                            !RequestSessionScope.isCurrent(folderOwner) || !response.isSuccess) {
                             return@onSuccess
                         }
                         val detail = response.data
@@ -388,13 +417,14 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
 
     override fun refresh() {
         swipeRefreshLayout?.isRefreshing = true
-        loadFavoriteFolders()
+        loadFavoriteFolders(usePrewarm = false)
     }
 
     override fun onTabSelected() {
         if (!isAdded || view == null) {
             return
         }
+        resetIfAccountChanged()
         com.mytvb.core.common.log.AppLog.d("MeDebug", "[favorite] onTabSelected: lastFocusedPos=$lastFocusedPosition, adapterCount=${adapter.itemCount}")
         // 内容仍新鲜（未过 TTL）：保留滚动位置/焦点，不再回顶重拉
         // （切 tab 保进度；重复点击 tab / 菜单键走 onTabReselected 仍是显式刷新回顶）
@@ -412,7 +442,7 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
             return
         }
         scrollToTop()
-        loadFavoriteFolders()
+        loadFavoriteFolders(usePrewarm = false)
     }
 
     override fun onHostEvent(event: MeTabPage.HostEvent): Boolean {
@@ -420,7 +450,7 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
             MeTabPage.HostEvent.SELECT_TAB4 -> onTabSelected()
             MeTabPage.HostEvent.CLICK_TAB4 -> onTabReselected()
             MeTabPage.HostEvent.BACK_PRESSED -> Unit
-            MeTabPage.HostEvent.KEY_MENU_PRESS -> loadFavoriteFolders()
+            MeTabPage.HostEvent.KEY_MENU_PRESS -> refresh()
         }
         return true
     }

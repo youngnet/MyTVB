@@ -3,42 +3,37 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:orientation="vertical"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    style="@style/MediaPage">
 
-    <!-- 输入行：主 APP 搜索框同款（bg_search_input 容器+图标），聚焦紫描边；左端退出钮收层 -->
+    <!-- 搜索行与结果列表共享同一层返回处理。 -->
     <LinearLayout
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="@dimen/px30"
-        android:paddingEnd="@dimen/px30"
-        android:paddingTop="@dimen/px24"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        style="@style/MediaSearchHeader">
 
-        <!-- 退出钮：bg_hongguo_btn_detail（常态淡灰底无描边/聚焦提亮/按下变色），
-             与详情弹窗动作钮同款；原白描边 outline 在此同样扎眼 -->
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/button_hongguo_search_exit"
             android:src="@drawable/ic_hongguo_back"
-            app:tint="?android:attr/textColorPrimary"
-            android:background="@drawable/bg_hongguo_btn_detail"
-            android:padding="@dimen/px10"
             android:contentDescription="@string/back"
             android:layout_marginEnd="@dimen/px20"
             android:layout_width="@dimen/px76"
-            android:layout_height="@dimen/px76"/>
+            android:layout_height="@dimen/px76"
+            style="@style/MediaSearchBack"/>
 
         <LinearLayout
             android:id="@+id/layout_hongguo_search_input"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:background="@drawable/bg_search_input"
             android:addStatesFromChildren="true"
             android:paddingStart="@dimen/px24"
             android:paddingEnd="@dimen/px24"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="@dimen/px76">
+            android:layout_height="@dimen/px76"
+            style="@style/MediaInput">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:layout_width="@dimen/px40"
@@ -69,15 +64,14 @@
             android:id="@+id/button_hongguo_search_go"
             android:text="@string/search"
             android:textSize="@dimen/px28"
-            android:textColor="@color/hongguo_neutral_btn_text"
-            android:background="@drawable/bg_hongguo_btn_primary"
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:layout_marginStart="@dimen/px20"
             android:paddingStart="@dimen/px40"
             android:paddingEnd="@dimen/px40"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/px70"/>
+            android:layout_height="@dimen/px70"
+            style="@style/MediaPrimaryAction"/>
     </LinearLayout>
 
     <FrameLayout
@@ -129,15 +123,14 @@
                             android:id="@+id/button_hongguo_history_clear"
                             android:text="@string/clear"
                             android:textSize="@dimen/px24"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:background="@drawable/button_common"
                             android:focusable="true"
                             android:clickable="true"
                             android:gravity="center"
                             android:paddingStart="@dimen/px28"
                             android:paddingEnd="@dimen/px28"
                             android:layout_width="wrap_content"
-                            android:layout_height="@dimen/px56"/>
+                            android:layout_height="@dimen/px56"
+                            style="@style/MediaHistoryClear"/>
                     </LinearLayout>
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -182,14 +175,16 @@
                     android:orientation="horizontal"
                     android:layout_marginTop="@dimen/px24"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false">
 
                     <LinearLayout
                         android:id="@+id/board_col_short"
                         android:orientation="vertical"
                         android:layout_width="0dp"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:layout_height="wrap_content"
+                        style="@style/MediaSearchBoard">
 
                         <androidx.appcompat.widget.AppCompatTextView
                             android:text="@string/hongguo_board_short"
@@ -213,7 +208,8 @@
                         android:orientation="vertical"
                         android:layout_width="0dp"
                         android:layout_weight="1"
-                        android:layout_height="wrap_content">
+                        android:layout_height="wrap_content"
+                        style="@style/MediaSearchBoard">
 
                         <androidx.appcompat.widget.AppCompatTextView
                             android:text="@string/hongguo_board_comic"

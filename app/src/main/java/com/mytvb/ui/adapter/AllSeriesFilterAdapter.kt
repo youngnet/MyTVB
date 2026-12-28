@@ -1,10 +1,11 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.util.TypedValue
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -152,9 +153,15 @@ class AllSeriesFilterAdapter(
             } else {
                 item.title
             }
-            val color = if (hasSelectedOption) accentColor.data else defaultTextColor.data
-            binding.textFilter.setTextColor(color)
-            binding.imageIcon.setColorFilter(color)
+            binding.clickView.contentDescription = binding.textFilter.text
+            if (binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                // 焦点优先于已选状态。收起时仅显示图标，仍保留已选底色。
+                binding.clickView.isSelected = hasSelectedOption
+            } else {
+                val color = if (hasSelectedOption) accentColor.data else defaultTextColor.data
+                binding.textFilter.setTextColor(color)
+                binding.imageIcon.setColorFilter(color)
+            }
             binding.root.gravity = if (expanded) Gravity.CENTER_VERTICAL else Gravity.CENTER
             binding.textFilter.visibility = if (expanded) View.VISIBLE else View.GONE
             binding.clickView.setOnClickListener {

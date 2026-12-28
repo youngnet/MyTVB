@@ -33,6 +33,9 @@ class ApkUpdaterMirrorTest {
                 "ftp://example.com/",
                 "https://localhost/",
                 "https://bad host/",
+                "https://user:pass@mirror.example.com/",
+                "https://mirror.example.com/?file=",
+                "https://mirror.example.com/#abc",
                 "https://gh-proxy.com/",
             )
         )

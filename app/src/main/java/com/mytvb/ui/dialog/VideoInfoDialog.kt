@@ -1,6 +1,8 @@
 package com.mytvb.ui.dialog
 
 import android.content.Context
+import android.content.res.Configuration
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.Window
 import androidx.appcompat.app.AppCompatDialog
@@ -28,6 +30,21 @@ class VideoInfoDialog(
             heightPx = context.resources.getDimensionPixelSize(R.dimen.px615),
             tag = "videoInfo"
         )
+        if (context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // 长简介单独滚动，关闭按钮常驻并保持焦点。
+            setOnShowListener { binding.buttonClose.requestFocus() }
+            binding.buttonClose.setOnKeyListener { _, code, event ->
+                val direction = when (code) {
+                    KeyEvent.KEYCODE_DPAD_UP -> -1
+                    KeyEvent.KEYCODE_DPAD_DOWN -> 1
+                    else -> return@setOnKeyListener false
+                }
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    binding.scrollView.smoothScrollBy(0, direction * context.resources.getDimensionPixelSize(R.dimen.px120))
+                }
+                true
+            }
+        }
         bindContent()
         binding.buttonClose.setOnClickListener { dismiss() }
     }

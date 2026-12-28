@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotlight_play">Play now</string>
+    <string name="spotlight_for_you">For you</string>
+    <string name="spotlight_remaining">%1$d min left</string>
+    <string name="spotlight_views">%1$s views</string>
+    <string name="spotlight_browse">Browse recommendations</string>
+    <string name="spotlight_added">Added</string>
+</resources>

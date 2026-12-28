@@ -5,7 +5,9 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 
+import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -15,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.databinding.FragmentSeriesDetailBinding
 import com.mytvb.event.AppEventHub
+import com.mytvb.feature.detail.showDescriptionDialog
 import com.mytvb.model.episode.EpisodeModel
 import com.mytvb.model.series.EpisodeProgressModel
 import com.mytvb.model.series.EpisodesDetailModel
@@ -23,6 +26,7 @@ import com.mytvb.model.series.SeriesUserState
 import com.mytvb.model.video.VideoModel
 import com.mytvb.ui.adapter.SeriesDetailContentAdapter
 import com.mytvb.core.navigation.VideoRouteNavigator
+import com.mytvb.core.ui.focus.requestEntryFocus
 import com.mytvb.core.ui.navigation.navigateBackFromUi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -36,6 +40,7 @@ class SeriesDetailFragment : Fragment() {
         BACK,
         HEADER_CONTINUE,
         HEADER_FOLLOW,
+        HEADER_DESCRIPTION,
         CONTENT
     }
 
@@ -84,12 +89,19 @@ class SeriesDetailFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        binding.recyclerView.post {
-            if (!isAdded || view == null || pendingPrimaryFocus) {
-                return@post
-            }
-            restoreFocus()
+        if (pendingPrimaryFocus) {
+            requestInitialPrimaryFocus()
+            return
         }
+        val list = binding.recyclerView
+        list.post {
+            if (isVisible && _binding?.recyclerView === list && !pendingPrimaryFocus) restoreFocus()
+        }
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) requestInitialPrimaryFocus()
     }
 
     private fun setupViews() {
@@ -99,6 +111,11 @@ class SeriesDetailFragment : Fragment() {
             onEpisodeClick = ::playEpisode,
             onSeasonClick = ::openSeason,
             onSectionEpisodeClick = ::playSectionVideo,
+            onHeaderBound = { header ->
+                bindWideHeader(header)
+                bindHeaderFocusBridges(header)
+                requestInitialPrimaryFocus()
+            },
             onContentFocused = {
                 lastFocusedArea = FocusArea.CONTENT
             },
@@ -154,6 +171,10 @@ class SeriesDetailFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.seriesDetail.collect { detail ->
+                    // 换季时等新季数据到达，避免旧季回滚到顶部提前消耗焦点。
+                    if (detail != null && detail.seasonId != currentDetail?.seasonId) {
+                        pendingPrimaryFocus = true
+                    }
                     currentDetail = detail
                     renderContent()
                 }
@@ -226,10 +247,22 @@ class SeriesDetailFragment : Fragment() {
         } else {
             contentAdapter.updateHeader(detail, currentFollowed)
         }
-        binding.recyclerView.post {
-            bindHeaderFocusBridges()
-            if (pendingPrimaryFocus && currentDetail != null) {
-                focusPrimaryAction()
+    }
+
+    private fun requestInitialPrimaryFocus() {
+        val list = _binding?.recyclerView ?: return
+        if (!pendingPrimaryFocus || currentDetail == null) return
+        // 列表异步提交，等表头完成布局后再选中。关注状态和推荐刷新不重复抢焦点。
+        list.doOnPreDraw {
+            if (!pendingPrimaryFocus || !isVisible || _binding?.recyclerView !== list) return@doOnPreDraw
+            val row = contentAdapter.currentList.firstOrNull() as? SeriesDetailContentAdapter.Row.Header
+                ?: return@doOnPreDraw
+            if (row.detail.seasonId != currentDetail?.seasonId) return@doOnPreDraw
+            val header = list.findViewHolderForAdapterPosition(0)?.itemView ?: return@doOnPreDraw
+            val play = header.findViewById<View>(R.id.button_continue_watch) ?: return@doOnPreDraw
+            val target = if (play.isEnabled) play else header.findViewById<View>(R.id.button_follow_series)
+            if (target?.requestEntryFocus() == true) {
+                lastFocusedArea = if (target === play) FocusArea.HEADER_CONTINUE else FocusArea.HEADER_FOLLOW
                 pendingPrimaryFocus = false
             }
         }
@@ -242,7 +275,6 @@ class SeriesDetailFragment : Fragment() {
             AppToast.show(requireContext(), R.string.series_already_open)
             return
         }
-        pendingPrimaryFocus = true
         // 换季整页重建：取消未完成的滚动落焦，防止陈旧 pending 在下次滚动停止时误抢焦点
         pendingContentFocusRow = null
         viewModel.loadSeriesDetail(targetSeasonId, series.firstEp)
@@ -312,9 +344,30 @@ class SeriesDetailFragment : Fragment() {
         _binding = null
     }
 
-    private fun bindHeaderFocusBridges() {
-        val continueButton = binding.recyclerView.findViewById<View>(R.id.button_continue_watch) ?: return
-        val followButton = binding.recyclerView.findViewById<View>(R.id.button_follow_series)
+    private fun bindWideHeader(header: View) {
+        val description = header.findViewById<View>(R.id.button_series_description) ?: return
+        val text = header.findViewById<TextView>(R.id.text_description)
+        description.visibility = if (text.text.isNullOrBlank()) View.GONE else View.VISIBLE
+        description.setOnClickListener { showDescriptionDialog(text.text) }
+        description.nextFocusLeftId = R.id.button_follow_series
+        description.setOnFocusChangeListener { _, focused ->
+            if (focused) lastFocusedArea = FocusArea.HEADER_DESCRIPTION
+        }
+        description.setOnKeyListener { view, keyCode, event ->
+            event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
+                focusNearestTargetInRow(rowPosition = 1, anchorX = view.centerXOnScreen())
+        }
+    }
+
+    private fun bindHeaderFocusBridges(header: View) {
+        val continueButton = header.findViewById<View>(R.id.button_continue_watch) ?: return
+        val followButton = header.findViewById<View>(R.id.button_follow_series)
+        val description = header.findViewById<View>(R.id.button_series_description)
+        if (description != null) {
+            followButton?.nextFocusRightId = if (description.visibility == View.VISIBLE) {
+                description.id
+            } else View.NO_ID
+        }
 
         continueButton.nextFocusUpId = View.NO_ID
         followButton?.nextFocusUpId = View.NO_ID
@@ -545,7 +598,8 @@ class SeriesDetailFragment : Fragment() {
         }
         val actionCandidates = listOfNotNull(
             binding.recyclerView.findViewById<View>(R.id.button_continue_watch)?.takeIf { it.isShown && it.isEnabled },
-            binding.recyclerView.findViewById<View>(R.id.button_follow_series)?.takeIf { it.isShown }
+            binding.recyclerView.findViewById<View>(R.id.button_follow_series)?.takeIf { it.isShown },
+            binding.recyclerView.findViewById<View>(R.id.button_series_description)?.takeIf { it.isShown }
         )
         val target = if (actionCandidates.isNotEmpty()) {
             actionCandidates.minByOrNull { candidate ->
@@ -565,6 +619,7 @@ class SeriesDetailFragment : Fragment() {
         }
         lastFocusedArea = when (target.id) {
             R.id.button_follow_series -> FocusArea.HEADER_FOLLOW
+            R.id.button_series_description -> FocusArea.HEADER_DESCRIPTION
             R.id.button_back_1 -> FocusArea.BACK
             else -> FocusArea.HEADER_CONTINUE
         }
@@ -584,13 +639,15 @@ class SeriesDetailFragment : Fragment() {
         }
         val candidates = listOfNotNull(
             binding.recyclerView.findViewById<View>(R.id.button_continue_watch)?.takeIf { it.isShown && it.isEnabled },
-            binding.recyclerView.findViewById<View>(R.id.button_follow_series)?.takeIf { it.isShown }
+            binding.recyclerView.findViewById<View>(R.id.button_follow_series)?.takeIf { it.isShown },
+            binding.recyclerView.findViewById<View>(R.id.button_series_description)?.takeIf { it.isShown }
         )
         val target = candidates.minByOrNull { candidate ->
             kotlin.math.abs(candidate.centerXOnScreen() - anchorX)
         } ?: return focusNearestHeaderAction(anchorX, retries)
         lastFocusedArea = when (target.id) {
             R.id.button_follow_series -> FocusArea.HEADER_FOLLOW
+            R.id.button_series_description -> FocusArea.HEADER_DESCRIPTION
             else -> FocusArea.HEADER_CONTINUE
         }
         return target.requestFocus()
@@ -617,6 +674,10 @@ class SeriesDetailFragment : Fragment() {
                 followButton?.requestFocus() == true || focusPrimaryAction(smoothReveal = true)
             }
 
+            FocusArea.HEADER_DESCRIPTION -> {
+                val description = binding.recyclerView.findViewById<View>(R.id.button_series_description)
+                description?.requestFocus() == true || focusPrimaryAction(smoothReveal = true)
+            }
             FocusArea.BACK -> binding.buttonBack1.requestFocus() || focusPrimaryAction(smoothReveal = true)
             FocusArea.HEADER_CONTINUE -> focusPrimaryAction(smoothReveal = true)
         }

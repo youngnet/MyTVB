@@ -1,20 +1,30 @@
 package com.mytvb.ui.adapter
 
+import android.app.Activity
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.databinding.CellSettingBinding
 import com.mytvb.databinding.CellSettingHeadBinding
+import com.mytvb.feature.settings.KEY_BACKGROUND_PLAYBACK
+import com.mytvb.feature.settings.KEY_DEFAULT_START_PAGE
+import com.mytvb.feature.settings.KEY_DEFAULT_VIDEO_QUALITY
+import com.mytvb.feature.settings.KEY_DM_SWITCH
+import com.mytvb.feature.settings.KEY_RESUME_PLAYBACK
+import com.mytvb.feature.settings.KEY_SUBTITLE_DEFAULT_MODE
 import com.mytvb.model.SettingModel
 
 /** 列表行：组头 或 组内设置条目（slot 标记其在组框中的拼接位置）。 */
 sealed interface SettingRow {
     data class Header(val title: String) : SettingRow
-    data class Item(val model: SettingModel, val slot: Int) : SettingRow
+    data class Item(val model: SettingModel, val slot: Int, val quick: Boolean = false) : SettingRow
 }
 
 class SettingAdapter(
@@ -30,6 +40,17 @@ class SettingAdapter(
         private const val TYPE_HEADER = 0
         private const val TYPE_ITEM = 1
         private const val PAYLOAD_FOCUS = "payload_focus"
+
+        private data class QuickIcon(val glyph: Int, val start: Int, val end: Int)
+
+        private val quickIcons = mapOf(
+            KEY_DEFAULT_START_PAGE to QuickIcon(R.drawable.ic_home, 0xFF638AC9.toInt(), 0xFF385593.toInt()),
+            KEY_DEFAULT_VIDEO_QUALITY to QuickIcon(R.drawable.ic_quality, 0xFF937BC6.toInt(), 0xFF5A478F.toInt()),
+            KEY_SUBTITLE_DEFAULT_MODE to QuickIcon(R.drawable.ic_subtitles, 0xFF509993.toInt(), 0xFF26636F.toInt()),
+            KEY_DM_SWITCH to QuickIcon(R.drawable.ic_video_danmaku, 0xFFC4798A.toInt(), 0xFF89486F.toInt()),
+            KEY_RESUME_PLAYBACK to QuickIcon(R.drawable.ic_history, 0xFFC18C56.toInt(), 0xFF905130.toInt()),
+            KEY_BACKGROUND_PLAYBACK to QuickIcon(R.drawable.ic_after_play, 0xFF7388C1.toInt(), 0xFF48508A.toInt())
+        )
 
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<SettingRow>() {
             override fun areItemsTheSame(oldItem: SettingRow, newItem: SettingRow): Boolean {
@@ -51,7 +72,8 @@ class SettingAdapter(
                             oldItem.model.title == newItem.model.title &&
                             oldItem.model.info == newItem.model.info &&
                             oldItem.model.description == newItem.model.description &&
-                            oldItem.slot == newItem.slot
+                            oldItem.slot == newItem.slot &&
+                            oldItem.quick == newItem.quick
                     else -> false
                 }
             }
@@ -71,7 +93,11 @@ class SettingAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        val inflater = LayoutInflater.from(parent.context)
+        // 横屏与页签共用 Activity 的字号缩放工厂，LayoutInflater.from 只安装了密度守卫。
+        val context = parent.context
+        val inflater = if (context is Activity &&
+            parent.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        ) context.layoutInflater else LayoutInflater.from(context)
         return if (viewType == TYPE_HEADER) {
             HeaderViewHolder(CellSettingHeadBinding.inflate(inflater, parent, false))
         } else {
@@ -115,6 +141,10 @@ class SettingAdapter(
         private val binding: CellSettingBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        // 横屏的组框由外层绘制，内层 click_view 的真实焦点/按压状态驱动背景和文字。
+        private val tvPanel = binding.root.background?.mutate() as? GradientDrawable
+        private var panelSlot = -1
+
         init {
             binding.clickView.setOnClickListener {
                 val position = bindingAdapterPosition
@@ -124,6 +154,7 @@ class SettingAdapter(
                 }
             }
             binding.clickView.setOnFocusChangeListener { _, hasFocus ->
+                if (binding.quickIcon != null) return@setOnFocusChangeListener
                 val position = bindingAdapterPosition
                 if (position == RecyclerView.NO_POSITION) {
                     return@setOnFocusChangeListener
@@ -184,6 +215,7 @@ class SettingAdapter(
         }
 
         fun bindContent(row: SettingRow.Item) {
+            bindTvRow(row)
             binding.tvTitle.text = row.model.title
             binding.tvInfo.text = row.model.info
             // 说明小字：无描述时收起不占行
@@ -195,8 +227,30 @@ class SettingAdapter(
             }
         }
 
+        private fun bindTvRow(row: SettingRow.Item) {
+            val icon = binding.quickIcon ?: return // 竖屏保留原来的设置行
+            if (panelSlot != row.slot) {
+                panelSlot = row.slot
+                val radius = itemView.resources.getDimension(R.dimen.px24)
+                val top = if (row.slot == SLOT_FIRST || row.slot == SLOT_SINGLE) radius else 0f
+                val bottom = if (row.slot == SLOT_LAST || row.slot == SLOT_SINGLE) radius else 0f
+                tvPanel?.cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+                binding.rowDivider?.isVisible = row.slot == SLOT_FIRST || row.slot == SLOT_MIDDLE
+            }
+            val style = if (row.quick) quickIcons[row.model.key] else null
+            icon.isVisible = style != null
+            if (style != null && icon.tag != style) {
+                icon.tag = style
+                icon.setImageResource(style.glyph)
+                icon.background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, intArrayOf(style.start, style.end)
+                ).apply { cornerRadius = icon.resources.getDimension(R.dimen.px12) }
+            }
+        }
+
         fun bindFocusState(isFocused: Boolean, slot: Int) {
             clearTransientStates()
+            if (binding.quickIcon != null) return
             binding.iconArrow.alpha = if (isFocused) 1f else 0.6f
             binding.tvInfo.alpha = if (isFocused) 1f else 0.8f
             if (isFocused) {

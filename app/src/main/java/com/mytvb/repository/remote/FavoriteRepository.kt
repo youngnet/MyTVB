@@ -9,6 +9,7 @@ import com.mytvb.model.favorite.FolderDetailModel
 import com.mytvb.network.api.ApiService
 import com.mytvb.network.security.NetworkSecurityGateway
 import com.mytvb.network.session.NetworkSessionGateway
+import com.mytvb.network.session.RequestSessionScope
 
 @Suppress("SpellCheckingInspection")
 class FavoriteRepository(
@@ -39,12 +40,16 @@ class FavoriteRepository(
 
     suspend fun getFavoriteFolders(upMid: Long, rid: Long? = null): Result<BaseResponse<FavoriteFoldersWrapper>> =
         runCatching {
+            val owner = RequestSessionScope.capture()
             sessionGateway.executeWithRiskControlRetry(
                 key = "fav_folders_$upMid",
                 source = "favorite.getFavoriteFolders"
             ) {
+                RequestSessionScope.requireCurrent(owner)
                 sessionGateway.syncAuthState(
-                    apiService.getFavoriteFolders(upMid, rid = rid),
+                    apiService.getFavoriteFolders(upMid, rid = rid).also {
+                        RequestSessionScope.requireCurrent(owner)
+                    },
                     source = "favorite.getFavoriteFolders"
                 )
             }

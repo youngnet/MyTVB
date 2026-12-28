@@ -85,7 +85,7 @@ object AppToast {
     @Volatile
     private var resumedActivity: WeakReference<Activity>? = null
 
-    private var overlay: TextView? = null
+    private var overlay: WeakReference<TextView>? = null
     private var overlayHide: Runnable? = null
     private var activeOverlay: ActiveOverlay? = null
     private var pendingRelay: PendingRelay? = null
@@ -96,18 +96,32 @@ object AppToast {
      * 消失时注销。提示浮层挂在 Activity decor 上会被这些窗口压在下层，所以 show 时
      * 取栈顶仍 attach 的宿主——Toast 自己决定层级，与具体弹窗解耦。
      */
-    private val hostStack = ArrayList<ViewGroup>()
+    private val hostStack = ArrayList<WeakReference<ViewGroup>>()
 
     /** 注册高层宿主（Dialog 的 window.decorView）；传空直接忽略。 */
     fun attachHost(decor: ViewGroup?) {
-        if (decor != null && !hostStack.contains(decor)) hostStack.add(decor)
+        if (decor == null) return
+        hostStack.removeAll { it.get() == null }
+        if (hostStack.none { it.get() === decor }) hostStack.add(WeakReference(decor))
     }
 
     /** 注销高层宿主（对应窗口 dismiss 时调用）；传空直接忽略。 */
     fun detachHost(decor: ViewGroup?) {
         if (decor == null) return
-        hostStack.remove(decor)
-        if (overlay?.parent === decor) dismissOverlay()
+        hostStack.removeAll { it.get() == null || it.get() === decor }
+        if (overlay?.get()?.parent === decor) dismissOverlay()
+    }
+
+    private fun topHost(activity: Activity?): ViewGroup? {
+        // 切页间隙不把提示挂到后台 Activity 尚未销毁的弹窗上。
+        if (activity == null) return null
+        for (index in hostStack.indices.reversed()) {
+            val host = hostStack[index].get() ?: continue
+            if (!host.isAttachedToWindow) continue
+            val owner = findActivity(host.context)
+            if (owner == null || owner === activity) return host
+        }
+        return null
     }
 
     /** 记录前台 Activity，供浮层挂载；须在主线程调用一次。 */
@@ -137,6 +151,7 @@ object AppToast {
                         }
                         resumedActivity = null
                         dismissOverlay()
+                        dismissWindowToast()
                     }
                 }
 
@@ -145,9 +160,14 @@ object AppToast {
                 override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
                 override fun onActivityDestroyed(activity: Activity) {
+                    hostStack.removeAll { ref ->
+                        val host = ref.get()
+                        host == null || findActivity(host.context) === activity
+                    }
                     if (resumedActivity?.get() === activity) {
                         resumedActivity = null
                         dismissOverlay()
+                        dismissWindowToast()
                     }
                 }
             }
@@ -205,13 +225,7 @@ object AppToast {
 
         val activity = resumedActivity?.get()
         val contextActivity = findActivity(context)
-        val topHost = hostStack.lastOrNull { host ->
-            if (!host.isAttachedToWindow) return@lastOrNull false
-            val hostOwner = findActivity(host.context)
-            // 仅命中属于当前前台 Activity（或无归属 Activity）的高层宿主；
-            // resumedActivity == null 窗口期绝不误命中后台 Activity 常驻的 Dialog（如 HongguoDetailDialog）
-            activity != null && (hostOwner == null || hostOwner === activity)
-        }
+        val topHost = topHost(activity)
         val decor = topHost ?: (activity?.window?.decorView as? ViewGroup)
         val hostActivity = topHost?.let { findActivity(it.context) } ?: activity
         val targetFinishing = hostActivity?.isFinishing == true ||
@@ -221,14 +235,12 @@ object AppToast {
             (topHost != null || (activity != null && !activity.isDestroyed))
         val hostContext = decor?.context ?: context
 
-        val renderMode = when {
-            hostReady -> "overlay"
-            shouldRelay -> "relay"
-            else -> "systemToast"
-        }
-
-        AppLog.i(
-            TAG,
+        AppLog.i(TAG) {
+            val renderMode = when {
+                hostReady -> "overlay"
+                shouldRelay -> "relay"
+                else -> "systemToast"
+            }
             "show render=$renderMode " +
                 "host=${if (topHost != null) "window" else "activity"} " +
                 "text=\"$text\" " +
@@ -237,7 +249,7 @@ object AppToast {
                 "userScale=${UiScale.scale()} textScale=${UiTextScale.scale()} " +
                 "fontScale=${context.resources.configuration.fontScale} " +
                 "appliedPx=$appliedPx"
-        )
+        }
 
         val target = decor?.takeIf { hostReady }
         when {
@@ -347,7 +359,8 @@ object AppToast {
             else -> params.bottomMargin = yOffsetPx
         }
         decor.addView(view, params)
-        overlay = view
+        val current = WeakReference(view)
+        overlay = current
         activeOverlay = ActiveOverlay(
             text = text,
             duration = duration,
@@ -361,7 +374,7 @@ object AppToast {
             .setDuration(FADE_IN_MS)
             .setInterpolator(DecelerateInterpolator())
             .start()
-        view.post {
+        if (AppLog.isEnabled) view.post {
             AppLog.i(
                 TAG,
                 "overlay w=${view.width} h=${view.height} lines=${view.lineCount} " +
@@ -370,16 +383,16 @@ object AppToast {
             )
         }
         val hide = Runnable {
+            if (overlay !== current) return@Runnable
             overlayHide = null
-            if (overlay === view) {
-                overlay = null
-                activeOverlay = null
-            }
-            view.animate()
+            overlay = null
+            activeOverlay = null
+            val target = current.get() ?: return@Runnable
+            target.animate()
                 .alpha(0f)
                 .setDuration(FADE_OUT_MS)
                 .setInterpolator(AccelerateInterpolator())
-                .withEndAction { (view.parent as? ViewGroup)?.removeView(view) }
+                .withEndAction { (target.parent as? ViewGroup)?.removeView(target) }
                 .start()
         }
         overlayHide = hide
@@ -390,8 +403,9 @@ object AppToast {
         overlayHide?.let { mainHandler.removeCallbacks(it) }
         overlayHide = null
         activeOverlay = null
-        val view = overlay ?: return
+        val view = overlay?.get()
         overlay = null
+        if (view == null) return
         view.animate().cancel()
         (view.parent as? ViewGroup)?.removeView(view)
     }
@@ -418,8 +432,8 @@ object AppToast {
         return rawPx36 / density * design * UiTextScale.scale()
     }
 
-    private var windowToast: View? = null
-    private var windowToastWm: WindowManager? = null
+    private var windowToast: WeakReference<View>? = null
+    private var windowToastHide: Runnable? = null
 
     /**
      * 在当前窗口之上显示浮层（跨 Dialog 场景，issue#183）：
@@ -476,30 +490,47 @@ object AppToast {
             }
             runCatching {
                 wm.addView(view, params)
-                windowToast = view
-                windowToastWm = wm
             }.onFailure {
                 AppLog.w(TAG, "showOnWindow addView fail", it)
                 show(context, text)
                 return
             }
-            view.animate().alpha(1f).setDuration(FADE_IN_MS).start()
-            mainHandler.postDelayed({
-                if (windowToast !== view) return@postDelayed
-                view.animate().alpha(0f).setDuration(FADE_OUT_MS)
-                    .withEndAction { dismissWindowToast() }
-                    .start()
-            }, SHORT_MS)
+            showWindowToast(view)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) run() else mainHandler.post { run() }
     }
 
+    private fun showWindowToast(view: View) {
+        val current = WeakReference(view)
+        windowToast = current
+        view.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+        val hide = Runnable {
+            if (windowToast !== current) return@Runnable
+            windowToastHide = null
+            val target = current.get()
+            if (target == null || !target.isAttachedToWindow) {
+                dismissWindowToast()
+                return@Runnable
+            }
+            target.animate().alpha(0f).setDuration(FADE_OUT_MS)
+                .withEndAction {
+                    // 点赞后立即取消点赞时，旧提示的淡出完成回调不能移除新提示。
+                    if (windowToast === current) dismissWindowToast()
+                }
+                .start()
+        }
+        windowToastHide = hide
+        mainHandler.postDelayed(hide, SHORT_MS)
+    }
+
     private fun dismissWindowToast() {
-        val view = windowToast ?: return
+        windowToastHide?.let(mainHandler::removeCallbacks)
+        windowToastHide = null
+        val view = windowToast?.get()
         windowToast = null
-        val wm = windowToastWm
-        windowToastWm = null
-        (view.parent)?.let { }
+        if (view == null) return
+        view.animate().cancel()
+        val wm = view.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         runCatching { wm?.removeView(view) }
     }
 
@@ -538,7 +569,7 @@ object AppToast {
         val messageView = toast.view?.findViewById<TextView>(android.R.id.message)
         messageView?.setTextSize(TypedValue.COMPLEX_UNIT_PX, appliedPx)
         @Suppress("DEPRECATION")
-        messageView?.post {
+        if (AppLog.isEnabled) messageView?.post {
             AppLog.i(
                 TAG,
                 "systemToast layout msgW=${messageView.width} lines=${messageView.lineCount} " +

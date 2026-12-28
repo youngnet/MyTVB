@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/px14"
+    android:layout_marginEnd="@dimen/px14"
+    android:background="@drawable/tv_setting_row_panel"
+    android:orientation="vertical">
+
+    <androidx.appcompat.widget.LinearLayoutCompat
+        android:id="@+id/click_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/tv_setting_row_focus"
+        android:clickable="true"
+        android:defaultFocusHighlightEnabled="false"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/px96"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/px34"
+        android:paddingTop="@dimen/px20"
+        android:paddingEnd="@dimen/px26"
+        android:paddingBottom="@dimen/px20">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/quick_icon"
+                android:layout_width="@dimen/px48"
+                android:layout_height="@dimen/px48"
+                android:importantForAccessibility="no"
+                android:padding="@dimen/px5"
+                android:visibility="gone"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:tint="@android:color/white" />
+
+            <!-- 当前值按需取宽，长地址或设备信息最多占右侧四成，两侧均可换行。 -->
+            <androidx.constraintlayout.widget.Guideline
+                android:id="@+id/value_limit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                app:layout_constraintGuide_percent="0.60" />
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/px22"
+                android:layout_marginEnd="@dimen/px28"
+                android:duplicateParentState="true"
+                android:orientation="vertical"
+                app:layout_constraintStart_toEndOf="@id/quick_icon"
+                app:layout_goneMarginStart="0dp"
+                app:layout_constraintEnd_toStartOf="@id/tvInfo"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/tvTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:duplicateParentState="true"
+                    android:textColor="@color/tv_setting_row_title"
+                    android:textSize="@dimen/px32"
+                    android:textStyle="bold" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/tvDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/px6"
+                    android:duplicateParentState="true"
+                    android:textColor="@color/tv_setting_row_secondary"
+                    android:textSize="@dimen/px24"
+                    android:visibility="gone" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/tvInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/px10"
+                android:alpha="0.9"
+                android:duplicateParentState="true"
+                android:gravity="end"
+                android:textColor="@color/tv_setting_row_title"
+                android:textSize="@dimen/px30"
+                app:layout_constrainedWidth="true"
+                app:layout_constraintHorizontal_bias="1"
+                app:layout_constraintStart_toEndOf="@id/value_limit"
+                app:layout_constraintEnd_toStartOf="@id/iconArrow"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent" />
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/iconArrow"
+                android:layout_width="@dimen/px36"
+                android:layout_height="@dimen/px36"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:srcCompat="@drawable/ic_arrow_right"
+                app:tint="@color/tv_setting_row_secondary" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+    <View
+        android:id="@+id/row_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/px1"
+        android:layout_marginStart="@dimen/px34"
+        android:layout_marginEnd="@dimen/px34"
+        android:alpha="0.5"
+        android:background="?attr/clockPillStroke" />
+</androidx.appcompat.widget.LinearLayoutCompat>

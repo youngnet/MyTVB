@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 用固定的画幅为缩略图占位。加载中只露出底部时间，图片到达时不移动时间标签。 -->
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/image_timeline_thumb"
+        android:layout_width="@dimen/px350"
+        android:layout_height="@dimen/px197"
+        android:layout_gravity="center_horizontal|bottom"
+        android:background="@drawable/player_seek_frame"
+        android:clipToOutline="true"
+        android:foreground="@drawable/player_seek_border"
+        android:scaleType="centerCrop"
+        android:visibility="invisible" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/player_seek_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginBottom="@dimen/px14"
+        android:background="@drawable/player_seek_time"
+        android:fontFamily="sans-serif-medium"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingStart="@dimen/px16"
+        android:paddingTop="@dimen/px5"
+        android:paddingEnd="@dimen/px16"
+        android:paddingBottom="@dimen/px5"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/px28" />
+</merge>

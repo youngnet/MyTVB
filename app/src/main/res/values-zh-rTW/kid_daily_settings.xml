@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kid_daily_limit_title">每日限額</string>
+    <string name="kid_daily_limit_hint">正片和靜音預覽都計入，每天午夜重設。調整限額會保留今天的使用時間。</string>
+    <string name="kid_daily_mode_title">計時模式</string>
+    <string name="kid_daily_mode_hint">可只計算播放時間。選擇「全計時」後，瀏覽、暫停及背景時間也計入每日限額。</string>
+    <string name="kid_daily_count_all">全計時</string>
+    <string name="kid_daily_playing_only">未播放時間不計時</string>
+    <string name="kid_daily_limit_on">每天最多 %1$d 分鐘，午夜重設。</string>
+    <string name="kid_daily_limit_off">未設定每日限額。</string>
+    <string name="kid_daily_count_all_hint">進入少兒模式後全程計時，包含瀏覽、暫停及背景時間。退出少兒模式、關閉應用程式或關機後停止計時。</string>
+    <string name="kid_daily_playing_only_hint">只計算正片和靜音預覽的播放時間。瀏覽、暫停或切到背景時不計時。</string>
+    <string name="kid_daily_break_hint">請一併設定休息時間。每次休息結束後重新累計，少兒模式的每日限額另計。</string>
+    <string name="kid_daily_break_on">每觀看 %1$d 分鐘，休息 %2$d 分鐘。</string>
+    <string name="kid_daily_break_off">未啟用定時休息。</string>
+    <string name="kid_daily_break_partial">如需定時休息，請補設%1$s。</string>
+</resources>

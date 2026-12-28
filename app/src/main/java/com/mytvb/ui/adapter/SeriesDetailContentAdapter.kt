@@ -1,20 +1,20 @@
 package com.mytvb.ui.adapter
 
-import com.mytvb.core.ui.video.resolveThemedTextColor
-
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
-import android.graphics.drawable.Drawable
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.ImageSpan
+import android.os.Build
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
@@ -24,6 +24,7 @@ import com.mytvb.core.ui.focus.tv.LinearTvFocusStrategy
 import com.mytvb.core.ui.focus.tv.TvFocusableAdapter
 import com.mytvb.core.ui.focus.tv.TvListFocusController
 import com.mytvb.databinding.CellEpisodeBinding
+import com.mytvb.databinding.CellSeriesBinding
 import com.mytvb.databinding.CellSeriesHeadBinding
 import com.mytvb.databinding.CellSeriesLaneBinding
 import com.mytvb.model.episode.EpisodeModel
@@ -36,7 +37,6 @@ import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.core.ui.system.ScreenUtils
 import com.mytvb.core.common.time.TimeUtils
-import com.mytvb.core.ui.view.PlayingEqualizerDrawable
 
 class SeriesDetailContentAdapter(
     private val onToggleFollow: () -> Unit,
@@ -44,6 +44,7 @@ class SeriesDetailContentAdapter(
     private val onEpisodeClick: (EpisodeModel) -> Unit,
     private val onSeasonClick: (SeriesModel) -> Unit,
     private val onSectionEpisodeClick: (VideoModel) -> Unit,
+    private val onHeaderBound: (View) -> Unit,
     private val onContentFocused: () -> Unit = {},
     private val onContentVerticalKey: ((View, Int) -> Boolean)? = null
 ) : ListAdapter<SeriesDetailContentAdapter.Row, RecyclerView.ViewHolder>(RowItemCallback) {
@@ -162,7 +163,10 @@ class SeriesDetailContentAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = getItem(position)) {
-            is Row.Header -> (holder as HeaderViewHolder).bind(row.detail, row.followed)
+            is Row.Header -> {
+                (holder as HeaderViewHolder).bind(row.detail, row.followed)
+                onHeaderBound(holder.itemView)
+            }
             is Row.Episodes -> (holder as EpisodeLaneViewHolder).bind(row.items, row.currentEpId, row.seasonId)
             is Row.Section -> (holder as SectionLaneViewHolder).bind(row.section, row.currentEpId)
             is Row.Seasons -> (holder as SeasonLaneViewHolder).bind(row.title, row.items)
@@ -180,6 +184,7 @@ class SeriesDetailContentAdapter(
         private var currentContinueSeekPositionMs: Long = 0L
 
         init {
+            if (binding.imageCover == null) binding.buttonContinueWatch.setActionIcon(R.drawable.ic_play)
             binding.buttonContinueWatch.setOnClickListener {
                 currentContinueEpisode?.let { episode ->
                     onContinueWatchClick(episode, currentContinueSeekPositionMs)
@@ -191,16 +196,25 @@ class SeriesDetailContentAdapter(
         }
 
         fun bind(detail: EpisodesDetailModel, followed: Boolean) {
-            ImageLoader.loadSeriesCover(
-                imageView = binding.imageCover,
-                url = detail.cover.ifEmpty { detail.squareCover }
-            )
-            ImageLoader.loadCenterCrop(
-                imageView = binding.imageTop,
-                url = detail.squareCover.ifEmpty { detail.cover },
-                placeholder = R.drawable.default_video,
-                error = R.drawable.default_video
-            )
+            val portraitCover = binding.imageCover
+            if (portraitCover != null) {
+                ImageLoader.loadSeriesCover(
+                    imageView = portraitCover,
+                    url = detail.cover.ifEmpty { detail.squareCover }
+                )
+                ImageLoader.loadCenterCrop(
+                    imageView = binding.imageTop,
+                    url = detail.squareCover.ifEmpty { detail.cover },
+                    placeholder = R.drawable.default_video,
+                    error = R.drawable.default_video
+                )
+            } else {
+                // 横屏优先用正片宽画幅封面，避免竖海报放大裁切后只剩中间一条。
+                val episodes = detail.episodes.orEmpty()
+                val banner = episodes.firstOrNull { it.sectionType == 0 && it.cover.isNotBlank() }?.cover
+                    ?: detail.squareCover.ifBlank { detail.cover }
+                ImageLoader.loadWideBanner(binding.imageTop, banner, R.drawable.default_video, R.drawable.default_video)
+            }
 
             binding.textTitle.text = detail.title.ifEmpty { detail.seasonTitle }
             binding.textSubtitle.text = buildSubtitle(detail)
@@ -264,9 +278,13 @@ class SeriesDetailContentAdapter(
                     if (isAnimation) R.string.follow_animation else R.string.follow_series
                 }
             )
-            binding.buttonFollowSeries.setBackgroundResource(
-                if (followed) R.drawable.button_common_2 else R.drawable.button_common
-            )
+            if (binding.imageCover == null) {
+                binding.buttonFollowSeries.setActionIcon(if (followed) R.drawable.ic_check else R.drawable.ic_plus)
+            } else {
+                binding.buttonFollowSeries.setBackgroundResource(
+                    if (followed) R.drawable.button_common_2 else R.drawable.button_common
+                )
+            }
             binding.buttonContinueWatch.text = binding.root.context.getString(
                 if (hasHistoryProgress) R.string.continue_watch else R.string.start_watch
             )
@@ -340,7 +358,7 @@ class SeriesDetailContentAdapter(
                 buildStatusInfo(detail)?.let { add(it) }
                 detail.rating?.score
                     ?.takeIf { it > 0 }
-                    ?.let { add(context.getString(R.string.adapter_rating_format, it)) }
+                    ?.let { add(context.getString(R.string.adapter_rating_format, it.toString())) }
                 detail.stat?.favorites
                     ?.takeIf { it > 0 }
                     ?.let {
@@ -353,7 +371,7 @@ class SeriesDetailContentAdapter(
                 detail.stat?.danmaku
                     ?.takeIf { it > 0 }
                     ?.let { add(context.getString(R.string.adapter_danmaku_count_format, NumberUtils.formatCount(context, it))) }
-            }.joinToString(" | ")
+            }.joinToString(if (binding.imageCover == null) "   ·   " else " | ")
         }
 
         private fun buildStatusInfo(detail: EpisodesDetailModel): String? {
@@ -401,6 +419,7 @@ class SeriesDetailContentAdapter(
         private var tvFocusController: TvListFocusController? = null
         private val adapter = EpisodeAdapter(
             onEpisodeClick = onEpisodeClick,
+            styleCard = ::styleEpisodeCard,
             onEpisodeFocused = ::onRowContentFocused,
             onVerticalKey = { view, keyCode ->
                 if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP &&
@@ -652,8 +671,7 @@ class SeriesDetailContentAdapter(
                     else -> true
                 }
             },
-            cardWidth = ScreenUtils.getScreenWidth(binding.root.context) /
-                if (binding.root.resources.displayMetrics.widthPixels < binding.root.resources.displayMetrics.heightPixels) 3 else 7
+            cardWidth = binding.recyclerView.detailCardWidth(7, 3)
         )
 
         init {
@@ -715,8 +733,7 @@ class SeriesDetailContentAdapter(
                     else -> true
                 }
             },
-            cardWidth = ScreenUtils.getScreenWidth(binding.root.context) /
-                if (binding.root.resources.displayMetrics.widthPixels < binding.root.resources.displayMetrics.heightPixels) 3 else 7
+            cardWidth = binding.recyclerView.detailCardWidth(7, 3)
         )
 
         init {
@@ -829,6 +846,8 @@ class SeriesDetailContentAdapter(
                 parent,
                 false
             )
+            styleEpisodeCard(binding)
+            binding.clickView.layoutParams.width = parent.detailCardWidth(DETAIL_CARDS_PER_SCREEN)
             return SectionEpisodeViewHolder(binding, onItemClick) { view ->
                 onItemFocused?.invoke()
             }.also { holder ->
@@ -856,28 +875,11 @@ class SeriesDetailContentAdapter(
             var onItemDpad: ((View, Int, KeyEvent) -> Boolean)? = null
             var onFocusedViewChanged: ((View) -> Unit)? = null
 
-            // 布局默认文字色（含 state），退出「当前集」态时还原（正片 lane 同款）
-            private val defaultTitleColors = binding.textTitle.textColors
-            private var playingDrawable: PlayingEqualizerDrawable? = null
-            private val playingAnimCallback = object : Drawable.Callback {
-                override fun invalidateDrawable(d: Drawable) {
-                    // 每帧推进回调这里，驱动 TextView 重绘下一帧
-                    binding.textTitle.invalidate()
-                }
-
-                override fun scheduleDrawable(d: Drawable, what: Runnable, t: Long) {}
-                override fun unscheduleDrawable(d: Drawable, what: Runnable) {}
-            }
+            private val title = EpisodeTitle(binding.textTitle)
 
             fun requestFocus(): Boolean = binding.clickView.requestFocus()
 
             init {
-                binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(v: View) {}
-                    override fun onViewDetachedFromWindow(v: View) {
-                        playingDrawable?.stop()
-                    }
-                })
                 val coverRadiusPx = binding.imageView.resources.getDimension(R.dimen.px15)
                 binding.imageView.clipToOutline = true
                 binding.imageView.outlineProvider = object : ViewOutlineProvider() {
@@ -892,7 +894,6 @@ class SeriesDetailContentAdapter(
 
             fun bind(item: VideoModel, isCurrent: Boolean) {
                 currentItem = item
-                applyDetailCardWidth(binding.clickView)
                 binding.clickView.nextFocusUpId = View.NO_ID
                 binding.clickView.setOnKeyListener { view, keyCode, event ->
                     if (event.action != android.view.KeyEvent.ACTION_DOWN) {
@@ -915,62 +916,12 @@ class SeriesDetailContentAdapter(
                 binding.textBadge.visibility = View.GONE
                 binding.textPosition.visibility = View.GONE
                 binding.textTitle.visibility = View.VISIBLE
-                bindTitle(item, isCurrent)
+                title.bind(item.title.ifBlank { item.bangumi?.longTitle.orEmpty() }, isCurrent)
                 binding.clickView.setOnFocusChangeListener { view, hasFocus ->
                     if (hasFocus) {
                         onFocusedViewChanged?.invoke(view)
                         onFocused(view)
                     }
-                }
-            }
-
-            // 上次看到的那条：accent 高亮 + 播放动图（正片 lane EpisodeAdapter 同款）
-            private fun bindTitle(item: VideoModel, isCurrent: Boolean) {
-                val title = item.title.ifBlank { item.bangumi?.longTitle.orEmpty() }
-                if (!isCurrent) {
-                    playingDrawable?.stop()
-                    binding.textTitle.setTextColor(defaultTitleColors)
-                    binding.textTitle.text = title
-                    return
-                }
-                val accentColor = resolveThemedTextColor(
-                    binding.root.context,
-                    androidx.appcompat.R.attr.colorAccent,
-                    0xFFBB86FC.toInt()
-                )
-                binding.textTitle.setTextColor(accentColor)
-                val drawable = ensurePlayingDrawable(accentColor)
-                val iconSize = binding.root.resources.getDimensionPixelSize(R.dimen.px26)
-                drawable.setBounds(0, 0, iconSize, iconSize)
-                drawable.stop()
-                drawable.start()
-                // 首字符占位画动效，第二个空格做图标与文字的间距
-                val spannable = SpannableStringBuilder("  ")
-                spannable.setSpan(
-                    ImageSpan(drawable, ImageSpan.ALIGN_CENTER),
-                    0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                spannable.append(title)
-                binding.textTitle.text = spannable
-            }
-
-            private fun ensurePlayingDrawable(color: Int): PlayingEqualizerDrawable {
-                playingDrawable?.let {
-                    it.setColor(color)
-                    return it
-                }
-                val drawable = PlayingEqualizerDrawable(color)
-                drawable.callback = playingAnimCallback
-                playingDrawable = drawable
-                return drawable
-            }
-
-            private fun applyDetailCardWidth(view: View) {
-                val layoutParams = view.layoutParams ?: return
-                val targetWidth = ScreenUtils.getScreenWidth(view.context) / DETAIL_CARDS_PER_SCREEN
-                if (layoutParams.width != targetWidth) {
-                    layoutParams.width = targetWidth
-                    view.layoutParams = layoutParams
                 }
             }
         }
@@ -1069,6 +1020,56 @@ class SeriesDetailContentAdapter(
 
 }
 
+/** 横屏按横排内容区均分，扣掉选集与海报两侧留白。竖屏沿用原有屏宽比例。 */
+internal fun ViewGroup.detailCardWidth(columns: Int, portraitColumns: Int = columns): Int {
+    val screenWidth = ScreenUtils.getScreenWidth(context)
+    if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+        return screenWidth / portraitColumns
+    }
+    return ((screenWidth - paddingStart - paddingEnd) / columns).coerceAtLeast(1)
+}
+
+private fun TextView.setActionIcon(icon: Int) {
+    val size = resources.getDimensionPixelSize(R.dimen.px28)
+    val drawable = ContextCompat.getDrawable(context, icon)?.mutate()?.apply {
+        setBounds(0, 0, size, size)
+    }
+    setCompoundDrawablesRelative(drawable, null, null, null)
+}
+
+private fun styleSeriesCard(root: View, cover: ImageView, badge: TextView) {
+    root.background = null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) root.defaultFocusHighlightEnabled = false
+    cover.isDuplicateParentStateEnabled = true
+    cover.foreground = ContextCompat.getDrawable(root.context, R.drawable.tv_lane_poster)
+    val inset = root.resources.getDimensionPixelSize(R.dimen.px12)
+    badge.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+        topMargin = inset
+        marginEnd = inset
+    }
+}
+
+internal fun styleSeriesPoster(binding: CellSeriesBinding) {
+    if (binding.root.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
+    styleSeriesCard(binding.clickView, binding.imageView, binding.textBadge)
+    binding.textSub.ellipsize = TextUtils.TruncateAt.END
+    binding.textSub.updateLayoutParams<ConstraintLayout.LayoutParams> {
+        width = 0
+        endToEnd = binding.imageView.id
+    }
+}
+
+private fun styleEpisodeCard(binding: CellEpisodeBinding) {
+    if (binding.root.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
+    styleSeriesCard(binding.clickView, binding.imageView, binding.textBadge)
+    val margin = binding.root.resources.getDimensionPixelSize(R.dimen.px15)
+    binding.imageView.updateLayoutParams<ConstraintLayout.LayoutParams> {
+        marginStart = margin
+        marginEnd = margin
+    }
+    binding.textTitle.ellipsize = TextUtils.TruncateAt.END
+}
+
 private fun SectionModel.resolveDisplayTitle(view: View): String {
     return title.takeIf { it.isNotBlank() } ?: view.context.getString(R.string.extra_content)
 }
@@ -1145,17 +1146,10 @@ private fun scrollItemToStart(rv: RecyclerView, index: Int, itemCount: Int) {
         llm.scrollToPosition(0)
         return
     }
-    // 卡片 pitch = 卡宽 + 卡片左边距（cell_episode_list.xml 的 marginStart）；
-    // 布局未就绪时按 屏宽/DETAIL_CARDS_PER_SCREEN 兜底，与 applyDetailCardWidth 同源
-    val childPitch = rv.getChildAt(0)?.let { child ->
-        val marginStart = (child.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart ?: 0
-        (child.width + marginStart).takeIf { it > 0 }
-    }
-    val pitch = childPitch ?: (
-        ScreenUtils.getScreenWidth(rv.context) / DETAIL_CARDS_PER_SCREEN +
-            rv.resources.getDimensionPixelSize(R.dimen.px15)
-        )
-    val viewport = rv.width.takeIf { it > 0 } ?: ScreenUtils.getScreenWidth(rv.context)
+    val pitch = rv.getChildAt(0)?.width?.takeIf { it > 0 }
+        ?: rv.detailCardWidth(DETAIL_CARDS_PER_SCREEN)
+    val width = rv.width.takeIf { it > 0 } ?: ScreenUtils.getScreenWidth(rv.context)
+    val viewport = width - rv.paddingStart - rv.paddingEnd
     val perScreen = (viewport / pitch).coerceAtLeast(1)
     val lastStart = (itemCount - perScreen).coerceAtLeast(0)
     if (index > lastStart) {
@@ -1165,8 +1159,8 @@ private fun scrollItemToStart(rv: RecyclerView, index: Int, itemCount: Int) {
     }
 }
 
-/** 选集行一屏可见卡片数（applyDetailCardWidth 按 屏宽/该值 定卡宽）。 */
-private const val DETAIL_CARDS_PER_SCREEN = 5
+/** 横屏选集与花絮共用一屏五张的规格。 */
+internal const val DETAIL_CARDS_PER_SCREEN = 5
 
 /** 花絮/预告条目回填「继续观看」按钮：id 用 epid，播放队列由 Fragment 侧按 id 分流到 section 队列 */
 private fun VideoModel.toEpisodeModel(): EpisodeModel = EpisodeModel(

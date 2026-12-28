@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/TvLiveRow">
+
+    <TextView
+        android:id="@+id/playing_mark"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/px14"
+        android:duplicateParentState="true"
+        android:text="▶"
+        android:textColor="@color/player_menu_text"
+        android:textSize="@dimen/px24"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/channel_logo"
+        android:layout_width="@dimen/px90"
+        android:layout_height="@dimen/px45"
+        android:layout_marginEnd="@dimen/px18"
+        android:contentDescription="@null"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/channel_name"
+        style="@style/TvLiveRowTitle"
+        android:layout_width="0dp"
+        android:layout_weight="1" />
+
+    <ImageView
+        android:id="@+id/favorite_icon"
+        android:layout_width="@dimen/px36"
+        android:layout_height="@dimen/px36"
+        android:layout_marginStart="@dimen/px14"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_marmot_favorite_filled"
+        android:visibility="gone" />
+</LinearLayout>

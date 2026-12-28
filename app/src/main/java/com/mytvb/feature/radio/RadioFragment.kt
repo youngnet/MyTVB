@@ -1,10 +1,12 @@
 package com.mytvb.feature.radio
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -20,11 +22,13 @@ import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.OnBackPressedHandler
 import com.mytvb.core.ui.base.isPortraitScreen
 import com.mytvb.core.ui.decoration.GridSpacingItemDecoration
+import com.mytvb.core.ui.focus.SpatialFocusNavigator
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.ui.layout.WrapContentGridLayoutManager
 import com.mytvb.core.ui.tab.enableDirectTabNavigation
 import com.mytvb.core.ui.tab.focusSelectedTab
 import com.mytvb.databinding.FragmentRadioBinding
+import com.mytvb.feature.player.sleep.SleepTimerMenu
 import com.mytvb.feature.radio.data.RadioCatalogRepository
 import com.mytvb.feature.radio.data.RadioFavoriteStore
 import com.mytvb.feature.radio.data.RadioRankSource
@@ -43,6 +47,7 @@ import com.mytvb.ui.fragment.main.MainTabFocusTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,10 +82,11 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
     private var chipFocusSeq: Int = 0
     private var loadGeneration: Long = 0L
     private var loadJob: Job? = null
+    private var sleepDialog: Dialog? = null
 
     private val repository: RadioCatalogRepository get() = RadioCatalogRepository.instance
     private val favoriteStore: RadioFavoriteStore get() = RadioFavoriteStore.instance
-    private val playerController: RadioPlayerController get() = RadioPlayerController.instance
+    internal val playerController: RadioPlayerController get() = RadioPlayerController.instance
 
     private val stationAdapter = RadioStationAdapter(
         onClick = ::playStation,
@@ -123,6 +129,7 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
         setupGenreList()
         setupStationList()
         setupRetryButton()
+        setupSleepTimer()
         observePlaybackState()
         observeNavigationEvents()
         val cachedRanks = RadioRankSource.instance.loadCached()
@@ -169,6 +176,7 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
         val inContentArea = currentBinding.rvRadioStations.hasFocus() ||
             currentBinding.rvRadioProvinces.hasFocus() ||
             currentBinding.rvRadioGenres.hasFocus() ||
+            currentBinding.btnRadioSleep.hasFocus() ||
             currentBinding.emptyRadio.hasFocus()
         if (inContentArea) {
             return focusTopTab()
@@ -176,18 +184,31 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
         return false
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Home、退出或打开其他全屏页面。横竖屏重建仍在同一广播页。
+        if (!isHidden && activity?.isChangingConfigurations != true) stopRadioOnLeave()
+    }
+
     override fun onDestroyView() {
-        (activity as? MainActivity)?.setRadioSidebarPlaying(false)
         chipFocusSeq++
         loadJob?.cancel()
         loadJob = null
+        sleepDialog?.dismiss()
+        sleepDialog = null
         super.onDestroyView()
         _binding = null
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        updateSidebarPlayingIndicator()
+        // 主导航切页和打开设置用 hide()，不会触发 onStop。
+        if (hidden) stopRadioOnLeave()
+    }
+
+    private fun stopRadioOnLeave() {
+        sleepDialog?.dismiss()
+        if (playerController.state.value.isActive) playerController.stop()
     }
 
     private fun setupTabs() {
@@ -218,7 +239,10 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
             onNavigateDown = ::focusFromTabsDown,
             onNavigateUp = { true },
             onEdgeLeft = ::focusSidebar,
-            onEdgeRight = { true },
+            onEdgeRight = {
+                if (binding.btnRadioSleep.isShown) binding.btnRadioSleep.requestFocus()
+                true
+            },
             autoSwitchOnFocus = true,
         )
     }
@@ -278,11 +302,57 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
         }
     }
 
+    private fun setupSleepTimer() {
+        val button = binding.btnRadioSleep
+        val timer = playerController.sleepTimer
+        button.setOnClickListener {
+            if (playerController.state.value.isActive && sleepDialog?.isShowing != true) {
+                sleepDialog = SleepTimerMenu.show(requireContext(), timer)
+            }
+        }
+        button.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> SpatialFocusNavigator.requestBestDescendant(
+                    button, binding.tabRadio, View.FOCUS_LEFT, ::focusTopTab
+                )
+                KeyEvent.KEYCODE_DPAD_DOWN -> focusFromTabsDown()
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP -> true
+                else -> false
+            }
+        }
+        // 这里只更新剩余时间。计时由播放任务持有，不依赖页面是否显示。
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                timer.state.collectLatest {
+                    val title = getString(R.string.sleep_timer)
+                    button.isSelected = timer.active
+                    if (!timer.active) {
+                        button.text = title
+                        button.contentDescription = title
+                        return@collectLatest
+                    }
+                    while (timer.active) {
+                        val remaining = SleepTimerMenu.label(button.context, timer)
+                        button.text = remaining
+                        button.contentDescription = "$title · $remaining"
+                        delay(30_000L)
+                    }
+                }
+            }
+        }
+    }
+
     private fun observePlaybackState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 playerController.state.collect { playbackState ->
                     if (_binding == null) return@collect
+                    if (!playbackState.isActive) {
+                        sleepDialog?.dismiss()
+                        if (binding.btnRadioSleep.hasFocus()) focusTopTab()
+                    }
+                    binding.btnRadioSleep.isVisible = playbackState.isActive
                     if (playbackState.status == RadioPlaybackStatus.ERROR) {
                         if (!errorToastShown && isAdded && !isHidden) {
                             errorToastShown = true
@@ -304,17 +374,9 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
                         if (playbackState.isActive) playbackState.station?.id else null,
                         visual,
                     )
-                    updateSidebarPlayingIndicator()
                 }
             }
         }
-    }
-
-    /** 收音机正在后台播放(当前不在广播页)时,侧栏「广播」图标右下角叠播放动图。 */
-    private fun updateSidebarPlayingIndicator() {
-        (activity as? MainActivity)?.setRadioSidebarPlaying(
-            playerController.state.value.status == RadioPlaybackStatus.PLAYING && isHidden,
-        )
     }
 
     private fun observeNavigationEvents() {
@@ -791,6 +853,7 @@ class RadioFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler {
 
     /** OK 列表项：正在播的台切换播放/暂停，其余台从第 0 条线路起播。 */
     private fun playStation(station: RadioStation) {
+        if (isHidden || !isResumed) return
         val state = playerController.state.value
         if (state.station?.id == station.id) {
             playerController.togglePlayPause()

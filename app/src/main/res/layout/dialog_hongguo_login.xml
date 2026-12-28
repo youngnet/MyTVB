@@ -1,23 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 红果登录弹窗（2026-11-20 重设计·统一 App 既有设计语言，不引入任何专属品牌色）：
-     单层深色壳 bg_hongguo_login_shell(subBackgroundColor #232323)：全局弹窗壳
-     thirdBackgroundColor(#454545) 与按钮默认底几乎同色会把灰底按钮吃掉；
-     标题行=「登录红果账号」+右上关闭钮（AppCompatImageView+cell_background+ic_close，
-     与章节列表/评论面板同款）；通道切换=与主界面顶层 tab 同款的下划线页签；
-     扫码=左 px300 白底二维码卡+右侧四级信息（标题/状态/有效期/刷新钮）；
-     短信=px560 居中窄列（输入框 px60 + 内嵌发送钮 + MFA 提示行 + 全宽登录钮）；
-     导入=虚线粘贴框+说明+全宽主钮。焦点链：页签⇄右上关闭钮、页签↓各面板首控件。 -->
+<!-- 三种登录方式共用内容容器。横屏用胶囊切换，竖屏保留下划线。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:orientation="vertical"
-    android:background="@drawable/bg_hongguo_login_shell"
-    android:clickable="true"
     android:paddingStart="@dimen/px36"
     android:paddingTop="@dimen/px30"
     android:paddingEnd="@dimen/px36"
     android:paddingBottom="@dimen/px22"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    style="@style/MediaLoginPanel">
 
     <!-- 标题行 + 关闭钮 -->
     <LinearLayout
@@ -41,13 +33,10 @@
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/button_login_close"
             android:src="@drawable/ic_close"
-            android:background="@drawable/cell_background"
-            android:padding="@dimen/px12"
             android:focusable="true"
             android:clickable="true"
             android:contentDescription="@string/back"
-            android:layout_width="@dimen/px56"
-            android:layout_height="@dimen/px56"/>
+            style="@style/MediaClose"/>
     </LinearLayout>
 
     <!-- 通道页签：下划线式（主界面顶层 tab 同款）。焦点态学习首页 tab：
@@ -68,7 +57,6 @@
                 android:id="@+id/tab_qr"
                 android:focusable="true"
                 android:clickable="true"
-                android:background="@drawable/tab_item_round_background"
                 android:paddingStart="@dimen/px20"
                 android:paddingTop="@dimen/px6"
                 android:paddingEnd="@dimen/px20"
@@ -78,7 +66,8 @@
                 android:textStyle="bold"
                 android:textColor="?android:attr/textColorPrimary"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                android:layout_height="wrap_content"
+                style="@style/MediaLoginTab"/>
 
             <View
                 android:id="@+id/ind_qr"
@@ -100,7 +89,6 @@
                 android:id="@+id/tab_sms"
                 android:focusable="true"
                 android:clickable="true"
-                android:background="@drawable/tab_item_round_background"
                 android:paddingStart="@dimen/px20"
                 android:paddingTop="@dimen/px6"
                 android:paddingEnd="@dimen/px20"
@@ -109,7 +97,8 @@
                 android:textSize="@dimen/px28"
                 android:textColor="@color/tab_normal"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                android:layout_height="wrap_content"
+                style="@style/MediaLoginTab"/>
 
             <View
                 android:id="@+id/ind_sms"
@@ -131,7 +120,6 @@
                 android:id="@+id/tab_import"
                 android:focusable="true"
                 android:clickable="true"
-                android:background="@drawable/tab_item_round_background"
                 android:paddingStart="@dimen/px20"
                 android:paddingTop="@dimen/px6"
                 android:paddingEnd="@dimen/px20"
@@ -140,7 +128,8 @@
                 android:textSize="@dimen/px28"
                 android:textColor="@color/tab_normal"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
+                android:layout_height="wrap_content"
+                style="@style/MediaLoginTab"/>
 
             <View
                 android:id="@+id/ind_import"
@@ -164,10 +153,9 @@
          切换页签时窗口不跳 -->
     <FrameLayout
         android:id="@+id/panel_host"
-        android:padding="@dimen/px20"
         android:layout_marginTop="@dimen/px20"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/px360">
+        style="@style/MediaLoginHost">
 
         <!-- 扫码：左白底二维码卡 + 右侧信息列 -->
         <LinearLayout
@@ -179,10 +167,10 @@
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/image_qr"
-                android:background="@drawable/bg_hongguo_qr_card"
                 android:padding="@dimen/px16"
                 android:layout_width="@dimen/px300"
-                android:layout_height="@dimen/px300"/>
+                android:layout_height="@dimen/px300"
+                style="@style/MediaLoginQr"/>
 
             <LinearLayout
                 android:orientation="vertical"
@@ -221,13 +209,12 @@
                     android:id="@+id/button_qr_refresh"
                     android:text="@string/hongguo_qr_refresh"
                     android:textSize="@dimen/px28"
-                    android:textColor="@color/hongguo_neutral_btn_text"
-                    android:background="@drawable/bg_hongguo_btn_detail"
                     android:paddingStart="@dimen/px26"
                     android:paddingEnd="@dimen/px26"
                     android:layout_marginTop="@dimen/px24"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/px56"/>
+                    android:layout_height="@dimen/px56"
+                    style="@style/MediaAction"/>
             </LinearLayout>
         </LinearLayout>
 
@@ -244,7 +231,6 @@
             <!-- 手机号（无 label，占位提示，减一层视觉噪音） -->
             <androidx.appcompat.widget.AppCompatEditText
                 android:id="@+id/edit_phone"
-                android:background="@drawable/bg_search_input"
                 android:focusable="true"
                 android:singleLine="true"
                 android:imeOptions="actionDone"
@@ -256,7 +242,8 @@
                 android:paddingStart="@dimen/px22"
                 android:paddingEnd="@dimen/px22"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/px64"/>
+                android:layout_height="@dimen/px64"
+                style="@style/MediaInput"/>
 
             <LinearLayout
                 android:orientation="horizontal"
@@ -267,7 +254,6 @@
 
                 <androidx.appcompat.widget.AppCompatEditText
                     android:id="@+id/edit_sms_code"
-                    android:background="@drawable/bg_search_input"
                     android:focusable="true"
                     android:singleLine="true"
                     android:imeOptions="actionDone"
@@ -280,19 +266,19 @@
                     android:paddingEnd="@dimen/px22"
                     android:layout_width="0dp"
                     android:layout_weight="1"
-                    android:layout_height="@dimen/px64"/>
+                    android:layout_height="@dimen/px64"
+                    style="@style/MediaInput"/>
 
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/button_send_code"
                     android:text="@string/hongguo_send_code"
                     android:textSize="@dimen/px24"
-                    android:textColor="@color/hongguo_neutral_btn_text"
-                    android:background="@drawable/bg_hongguo_btn_detail"
                     android:paddingStart="@dimen/px18"
                     android:paddingEnd="@dimen/px18"
                     android:layout_marginStart="@dimen/px12"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/px52"/>
+                    android:layout_height="@dimen/px52"
+                    style="@style/MediaAction"/>
             </LinearLayout>
 
             <!-- MFA 短信上行指引：左侧强调色细条 + 一行指引 + 次行动钮 -->
@@ -329,24 +315,22 @@
                     android:id="@+id/button_mfa_sent"
                     android:text="@string/hongguo_mfa_sent"
                     android:textSize="@dimen/px24"
-                    android:textColor="@color/hongguo_neutral_btn_text"
-                    android:background="@drawable/bg_hongguo_btn_detail"
                     android:paddingStart="@dimen/px18"
                     android:paddingEnd="@dimen/px18"
                     android:layout_marginStart="@dimen/px12"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/px52"/>
+                    android:layout_height="@dimen/px52"
+                    style="@style/MediaAction"/>
             </LinearLayout>
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/button_sms_login"
                 android:text="@string/hongguo_sms_login"
                 android:textSize="@dimen/px28"
-                android:textColor="@color/hongguo_neutral_btn_text"
-                android:background="@drawable/bg_hongguo_btn_primary"
                 android:layout_marginTop="@dimen/px14"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/px64"/>
+                android:layout_height="@dimen/px64"
+                style="@style/MediaPrimaryAction"/>
         </LinearLayout>
 
         <!-- 导入：通栏虚线粘贴框 + 格式说明 + 主行动钮 -->
@@ -360,7 +344,6 @@
 
             <androidx.appcompat.widget.AppCompatEditText
                 android:id="@+id/edit_import"
-                android:background="@drawable/bg_hongguo_paste_box"
                 android:layerType="software"
                 android:focusable="true"
                 android:inputType="textMultiLine"
@@ -376,7 +359,8 @@
                 android:paddingEnd="@dimen/px20"
                 android:paddingBottom="@dimen/px16"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/px180"/>
+                android:layout_height="@dimen/px180"
+                style="@style/MediaLoginPaste"/>
 
             <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/text_import_note"
@@ -391,11 +375,10 @@
                 android:id="@+id/button_import"
                 android:text="@string/hongguo_login_import"
                 android:textSize="@dimen/px28"
-                android:textColor="@color/hongguo_neutral_btn_text"
-                android:background="@drawable/bg_hongguo_btn_primary"
                 android:layout_marginTop="@dimen/px18"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/px64"/>
+                android:layout_height="@dimen/px64"
+                style="@style/MediaPrimaryAction"/>
         </LinearLayout>
 
         <ProgressBar

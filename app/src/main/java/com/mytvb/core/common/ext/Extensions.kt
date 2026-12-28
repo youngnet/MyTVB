@@ -60,27 +60,6 @@ fun isVipColorfulDanmakuAllowed(): Boolean {
     return getToggleSetting("dm_allow_vip_colorful_dm", true)
 }
 
-/**
- * 「默认首页」设置 → 首页 ViewPager 起始索引。
- *
- * 存储值仍是中文标签（"推荐"/"热门"/"历史"/"稍后观看"/"番剧"/"影视"/"收藏"，与设置项
- * 落盘格式一致），实际位置由 [positionOfLabel] 按当前「首页页签」配置解析——
- * 页签顺序可由用户调整、页签也可能被隐藏，不能再按固定索引映射。
- * 标签无法解析（历史遗留值/页签已隐藏）时回退第一个可见页签（索引 0）。
- */
-fun getHomeDefaultStartPageIndex(
-    maxIndex: Int,
-    defaultIndex: Int = 0,
-    positionOfLabel: (String) -> Int = { -1 }
-): Int {
-    val safeMaxIndex = maxIndex.coerceAtLeast(0)
-    val fallback = defaultIndex.coerceIn(0, safeMaxIndex)
-    val label = appSettings.getCachedString("default_start_page")?.trim()
-    if (label.isNullOrEmpty()) return fallback
-    val position = positionOfLabel(label)
-    return if (position >= 0) position.coerceIn(0, safeMaxIndex) else fallback
-}
-
 private fun getToggleSetting(key: String, defaultValue: Boolean): Boolean {
     val fallback = if (defaultValue) VALUE_ON else VALUE_OFF
     return (appSettings.getCachedString(key) ?: fallback) == VALUE_ON

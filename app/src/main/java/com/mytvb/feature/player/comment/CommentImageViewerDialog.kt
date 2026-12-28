@@ -1,5 +1,6 @@
 package com.mytvb.feature.player.comment
 
+import android.content.res.Configuration
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -32,6 +33,19 @@ internal class CommentImageViewerDialog(
         get() = isShowing
 
     init {
+        if (activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            val size = activity.resources.getDimensionPixelSize(R.dimen.px76)
+            val pad = activity.resources.getDimensionPixelSize(R.dimen.px22)
+            listOf(binding.buttonPrevious, binding.buttonNext).forEach { arrow ->
+                arrow.setBackgroundResource(R.drawable.player_vod_round)
+                arrow.layoutParams = arrow.layoutParams.apply { width = size; height = size }
+                arrow.setPadding(pad, pad, pad, pad)
+                arrow.setColorFilter(android.graphics.Color.WHITE)
+            }
+            binding.tvIndex.setBackgroundResource(R.drawable.player_vod_round)
+            binding.tvIndex.setTextColor(android.graphics.Color.WHITE)
+            binding.tvIndex.setPadding(pad, pad / 2, pad, pad / 2)
+        }
         setContentView(binding.root)
         setCanceledOnTouchOutside(true)
 
@@ -169,7 +183,7 @@ internal class CommentImageViewerDialog(
         binding.ivImage.setSourceDimensions(width = picture.width, height = picture.height)
         // 按屏宽请求档位大图；若列表缩略图已在内存缓存，先显低清占位、到达后替换
         ImageLoader.loadCommentViewerPicture(binding.ivImage, picture.url)
-        binding.tvIndex.text = "${idx + 1}/${currentPictures.size}"
+        binding.tvIndex.text = context.getString(R.string.character_counter_pattern, idx + 1, currentPictures.size)
         binding.tvIndex.isVisible = currentPictures.size > 1
         updateNavigationUi()
     }

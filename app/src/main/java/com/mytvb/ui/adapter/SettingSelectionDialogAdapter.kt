@@ -1,13 +1,12 @@
 package com.mytvb.ui.adapter
 
-import com.mytvb.core.ui.video.resolveThemedTextColor
-
+import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
+import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.databinding.CellSettingChoiceBinding
 
 class SettingSelectionDialogAdapter(
@@ -62,6 +61,8 @@ class SettingSelectionDialogAdapter(
         private val binding: CellSettingChoiceBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val tvRow = binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
         init {
             binding.root.setOnClickListener {
                 val position = bindingAdapterPosition
@@ -115,8 +116,10 @@ class SettingSelectionDialogAdapter(
                 .setDuration(120L)
                 .start()
 
-            // 弹窗行三态统一（用户裁决）：焦点块=粉色，块上文字恒主文字色（白主题黑字）；
-            // 非聚焦时激活项=强调粉字、其余=主文字色。粉底粉字不可读问题即缺此分支。
+            // 横屏由父行的焦点及按压状态统一驱动标题、当前值和勾号颜色。
+            if (tvRow) return
+
+            // 竖屏仍按原主题给非聚焦的当前项着强调色。
             val titleColor = when {
                 isFocused -> resolveThemedTextColor(binding.root.context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
                 isSelected -> resolveThemedTextColor(binding.root.context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())

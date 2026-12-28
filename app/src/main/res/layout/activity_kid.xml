@@ -19,60 +19,47 @@
             android:gravity="center_vertical">
 
             <TextView
+                android:id="@+id/kidTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:drawablePadding="@dimen/px16"
+                android:gravity="center_vertical"
                 android:text="@string/kid_mode"
-                android:textColor="@color/kid_label"
+                android:textColor="@android:color/white"
                 android:textSize="@dimen/px40"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/manage"
+                style="@style/KidAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/kid_pill"
-                android:focusable="true"
-                android:padding="@dimen/px18"
-                android:text="@string/kid_manage"
-                android:textColor="@color/kid_label"
-                android:textSize="@dimen/px28" />
+                android:text="@string/kid_manage" />
 
             <TextView
                 android:id="@+id/refresh"
+                style="@style/KidAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/px16"
-                android:background="@drawable/kid_pill"
-                android:focusable="true"
-                android:padding="@dimen/px18"
-                android:text="@string/kid_reload"
-                android:textColor="@color/kid_label"
-                android:textSize="@dimen/px28" />
+                android:text="@string/kid_reload" />
 
             <TextView
                 android:id="@+id/next"
+                style="@style/KidAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/px16"
-                android:background="@drawable/kid_pill"
-                android:focusable="true"
-                android:padding="@dimen/px18"
-                android:text="@string/kid_next"
-                android:textColor="@color/kid_label"
-                android:textSize="@dimen/px28" />
+                android:text="@string/kid_next" />
 
             <TextView
                 android:id="@+id/exit"
+                style="@style/KidAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/px16"
-                android:background="@drawable/kid_pill"
-                android:focusable="true"
-                android:padding="@dimen/px18"
-                android:text="@string/kid_exit"
-                android:textColor="@color/kid_label"
-                android:textSize="@dimen/px28" />
+                android:text="@string/kid_exit" />
         </LinearLayout>
 
         <HorizontalScrollView
@@ -85,6 +72,7 @@
                 android:id="@+id/tabs"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:background="@drawable/kid_glass"
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
@@ -98,26 +86,20 @@
 
             <TextView
                 android:id="@+id/backToRows"
+                style="@style/KidAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/px16"
-                android:background="@drawable/kid_pill"
-                android:focusable="true"
                 android:padding="@dimen/px16"
-                android:text="@string/kid_back"
-                android:textColor="@color/kid_label"
-                android:textSize="@dimen/px28" />
+                android:text="@string/kid_back" />
             <TextView
                 android:id="@+id/editList"
+                style="@style/KidAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/px16"
-                android:background="@drawable/kid_pill"
-                android:focusable="true"
                 android:padding="@dimen/px16"
-                android:text="@string/kid_edit_list"
-                android:textColor="@color/kid_label"
-                android:textSize="@dimen/px28" />
+                android:text="@string/kid_edit_list" />
             <TextView
                 android:id="@+id/heading"
                 android:layout_width="0dp"
@@ -125,6 +107,7 @@
                 android:layout_weight="1"
                 android:layout_marginStart="@dimen/px24"
                 android:textColor="#FFFFFF"
+                android:textStyle="bold"
                 android:textSize="@dimen/px32" />
         </LinearLayout>
 
@@ -134,7 +117,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:padding="@dimen/px18"
-            android:textColor="@color/kid_label"
+            android:textColor="#D4DEEE"
             android:textSize="@dimen/px28" />
 
         <LinearLayout
@@ -165,6 +148,9 @@
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
+                    android:background="@drawable/kid_art"
+                    android:clipToOutline="true"
+                    android:foreground="@drawable/kid_focus"
                     android:layout_weight="1">
                     <androidx.media3.ui.PlayerView
                         android:id="@+id/preview"
@@ -175,6 +161,7 @@
                         app:use_controller="false" />
                     <ImageView
                         android:id="@+id/previewCover"
+                        android:contentDescription="@null"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="fitCenter" />
@@ -185,6 +172,7 @@
                     android:layout_height="wrap_content"
                     android:padding="@dimen/px20"
                     android:textColor="#FFFFFF"
+                    android:textStyle="bold"
                     android:maxLines="2"
                     android:ellipsize="end"
                     android:textSize="@dimen/px36" />
@@ -197,5 +185,10 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@android:color/black"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/dailyLock"
+        layout="@layout/kid_daily_lock"
         android:visibility="gone" />
 </FrameLayout>

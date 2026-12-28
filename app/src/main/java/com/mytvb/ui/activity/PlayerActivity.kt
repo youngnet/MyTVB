@@ -3,6 +3,7 @@
 package com.mytvb.ui.activity
 
 import com.mytvb.core.common.coroutine.catchingRequest
+import com.mytvb.feature.player.PlayerRelatedTray
 import com.mytvb.feature.player.PlayerScreenLogic
 import com.mytvb.feature.player.PlayerContentGuards
 import android.app.Activity
@@ -45,7 +46,6 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.common.C
-import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.common.content.ContentFilter
 import com.mytvb.core.common.log.AppLog
@@ -65,6 +65,7 @@ import com.mytvb.feature.cast.NvaQnOption
 import com.mytvb.feature.player.PlayerInstancePool
 import com.mytvb.feature.player.session.PlaybackService
 import com.mytvb.feature.player.session.PlaybackSessionCoordinator
+import com.mytvb.feature.player.sleep.bind
 import com.mytvb.feature.player.session.PlaybackSessionInfo
 import com.mytvb.feature.player.PlaybackStartSeekResolver
 import com.mytvb.feature.player.PlaybackStartupTrace
@@ -98,7 +99,6 @@ import com.mytvb.model.video.detail.VideoDetailModel
 import com.mytvb.model.video.quality.AudioQuality
 import com.mytvb.model.video.quality.VideoCodecEnum
 import com.mytvb.model.video.quality.VideoQuality
-import com.mytvb.ui.adapter.VideoAdapter
 import com.mytvb.feature.player.settings.SubtitleDefaultMode
 import com.mytvb.feature.player.shortcut.PlayerShortcutAction
 import com.mytvb.feature.player.shortcut.PlayerShortcutKeyDispatcher
@@ -403,16 +403,12 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
     private var latestOnlineWatchingText: String? = null
     private var lastOnlineWatchingShown: Boolean? = null
     private lateinit var viewNext: View
-    private lateinit var viewRelated: View
-    private lateinit var recyclerViewRelated: RecyclerView
-    private lateinit var textMoreTitle: TextView
-    private lateinit var buttonCloseRelated: View
     private lateinit var imageNext: AppCompatImageView
     private lateinit var textNext: TextView
     private lateinit var countdownView: com.mytvb.feature.player.view.CountdownView
     private lateinit var interactionView: InteractionOverlayView
 
-    private lateinit var relatedAdapter: VideoAdapter
+    private lateinit var relatedTray: PlayerRelatedTray
     private lateinit var autoPlayController: VideoPlayerAutoPlayController
     private lateinit var playbackEndPanelController: PlaybackEndPanelController
     private lateinit var overlayUiController: VideoPlayerOverlayController
@@ -816,6 +812,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                         finish()
                         return
                     }
+                    if (viewModel.sleep.onEnded()) return
                     // 试看流播完：提示后停在控制器，不自动连播（连播只会得到下一集的又一段试看）
                     if (viewModel.isPreviewPlayback) {
                         AppLog.i(TAG, "preview playback ended, show controller instead of autoplay")
@@ -859,6 +856,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying && viewModel.sleep.timer.expireIfDue()) return
             if (isPlaying) {
                 playerView.resumeDanmaku()
                 progressCoordinator.restart()
@@ -871,6 +869,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) viewModel.sleep.onPlayRequested()
             // 不在此同步 resumePlaybackWhenStarted：该字段语义是"切到后台前的播放意图"，
             // 仅由 onStop 快照写入、onStart 读取恢复。若在此实时覆盖，onStop 里
             // player.playWhenReady=false 会触发本回调把它改成 false，导致回到前台后
@@ -895,6 +894,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        viewModel.sleep.reset()
         setIntent(intent)
         handleIntent(intent)
     }
@@ -1014,6 +1014,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
     }
 
     private fun preparePlaybackUiForNewRequest() {
+        if (::overlayUiController.isInitialized) overlayUiController.hideContentPanel(restoreFocus = false)
         if (::playerView.isInitialized) {
             playerView.hideController()
             playerView.pauseDanmaku()
@@ -1051,6 +1052,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
 
     private fun initViews() {
         playerView = binding.playerView
+        playerView.enableTvVodControls()
         playerView.setUiCoordinator(uiCoordinator)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             playerView.defaultFocusHighlightEnabled = false
@@ -1068,16 +1070,11 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         viewOnlineWatching = binding.viewOnlineWatching
         textOnlineWatching = binding.textOnlineWatching
         viewNext = binding.viewNext
-        viewRelated = binding.viewRelated
-        recyclerViewRelated = binding.recyclerViewRelated
-        textMoreTitle = binding.root.findViewById(R.id.title_more)
-        buttonCloseRelated = binding.root.findViewById(R.id.button_close_related)
         imageNext = binding.root.findViewById(R.id.imageView_next)
         textNext = binding.root.findViewById(R.id.text_next)
         countdownView = binding.root.findViewById(R.id.countdown_view)
         interactionView = playerView.findViewById(R.id.interaction_view)
 
-        viewRelated.visibility = View.GONE
         viewNext.visibility = View.GONE
         textSubtitle.visibility = View.GONE
         interactionView.visibility = View.GONE
@@ -1088,7 +1085,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                 playerView.pauseDanmaku()
             }
             override fun onResumeVideo() {
-                player?.play()
+                if (viewModel.sleep.allowAutomaticPlay()) player?.play()
                 playerView.resumeDanmaku()
             }
             override fun onHidePlayerUI() {
@@ -1112,7 +1109,6 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                 return android.graphics.Rect(loc[0], loc[1], loc[0] + surface.width, loc[1] + surface.height)
             }
         })
-        buttonCloseRelated.setOnClickListener { hideContentPanel() }
     }
 
     private fun setupAdapters() {
@@ -1120,19 +1116,15 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
             isVideoAllowed = { video -> !isVideoBlockedByMinorProtection(video) },
             isEpisodeAllowed = { episode -> !isEpisodeBlockedByMinorProtection(episode) }
         )
-        relatedAdapter = VideoAdapter(
-            itemWidthPx = (resources.displayMetrics.widthPixels / 5).coerceAtLeast(1),
-            // 推荐列表叠播放器深底，标题恒浅色（issue#176）
-            darkSurface = true
-        )
-        relatedAdapter.setOnItemClickListener { _, item ->
+        relatedTray = PlayerRelatedTray(binding.viewRelated) { hideContentPanel() }
+        relatedTray.adapter.setOnItemClickListener { _, item ->
             if (isVideoBlockedByMinorProtection(item)) {
                 toast(getString(R.string.activity_teen_mode_blocked_video))
             } else {
                 playerView.hideController()
-                hideContentPanel()
+                overlayUiController.hideContentPanel(restoreFocus = false)
                 hideNextPreview()
-                sessionCoordinator.replacePlayQueue(buildPlayQueue(relatedAdapter.getItemsSnapshot(), item))
+                sessionCoordinator.replacePlayQueue(buildPlayQueue(relatedTray.adapter.getItemsSnapshot(), item))
                 sessionCoordinator.updateCurrentVideo(item)
                 viewModel.playRelatedVideo(item)
             }
@@ -1146,7 +1138,9 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
             imageNext = imageNext,
             textNext = textNext,
             countdownView = countdownView,
-            canExecutePendingAction = { player?.playbackState == Player.STATE_ENDED },
+            canExecutePendingAction = {
+                player?.playbackState == Player.STATE_ENDED && !viewModel.sleep.onEnded()
+            },
             onExecutePendingSession = { sessionId ->
                 // 公益广告锁死模式：禁止连播下一个，由 STATE_ENDED 直接 finish
                 // 连播真正切换时登记 currentVideo（倒计时取消则不登记），
@@ -1164,7 +1158,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
             replayButton = binding.buttonReplay,
             relatedTitle = binding.titlePlayEndRelated,
             relatedProvider = {
-                if (::relatedAdapter.isInitialized) relatedAdapter.getItemsSnapshot() else emptyList()
+                relatedTray.adapter.getItemsSnapshot()
             },
             onReplay = { replayCurrentVideo() },
             onPlayVideo = { video ->
@@ -1175,7 +1169,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                     playbackEndPanelController.hide()
                     hideNextPreview()
                     sessionCoordinator.replacePlayQueue(
-                        buildPlayQueue(relatedAdapter.getItemsSnapshot(), video)
+                        buildPlayQueue(relatedTray.adapter.getItemsSnapshot(), video)
                     )
                     sessionCoordinator.updateCurrentVideo(video)
                     viewModel.playRelatedVideo(video)
@@ -1189,11 +1183,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
             uiCoordinator = uiCoordinator,
             sessionCoordinator = sessionCoordinator,
             latestVideoInfoProvider = { latestVideoInfo },
-            relatedAdapter = relatedAdapter,
-            viewRelated = viewRelated,
-            dimBackground = binding.dimBackground,
-            recyclerViewRelated = recyclerViewRelated,
-            textMoreTitle = textMoreTitle,
+            relatedTray = relatedTray,
             onPlayEpisode = { index ->
                 if (!sessionCoordinator.canPlayEpisode(index)) {
                     toast(getString(R.string.activity_teen_mode_blocked_video))
@@ -1269,6 +1259,10 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         // 首帧看门狗判因与 rebuffer 诊断读实时播放状态：lambda 每次读当前字段，player 释放后返回 null
         viewModel.livePlaybackDiagProvider = { player?.let(::snapshotPlaybackDiag) }
         playerView.setPlayer(player)
+        if (!psasLocked) viewModel.sleep.bind(this, requireNotNull(player), playerView, autoPlayController) {
+            resumePlaybackWhenStarted = false
+            playerView.removeCallbacks(resumePlaybackRunnable)
+        }
         attachPlaybackSession()
         // CDN 预测性调度：TV 宿主同样接决策器（MuMu/电视端点播走本宿主，
         // 只接 VideoPlayerFragment 会导致决策静默不跑）
@@ -1458,6 +1452,10 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                 }
             }
             override fun onRepeat() {
+                if (viewModel.sleep.timer.atEpisodeEnd) {
+                    AppToast.show(playerView.context, R.string.sleep_timer_episode)
+                    return
+                }
                 val currentPlayer = player ?: return
                 currentPlayer.repeatMode = if (currentPlayer.repeatMode == Player.REPEAT_MODE_ONE) {
                     Player.REPEAT_MODE_OFF
@@ -1493,7 +1491,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                     playerView.hideController()
                     hideContentPanel()
                     hideNextPreview()
-                    sessionCoordinator.replacePlayQueue(buildPlayQueue(relatedAdapter.getItemsSnapshot(), item))
+                    sessionCoordinator.replacePlayQueue(buildPlayQueue(relatedTray.adapter.getItemsSnapshot(), item))
                     sessionCoordinator.updateCurrentVideo(item)
                     viewModel.playRelatedVideo(item)
                 }
@@ -1533,7 +1531,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                 )
                 uiCoordinator.handleBackPress(
                     isSettingShowing = playerView.isSettingViewShowing(),
-                    hideSetting = { playerView.showHideSettingView(false) },
+                    hideSetting = { playerView.backFromSettings() },
                     isEndPanelShowing = playbackEndPanelController.isShowing(),
                     // 播完推荐页按返回=收页回控制栏（issue#168）：ENDED 态常驻显示控制栏，
                     // 焦点落播放/暂停键，可继续操作（如 UP 头像进主页）；宿主关掉了
@@ -1560,7 +1558,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                     // 否则一旦进度条卡在部分可见态，BACK 会穿透成退出播放器
                     isControllerFullyVisible = playerView.isControllerFullyVisible() ||
                         playerView.isControllerPartiallyVisible(),
-                    hideController = { playerView.hideController() },
+                    hideController = { playerView.backFromControls() },
                     hidePanel = { hideContentPanel() },
                     exitPlayer = {
                         // 退出二次确认（设置默认开）：关闭后单次 BACK 直接退出
@@ -1792,7 +1790,12 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                 val currentPlayer = player ?: return@collect
                 val playbackRequest = request ?: return@collect
                 viewModel.setErrorMessage(null)
-                resumePlaybackWhenStarted = playbackRequest.playWhenReady
+                val sleep = viewModel.sleep
+                if (sleep.onMedia(playbackRequest.cid)) {
+                    AppToast.show(playerView.context, R.string.sleep_timer_changed)
+                }
+                val shouldPlay = playbackRequest.playWhenReady && sleep.allowAutomaticPlay()
+                resumePlaybackWhenStarted = shouldPlay
                 if (playbackRequest.replaceInPlace) {
                     if (playerView.isControllerFullyVisible()) {
                         playerView.resetControllerHideCallbacks()
@@ -1856,7 +1859,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                         )
                         currentPlayer.prepare()
                         currentPlayer.seekTo(startSeekPositionMs)
-                        currentPlayer.playWhenReady = playbackRequest.playWhenReady
+                        currentPlayer.playWhenReady = shouldPlay
                     } else {
                         // 冷路径：不同视频，完整重建管线
                         currentPlayer.stop()
@@ -1886,9 +1889,9 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
                             traceId = activeStartupTraceId,
                             startElapsedMs = activeStartupTraceStartElapsedMs,
                             step = "player_prepare_called",
-                            message = "playWhenReady=${playbackRequest.playWhenReady}"
+                            message = "playWhenReady=$shouldPlay"
                         )
-                        currentPlayer.playWhenReady = playbackRequest.playWhenReady
+                        currentPlayer.playWhenReady = shouldPlay
                     }
                 } finally {
                     suppressPlaybackEnvironmentSync = false
@@ -1985,7 +1988,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
             viewModel.qualities.collect { qualities -> playerView.setQualities(qualities) }
         }
         lifecycleScope.launch {
-            viewModel.selectedQuality.collect { quality -> quality?.let(playerView::selectQuality) }
+            viewModel.selectedQuality.collect { quality -> playerView.selectQuality(quality) }
         }
         lifecycleScope.launch {
             viewModel.audioQualities.collect { qualities -> playerView.setAudiosSelect(qualities) }
@@ -2276,6 +2279,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         portraitHalfScreenController?.release()
         portraitHalfScreenController = null
         resumeHintController.release()
+        relatedTray.release()
         player?.removeListener(playerListener)
         // 播放器是跨会话复用的池化实例：不移除的话，本 Activity 的监听器会一直挂在上面，
         // 既让每个事件重复回调 N 次，也让已销毁的 Activity 被播放器持有而无法回收
@@ -2284,11 +2288,8 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         videoFrameHeartbeat.stop()
         cdnAdaptiveSchedulerHost?.stop()
         cdnAdaptiveSchedulerHost = null
-        // 归还池前先让 playerView 与播放器脱钩：destroy() 只摘 playerView 自己的
-        // componentListener，控制栏经 setPlayer 挂上的 componentListener 仍在——池化
-        // player 存活期间（45s 后才 release）会经 listeners → controlView.mContext
-        // 钉住已销毁的 Activity（真机 heap dump 实证）。setPlayer(null) 只移除
-        // listener、解绑 surface 并刷新空态 UI，不 release 池化实例，不影响复用。
+        // 先解绑画面、刷新空态，再销毁视图。destroy() 也会清理控制栏监听，
+        // 覆盖 Fragment 等没有提前调用 setPlayer(null) 的入口。两步均保留池化实例。
         playerView.setPlayer(null)
         playerView.destroy()
         playerView.stopDanmaku()
@@ -2300,7 +2301,6 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         PlayerInstancePool.softDetach(player)
         lastKeepScreenOnState = false
         ViewUtils.keepScreenOn(this, false)
-        viewRelated.clearAnimation()
         player = null
         progressCoordinator.reset()
         super.onDestroy()
@@ -2461,7 +2461,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         AppLog.i(TAG, "applyRelatedVideos raw=${rawRelated.size} filtered=${related.size}")
         sessionCoordinator.updateRelatedVideos(related)
         schedulePreloadAndHeaderRefresh()
-        relatedAdapter.setData(related)
+        relatedTray.setVideos(related)
         portraitHalfScreenController?.onRelatedVideosUpdated(related)
         playerView.showHideRelatedButton(related.isNotEmpty())
     }
@@ -2554,9 +2554,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
 
     private fun renderPlayerHeader() {
         val video = latestVideoInfo?.view ?: return
-        val selectedEpisode = sessionCoordinator.getSelectedEpisode()
-        playerView.setTitle(PlayerScreenLogic.buildHeaderTitle(video.title, selectedEpisode))
-        playerView.setSubTitle(PlayerScreenLogic.buildHeaderMetaParts(this, video).joinToString(" · "))
+        PlayerScreenLogic.renderHeader(playerView, video, sessionCoordinator)
     }
 
 
@@ -2583,6 +2581,9 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
         // 面板关闭后名义状态可能仍是 FullChrome（如 ProgressOnly 分支），而控制栏早已收起，
         // 旧逻辑会让字幕一直停在高位（px300）。
         val subtitleBottomMarginRes = when {
+            uiCoordinator.panelState == PlaybackUiCoordinator.PanelState.Related &&
+                relatedTray.isTv -> R.dimen.px500
+            playerView.tvVodControls && visibility == View.VISIBLE -> R.dimen.px450
             uiCoordinator.bottomOccupant == PlaybackUiCoordinator.BottomOccupant.BottomPanel ||
                 visibility == View.VISIBLE -> R.dimen.px300
 
@@ -2805,7 +2806,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
     }
 
     private fun resumePlaybackIfNeeded() {        val currentPlayer = player ?: return
-        if (!resumePlaybackWhenStarted) {
+        if (!viewModel.sleep.allowAutomaticPlay() || !resumePlaybackWhenStarted) {
             return
         }
         if (currentPlayer.playbackState == Player.STATE_ENDED) {
@@ -2910,7 +2911,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
      * [VideoPlayerAutoPlayController.queueNextSession] 的同目标幂等兜住。
      */
     private fun maybePrequeueAutoNext(positionMs: Long, durationMs: Long) {
-        if (durationMs <= 0L) return
+        if (durationMs <= 0L || viewModel.sleep.timer.atEpisodeEnd) return
         // 连播提醒卡关闭（issue#149）：不提前弹卡不倒计时，播完由 [handlePlaybackEnded] 直接切集
         if (!playerSettings.autoNextReminder) return
         val remainingMs = durationMs - positionMs
@@ -2959,6 +2960,7 @@ class PlayerActivity : BaseActivity<FragmentVideoPlayerBinding>() {
     }
 
     private fun handlePlaybackEnded() {
+        overlayUiController.hideContentPanel(restoreFocus = false)
         // 片尾提前倒计时已数完挂起：ENDED 一到立即切集（数完即衔接，无黑等）
         if (autoPlayController.consumeEndedPending()) {
             return

@@ -86,6 +86,21 @@ object HomeTabPrefs {
         .filter { it.visible }
         .map { HomeTabSpec(it.id, it.titleRes, it.factory) }
 
+    /** 预取和 ViewPager 共用同一落点。设置存的是中文名称，缺失或隐藏时选首个可见页。 */
+    internal fun defaultIndex(visibleLabels: List<Int>, stored: String?): Int {
+        val title = when (stored?.trim()) {
+            "推荐" -> R.string.recommend
+            "热门" -> R.string.hot
+            "历史" -> R.string.history
+            "稍后观看" -> R.string.later_watch
+            "番剧" -> R.string.animation
+            "影视" -> R.string.film_and_television
+            "收藏" -> R.string.collection
+            else -> return 0
+        }
+        return visibleLabels.indexOf(title).coerceAtLeast(0)
+    }
+
     fun saveEntries(entries: List<HomeTabEntry>) {
         // 同步落盘：确认后立即被 loadSpecs() 读回应用到首页，强杀也不丢配置
         appSettings.putStringBlocking(

@@ -34,7 +34,8 @@ class LiveDanmakuManager(
     private var danmakuIdCounter = 0L
 
     // 本场抽奖口令（天选/人气红包的 danmu）：断线重连保留，换房或退出直播清空
-    private val blockedLotteryDanmu: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val blockedLotteryDanmu: MutableSet<String> =
+        java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     private val _danmakuFlow = MutableSharedFlow<DmModel>(extraBufferCapacity = 128)
     val danmakuFlow: SharedFlow<DmModel> = _danmakuFlow.asSharedFlow()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SpotlightPlayerButton">
+        <item name="android:background">@drawable/cell_background</item>
+    </style>
+    <style name="SpotlightTimeBar">
+        <item name="scrubber_dragged_size">46dp</item>
+        <item name="scrubber_focus_peak_size">54dp</item>
+        <item name="scrubber_enabled_size">34dp</item>
+        <item name="bar_height">@dimen/px6</item>
+        <item name="scrubber_drawable">@drawable/ic_progress_head</item>
+        <item name="played_color">#E6FB7299</item>
+        <item name="unplayed_color">#40FFFFFF</item>
+    </style>
+    <style name="SpotlightPlayerPanel">
+        <item name="android:background">@drawable/focus_background</item>
+    </style>
+    <style name="SpotlightNavText" parent="@style/TopPageTabText">
+        <item name="android:textSize">@dimen/px32</item>
+    </style>
+</resources>

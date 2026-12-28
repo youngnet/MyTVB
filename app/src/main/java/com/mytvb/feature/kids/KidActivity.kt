@@ -1,26 +1,33 @@
 package com.mytvb.feature.kids
 
 import android.content.res.Configuration
+import android.graphics.Typeface
+import android.os.Build
 import androidx.recyclerview.widget.DiffUtil
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
+import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.View
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.mytvb.core.ui.base.isPortraitScreen
 import com.mytvb.network.NetworkManager
 import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
+import androidx.core.view.children
 import androidx.core.view.doOnNextLayout
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.MyBLBLApplication
+import androidx.appcompat.content.res.AppCompatResources
 import com.mytvb.R
 import com.mytvb.core.common.content.TeenModeTimer
 import com.mytvb.core.common.coroutine.catchingRequest
@@ -30,6 +37,8 @@ import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.BaseActivity
 import com.mytvb.core.ui.base.ScaledTextView
 import com.mytvb.core.ui.base.adaptiveSpanCount
+import com.mytvb.core.ui.focus.VideoCardFocusHelper
+import com.mytvb.core.ui.focus.requestEntryFocus
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.databinding.ActivityKidBinding
 import com.mytvb.databinding.ItemKidVideoBinding
@@ -41,8 +50,17 @@ import kotlinx.coroutines.launch
 
 private val KidCard.listKey get() = "$seasonId/${if (playlistEpisode > 0) playlistEpisode else startEpisode}/$aid/$cid"
 
+/** 以外层列表判断首行，横排模块里的任意一列都走同一条返回路径。 */
+internal fun focusAboveKidList(grid: RecyclerView, actions: ViewGroup, focusTab: () -> Boolean): Boolean {
+    if (actions.hasFocus()) return focusTab()
+    val row = grid.focusedChild ?: return false
+    if (!VideoCardFocusHelper.isAtTopEdge(row)) return false
+    return actions.children.any { it.requestEntryFocus() } || focusTab()
+}
+
 @OptIn(UnstableApi::class)
 class KidActivity : BaseActivity<ActivityKidBinding>() {
+    private lateinit var daily: KidDailyTimer
     private lateinit var repository: KidFeedRepository
     private lateinit var adapter: CardAdapter
     private var moduleAdapter: KidModuleAdapter? = null
@@ -68,8 +86,10 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
 
     override fun initView() {
         (application as MyBLBLApplication).ensureDataRuntimeReady("kids")
-        repository = KidFeedRepository(applicationContext)
+        daily = KidDailyTimer(applicationContext, KidDailyPolicy.read(appSettings))
+        repository = KidFeedRepository(applicationContext, daily)
         preview = KidPreview(binding, repository, lifecycleScope)
+        styleTitle()
         adapter = CardAdapter(
             play = { card -> play(repository.cards.indexOf(card)) },
             focus = { card, focused ->
@@ -93,20 +113,54 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         binding.next.isVisible = false
         binding.manage.setOnClickListener {
             if (regions.isEmpty()) reloadTabs()
-            else showMinorProtectionVerifyDialog { manageTabs() }
+            else showMinorProtectionVerifyDialog(immersive = true) { manageTabs() }
         }
         binding.refresh.setOnClickListener { reloadTabs() }
         binding.next.setOnClickListener { load(false) }
         binding.exit.setOnClickListener { verifyExit() }
+        binding.dailyLock.exitKids.setOnClickListener { verifyExit() }
+        binding.dailyLock.unlockToday.setOnClickListener {
+            val day = daily.day
+            showMinorProtectionVerifyDialog(immersive = true) {
+                if (!isFinishing && repository.isCurrent()) {
+                    daily.unlockToday(day)
+                    refreshDailyLock()
+                }
+            }
+        }
         binding.refresh.requestFocus()
         onBackPressedDispatcher.addCallback(this) {
             when {
+                binding.dailyLock.root.isVisible -> requestAppExit()
                 player?.onBack() == true -> Unit
                 player != null || playJob?.isActive == true -> stopVideo()
                 repository.link != null -> backToRows()
-                binding.grid.hasFocus() &&
-                    binding.tabs.findViewWithTag<android.view.View>(current)?.requestFocus() == true -> exitTime = 0L
+                binding.grid.hasFocus() && focusCurrentTab() -> exitTime = 0L
                 else -> requestAppExit()
+            }
+        }
+    }
+
+    private fun focusCurrentTab(): Boolean =
+        binding.tabs.findViewWithTag<View>(current)?.requestFocus() == true
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && current != null &&
+            focusAboveKidList(binding.grid, binding.actions, ::focusCurrentTab)
+        ) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /** 标志只占用标题行的空余宽度，加载更多出现或字号放大时优先保留文字。 */
+    private fun styleTitle() = with(binding.kidTitle) {
+        val logo = AppCompatResources.getDrawable(context, R.drawable.spotlight_logo) ?: return@with
+        val size = resources.getDimensionPixelSize(R.dimen.px54).coerceAtMost(lineHeight)
+        logo.setBounds(0, 0, size, size)
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val space = width - paint.measureText(text.toString()) - compoundDrawablePadding
+            val showLogo = space >= size
+            if (showLogo != (compoundDrawablesRelative[0] != null)) {
+                setCompoundDrawablesRelative(logo.takeIf { showLogo }, null, null, null)
             }
         }
     }
@@ -154,7 +208,7 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
     private fun manageTabs() {
         val selectedIds = visibleTabs().map { it.id }.toSet()
         val checks = BooleanArray(regions.size) { regions[it].id in selectedIds }
-        val chooser = AlertDialog.Builder(this)
+        val chooser = AlertDialog.Builder(this, R.style.KidDialogTheme)
             .setTitle(R.string.kid_manage)
             .setMultiChoiceItems(regions.map { it.name }.toTypedArray(), checks) { _, index, value ->
                 checks[index] = value
@@ -193,9 +247,11 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
                 text = region.name
                 tag = region
                 isFocusable = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
+                typeface = Typeface.DEFAULT_BOLD
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
+                setBackgroundResource(R.drawable.bg_kid_tab)
                 setPadding(px * 2, px, px * 2, px)
-                setBackgroundResource(R.drawable.kid_pill)
                 setTextColor(resources.getColorStateList(R.color.kid_label, theme))
                 setOnFocusChangeListener { view, gain ->
                     if (gain && region != current) view.postDelayed({
@@ -223,7 +279,6 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         for (i in 0 until binding.tabs.childCount) {
             val tab = binding.tabs.getChildAt(i)
             tab.isSelected = tab.tag == region
-            tab.alpha = if (tab.isSelected || tab.hasFocus()) 1f else 0.8f
         }
         bindPage()
         binding.editList.isEnabled = false
@@ -243,23 +298,54 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
     }
 
     private fun verifyExit() {
-        showMinorProtectionVerifyDialog { KidMode.switch(this, enabled = false) }
+        showMinorProtectionVerifyDialog(immersive = true) { KidMode.switch(this, enabled = false) }
+    }
+
+    /** 达限时先遮住页面，再释放预览和播放器。后台返回和午夜换日也走同一入口。 */
+    private fun refreshDailyLock(starting: Boolean = false, playing: Boolean = false): Boolean {
+        val lock = binding.dailyLock
+        // 每次前台检查也核对播放器的实际状态，避免漏掉播放或暂停回调。
+        val blocked = daily.update(if (playing) KidTimePhase.PLAYING else KidTimePhase.IDLE)
+        if (blocked && !lock.root.isVisible) {
+            lock.dailyMessage.text = getString(R.string.kid_daily_message, daily.policy.limitMinutes)
+            lock.root.isVisible = true
+            binding.browse.isVisible = false
+            dialog?.dismiss()
+            feedJob?.cancel()
+            preview.stop()
+            stopVideo()
+            lock.root.doOnPreDraw {
+                if (lock.root.isShown) lock.unlockToday.requestEntryFocus()
+            }
+        } else if (!blocked && lock.root.isVisible) {
+            lock.root.isVisible = false
+            binding.browse.isVisible = true
+            binding.refresh.requestFocus()
+            reloadTabs()
+        } else if (!blocked && starting &&
+            (current == null || repository.cards.isEmpty() && repository.sections.isEmpty())) {
+            reloadTabs()
+        }
+        return blocked
     }
 
     override fun onStart() {
         super.onStart()
         if (modeRedirected) return
+        ticker?.cancel()
         if (!repository.isCurrent()) return reloadSession()
-        if (current == null || repository.cards.isEmpty() && repository.sections.isEmpty()) reloadTabs()
+        refreshDailyLock(starting = true)
         ticker = lifecycleScope.launch {
             var seconds = 0
             while (isActive) {
-                delay(1000)
+                delay(daily.nextCheckMs)
                 if (!repository.isCurrent()) {
                     reloadSession()
                     break
                 }
-                if ((player?.isPlaying == true || preview.playing) && ++seconds % 15 == 0) TeenModeTimer.tick()
+                val playing = player?.isPlaying == true || preview.playing
+                if (refreshDailyLock(playing = playing)) continue
+                if (playing && ++seconds % 15 == 0) TeenModeTimer.tick()
                 if (TeenModeTimer.isResting()) {
                     preview.stop()
                     if (player != null || playJob?.isActive == true) stopVideo()
@@ -284,8 +370,25 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         if (!modeRedirected) {
             preview.stop()
             stopVideo()
+            val closed = isFinishing || isChangingConfigurations || !repository.isCurrent()
+            daily.update(if (closed) KidTimePhase.CLOSED else KidTimePhase.BACKGROUND)
+            // 全计时按实际经过时长结算，切后台不运行播放器，不另起后台服务。
+            if (!closed && daily.counting) {
+                ticker = lifecycleScope.launch {
+                    while (isActive && daily.counting) {
+                        delay(KidDailyTimer.CHECKPOINT_MS)
+                        daily.update()
+                    }
+                }
+            }
         }
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        ticker?.cancel()
+        if (::daily.isInitialized) daily.update(KidTimePhase.CLOSED)
+        super.onDestroy()
     }
 
     private var resting = false
@@ -379,11 +482,11 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         val key = playlistKey ?: return status(R.string.kid_playlist_login)
         val all = repository.cards.toList()
         if (all.isEmpty()) return
-        showMinorProtectionVerifyDialog {
+        showMinorProtectionVerifyDialog(immersive = true) {
             if (!repository.isCurrent() || playlistKey != key) return@showMinorProtectionVerifyDialog
             val hidden = appSettings.getCachedStringSet(key).toMutableSet()
             val checks = BooleanArray(all.size) { all[it].listKey !in hidden }
-            dialog = AlertDialog.Builder(this)
+            dialog = AlertDialog.Builder(this, R.style.KidDialogTheme)
                 .setTitle(R.string.kid_choose_list)
                 .setMultiChoiceItems(all.map { it.title }.toTypedArray(), checks) { _, i, checked ->
                     checks[i] = checked
@@ -502,9 +605,9 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
         player = null
         val target = old?.currentCard ?: repository.cards.getOrNull(selected)
         old?.release()
-        binding.browse.isVisible = true
+        binding.browse.isVisible = !binding.dailyLock.root.isVisible
         status(message)
-        if (target != null && !isFinishing && binding.root.isVisible) {
+        if (target != null && !isFinishing && binding.browse.isShown) {
             focusCard(adapter.items.indexOf(target))
         }
         selected = -1
@@ -538,7 +641,8 @@ class KidActivity : BaseActivity<ActivityKidBinding>() {
             val views = ItemKidVideoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
             val holder = Holder(views)
             views.root.setOnClickListener { items.getOrNull(holder.bindingAdapterPosition)?.let(play) }
-            views.root.setOnFocusChangeListener { _, gain ->
+            views.root.setOnFocusChangeListener { view, gain ->
+                view.animateKidFocus(gain)
                 items.getOrNull(holder.bindingAdapterPosition)?.let { focus(it, gain) }
             }
             return holder

@@ -807,9 +807,9 @@ object WebmaskParser {
         return Regex(pattern).find(text)?.groupValues?.get(1)?.toFloatOrNull()
     }
 
-    /** 剥离 UTF-8 BOM 头（`﻿`），防止 Base64 解码失败。 */
+    /** 剥离 UTF-8 BOM 头（U+FEFF），防止 Base64 解码失败。 */
     private fun stripBom(text: String): String {
-        return if (text.startsWith("﻿")) text.substring(1) else text
+        return text.removePrefix("\uFEFF")
     }
 
     /**

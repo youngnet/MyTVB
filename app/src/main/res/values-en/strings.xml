@@ -505,6 +505,8 @@
     <string name="scan_sign_in">Scan QR code to sign in</string>
     <string name="sign_in_qr_expired">QR code expired</string>
     <string name="sign_in_qr_refresh">Tap to refresh</string>
+    <string name="sign_in_success">Signed in</string>
+    <string name="sign_in_temporary">Signed in, but your session could not be saved securely. You may need to sign in again after restarting.</string>
     <string name="sign_in_qr_failed_title">Failed to load QR code</string>
     <string name="sign_in_qr_retry">Tap to retry</string>
     <string name="sign_in_qr_countdown_format">Expires in %1$s</string>
@@ -659,7 +661,7 @@
     <string name="sponsor_server_cleared">Restored built-in server</string>
     <string name="sponsor_server_reset">Restore built-in</string>
     <string name="sponsor_qr_server_start_failed">Failed to start LAN config service</string>
-    <string name="sponsor_qr_hint">Scan with a phone browser or WeChat, then fill in the server URL on the page</string>
+    <string name="sponsor_qr_hint">Use only on trusted networks. This connection is not encrypted.\nScan with a phone browser or WeChat, then fill in the server URL on the page</string>
     <string name="audio_balance">Volume normalization</string>
     <string name="seamless_quality_switch">Seamless quality switch</string>
     <string name="app_version">App version</string>
@@ -677,7 +679,7 @@
     <string name="hardware_decode">Hardware decoding</string>
     <string name="log_record">Logging</string>
     <string name="lan_log">LAN log</string>
-    <string name="lan_log_hint">With your phone and TV on the same network, scan the QR code or open the address on the left in a browser to view live logs, crash reports and download snapshots.\nThe connection closes when you leave this page.</string>
+    <string name="lan_log_hint">Use only on trusted networks. This connection is not encrypted.\nWith your phone and TV on the same network, scan the QR code or open the address on the left in a browser to view live logs, crash reports and download snapshots.\nThe connection closes when you leave this page.</string>
     <string name="lan_log_no_network">No LAN IP found. Check the network connection.</string>
     <string name="lan_log_server_failed">Failed to start log server</string>
     <string name="lan_log_recording_on">Logging: on</string>
@@ -800,4 +802,17 @@
     <string name="player_portrait_tab_comment">Comments</string>
     <string name="player_portrait_tab_related">Related</string>
     <string name="quick_settings">Quick settings</string>
+    <string name="marmot_certificate_error">Certificate check failed. Check the TV clock or switch sources.</string>
+    <string name="update_invalid_apk">Update verification failed. Installation stopped. Please try again later.</string>
+    <string name="live_replay">Live replay</string>
+    <string name="badge">Badge</string>
+    <string name="common_open_on_phone">Open on phone</string>
+    <string name="setting_group_sponsor_skip">SponsorBlock categories to skip</string>
+    <string name="expand_button_title">Advanced</string>
+    <string name="history_continuation_title">Continue watching</string>
+    <string name="history_watched_progress">Watched to %s</string>
+    <string name="not_set">Not set</string>
+    <string name="summary_collapsed_preference_list">%1$s, %2$s</string>
+    <string name="exo_controls_hide">Hide player controls</string>
+    <string name="exo_controls_show">Show player controls</string>
 </resources>

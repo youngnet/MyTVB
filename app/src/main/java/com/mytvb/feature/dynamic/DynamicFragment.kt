@@ -152,6 +152,10 @@ class DynamicFragment : BaseFragment<FragmentDynamicBinding>(), MainTabFocusTarg
                 // 否则触底加载要等焦点顶死最后一行才触发（用户体感"加载慢"）
                 checkLoadMore()
             },
+            onTopEdgeUp = {
+                if (resources.isPortraitScreen()) focusSelectedUpItem()
+                else mainActivity?.focusSidebarCurrentTab() == true
+            },
             onLeftEdge = { focusNearestUpItem() },
             onItemFocusedWithView = { view, position ->
                 videoFocusController?.onItemFocused(view, position)
@@ -626,7 +630,7 @@ class DynamicFragment : BaseFragment<FragmentDynamicBinding>(), MainTabFocusTarg
         imageError?.setImageResource(imageResId)
         textError?.text = message
         buttonRetry?.visibility = if (retryVisible) View.VISIBLE else View.GONE
-        if (retryVisible) {
+        if (retryVisible && mainActivity?.previewingChannel() != true) {
             buttonRetry?.requestFocus()
         }
         contentContainer?.visibility = View.GONE

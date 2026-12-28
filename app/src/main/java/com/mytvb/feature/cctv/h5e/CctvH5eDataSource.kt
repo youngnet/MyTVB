@@ -132,7 +132,11 @@ class CctvH5eDataSource(
             }
             if (decrypted == null) {
                 val key = dataSpec.uri.toString()
-                val fails = synchronized(trapFailCounts) { trapFailCounts.merge(key, 1, Int::plus)!! }
+                val fails = synchronized(trapFailCounts) {
+                    val count = (trapFailCounts[key] ?: 0) + 1
+                    trapFailCounts[key] = count
+                    count
+                }
                 // native 四条拒收路径（trap/未加密/init 失败/取消）在 logcat 各有
                 // 日志，但 release 用户只能导 AppLog——把原因带回同线程的这里打出来
                 val reason = runCatching { CctvH5eDecryptor.lastDecryptFailureReason() }.getOrNull()

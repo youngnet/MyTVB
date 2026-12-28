@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TvDetailTab" parent="TvCustomFocus">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/px64</item>
+        <item name="android:background">@drawable/tv_section_tab</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/px30</item>
+        <item name="android:paddingEnd">@dimen/px30</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="TvDetailTabText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textSize">@dimen/px30</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/tv_detail_tab_text</item>
+    </style>
+
+    <style name="TvDetailSort" parent="TvDetailTab">
+        <item name="android:layout_height">@dimen/px56</item>
+        <item name="android:textColor">@color/tv_detail_tab_text</item>
+        <item name="android:textSize">@dimen/px26</item>
+    </style>
+</resources>

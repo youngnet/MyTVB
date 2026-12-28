@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -13,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
+import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.adaptiveSpanCount
@@ -566,11 +568,15 @@ class HongguoSearchPage : Fragment() {
 
             fun bind(item: HongguoClient.DiscoveryItem, position: Int) {
                 val index = position + 1
-                rank.text = index.toString()
+                rank.text = NumberUtils.formatInteger(index)
                 // 前三名橙（红果品牌色），其余灰
-                rank.setTextColor(
-                    if (index <= 3) 0xFFFF5C1F.toInt() else requireContext().getColor(R.color.grey)
-                )
+                if (rank.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    rank.setTextColor(rank.context.getColorStateList(
+                        if (index <= 3) R.color.tv_media_rank else R.color.tv_setting_row_secondary
+                    ))
+                } else {
+                    rank.setTextColor(if (index <= 3) 0xFFFF5C1F.toInt() else requireContext().getColor(R.color.grey))
+                }
                 title.text = item.title
                 tip.text = item.tip
                 tip.isVisible = item.tip.isNotBlank()

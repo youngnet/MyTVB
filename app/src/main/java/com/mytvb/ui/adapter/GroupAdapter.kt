@@ -9,9 +9,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
+import com.mytvb.core.ui.focus.focusListRow
 import com.mytvb.core.ui.focus.FocusAutoSwitch
 import com.mytvb.feature.marmot.domain.MarmotModels.Live
-import java.lang.ref.WeakReference
 
 /**
  * 分组列表适配器（双排左侧，严格对标参考 GroupDualAdapter）。
@@ -40,8 +40,7 @@ class GroupAdapter(
 
     /** 当前右侧频道列表已展开的分组位置，用于跳过重复自动切换。 */
     var activeGroupPosition: Int = 0
-    private var autoSwitchToken: Int = 0
-    private var pendingAutoSwitchHolder: WeakReference<VH>? = null
+    private val groupSwitch = FocusAutoSwitch.Pending()
 
     var channelRecyclerView: RecyclerView? = null
 
@@ -72,34 +71,24 @@ class GroupAdapter(
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
                     currentSelected = pos
-                    if (FocusAutoSwitch.enabled() && pos != activeGroupPosition) {
-                        val token = ++autoSwitchToken
-                        pendingAutoSwitchHolder = WeakReference(holder)
-                        v.postDelayed({
-                            if (token != autoSwitchToken) return@postDelayed
-                            pendingAutoSwitchHolder = null
-                            if (!v.isAttachedToWindow || !v.hasFocus()) return@postDelayed
+                    if (pos != activeGroupPosition && FocusAutoSwitch.enabled()) {
+                        groupSwitch.schedule(v) {
                             val livePos = holder.bindingAdapterPosition
-                            if (livePos == RecyclerView.NO_POSITION || livePos == activeGroupPosition) {
-                                return@postDelayed
-                            }
-                            activeGroupPosition = livePos
+                            if (livePos !in 0 until itemCount || livePos == activeGroupPosition) return@schedule
                             val live = getItem(livePos)
+                            if (live.tag != item.tag) return@schedule
+                            activeGroupPosition = livePos
                             (onGroupAutoSelect ?: onGroupClick).invoke(livePos, live)
-                        }, FocusAutoSwitch.DWELL_DELAY_MS)
+                        }
                     }
                 }
             } else {
-                if (pendingAutoSwitchHolder?.get() === holder) {
-                    pendingAutoSwitchHolder = null
-                    autoSwitchToken++
-                }
+                groupSwitch.cancel(v)
             }
         }
 
         holder.itemView.setOnClickListener {
-            pendingAutoSwitchHolder = null
-            autoSwitchToken++
+            groupSwitch.cancel()
             val pos = holder.bindingAdapterPosition
             if (pos != RecyclerView.NO_POSITION) {
                 activeGroupPosition = pos
@@ -131,7 +120,7 @@ class GroupAdapter(
                 // 右键 → 焦点切到右排第一项
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     channelRecyclerView?.post {
-                        channelRecyclerView?.layoutManager?.findViewByPosition(0)?.requestFocus()
+                        channelRecyclerView?.focusListRow(0)
                     }
                     return@setOnKeyListener true
                 }
@@ -143,24 +132,17 @@ class GroupAdapter(
 
     override fun onViewRecycled(holder: VH) {
         super.onViewRecycled(holder)
-        if (pendingAutoSwitchHolder?.get() === holder) {
-            pendingAutoSwitchHolder = null
-            autoSwitchToken++
-        }
+        groupSwitch.cancel(holder.itemView)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
-        pendingAutoSwitchHolder = null
-        autoSwitchToken++
+        groupSwitch.cancel()
     }
 
     private fun scrollToPositionAndFocus(itemView: View, pos: Int) {
         val rv = itemView.parent as? RecyclerView ?: return
-        // 与 ChannelAdapter 同款（issue#165）：smoothScrollToPosition 异步长滚动会让 post 时
-        // 目标 view 尚未 layout、焦点落空后被系统 focusSearch 漂移到列表中间，改瞬间落位。
-        rv.scrollToPosition(pos)
-        rv.post { rv.layoutManager?.findViewByPosition(pos)?.requestFocus() }
+        rv.focusListRow(pos)
     }
 
     companion object {

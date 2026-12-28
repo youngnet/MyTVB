@@ -1,3 +1,20 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="270" android:startColor="#412668" android:centerColor="#301F50" android:endColor="#211836" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/spotlight_grid" />
+    <item>
+        <shape>
+            <gradient
+                android:type="radial"
+                android:centerX="0.76"
+                android:centerY="0.08"
+                android:gradientRadius="100%p"
+                android:startColor="#70335E96"
+                android:centerColor="#2E254777"
+                android:endColor="#00254777" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:angle="270" android:startColor="#0008090D" android:endColor="#EC08090D" />
+        </shape>
+    </item>
+</layer-list>

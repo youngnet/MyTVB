@@ -6,7 +6,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import com.mytvb.core.common.content.TeenModeTimer
 import com.mytvb.core.common.coroutine.catchingRequest
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.log.DeviceProfile
@@ -57,7 +56,7 @@ internal class KidPreview(
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (player !== exo) return
-                        if (isPlaying) TeenModeTimer.onPlayStart() else TeenModeTimer.onPlayStop()
+                        repository.playingChanged(isPlaying)
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
@@ -82,7 +81,7 @@ internal class KidPreview(
         views.previewCover.visibility = View.VISIBLE
         val old = player ?: return
         player = null
-        TeenModeTimer.onPlayStop()
+        repository.playingChanged(false)
         views.preview.player = null
         old.release()
         AppLog.i("KidPreview", "player_state preview=released")

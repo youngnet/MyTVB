@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/cell_episode_root"
+    android:background="@drawable/tv_media_chip"
+    android:focusable="true"
+    android:clickable="true"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/px76"
+    style="@style/TvCustomFocus">
+
+    <!-- 标记和集号参与同一列测量，大字号下也不会相互遮挡。 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:duplicateParentState="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_last_watched"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/tv_last_watched"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingStart="@dimen/px10"
+            android:paddingTop="@dimen/px2"
+            android:paddingEnd="@dimen/px10"
+            android:paddingBottom="@dimen/px2"
+            android:text="@string/cctv_vod_last_watched"
+            android:textColor="@color/white"
+            android:textSize="@dimen/px16"
+            android:visibility="gone" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_hongguo_episode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/tv_media_chip_text"
+            android:textSize="@dimen/px26"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

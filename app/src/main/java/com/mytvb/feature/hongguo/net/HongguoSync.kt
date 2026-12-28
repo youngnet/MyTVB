@@ -494,7 +494,9 @@ class HongguoSync(
      * 200 即记 lastBeatAt；session_expired 抛 [SyncException]（code=SESSION_EXPIRED）由调用方降级。
      */
     fun beatIfNeeded(scene: String = "boot") {
-        if (!session.loggedIn || session.sessionExpired) return
+        val account = session.auth()
+        if (account.cookies["sessionid"].isNullOrEmpty() && account.cookies["sessionid_ss"].isNullOrEmpty()) return
+        if (session.sessionExpired) return
         val now = System.currentTimeMillis()
         val stale = now - session.lastBeatAt > 30 * 60_000L
         val expiring = session.accountExpires > 0 &&
@@ -503,7 +505,7 @@ class HongguoSync(
         val firstBeat = session.lastBeatAt <= 0L
         val url = "https://security.snssdk.com/passport/token/beat/v2/?scene=$scene&first_beat=$firstBeat"
         val cookieHeader = HongguoCookieStoreParser.COOKIE_ORDER.mapNotNull { name ->
-            session.accountCookies[name]?.takeIf { it.isNotEmpty() }?.let { "$name=$it" }
+            account.cookies[name]?.takeIf { it.isNotEmpty() }?.let { "$name=$it" }
         }.joinToString("; ")
         val req = Request.Builder()
             .url(url)
@@ -512,12 +514,14 @@ class HongguoSync(
             .header("Accept", "application/json")
             .apply {
                 if (cookieHeader.isNotEmpty()) addHeader("Cookie", cookieHeader)
-                if (session.accountToken.isNotEmpty()) addHeader("x-tt-token", session.accountToken)
+                if (account.token.isNotEmpty()) addHeader("x-tt-token", account.token)
             }
             .build()
         http.newCall(req).execute().use { resp ->
-            session.rollTokenFrom(resp.headers)
+            if (account.owner != session.accountOwner) return
+            session.rollTokenFrom(resp.headers, account.owner)
             val text = resp.body?.string().orEmpty()
+            if (account.owner != session.accountOwner) return
             android.util.Log.d("HongguoSync", "beat scene=$scene http=${resp.code} len=${text.length}")
             if (resp.code in 200..299) {
                 session.lastBeatAt = now
@@ -531,9 +535,11 @@ class HongguoSync(
 
     /** 启动校验（account/info/v2?scene=boot）：验证登录态有效性并滚动 token。 */
     fun bootVerify() {
-        if (!session.loggedIn || session.sessionExpired) return
+        val account = session.auth()
+        if (account.cookies["sessionid"].isNullOrEmpty() && account.cookies["sessionid_ss"].isNullOrEmpty()) return
+        if (session.sessionExpired) return
         val cookieHeader = HongguoCookieStoreParser.COOKIE_ORDER.mapNotNull { name ->
-            session.accountCookies[name]?.takeIf { it.isNotEmpty() }?.let { "$name=$it" }
+            account.cookies[name]?.takeIf { it.isNotEmpty() }?.let { "$name=$it" }
         }.joinToString("; ")
         val req = Request.Builder()
             .url("https://security.snssdk.com/passport/account/info/v2/?scene=boot")
@@ -542,12 +548,14 @@ class HongguoSync(
             .header("Accept", "application/json")
             .apply {
                 if (cookieHeader.isNotEmpty()) addHeader("Cookie", cookieHeader)
-                if (session.accountToken.isNotEmpty()) addHeader("x-tt-token", session.accountToken)
+                if (account.token.isNotEmpty()) addHeader("x-tt-token", account.token)
             }
             .build()
         http.newCall(req).execute().use { resp ->
-            session.rollTokenFrom(resp.headers)
+            if (account.owner != session.accountOwner) return
+            session.rollTokenFrom(resp.headers, account.owner)
             val text = resp.body?.string().orEmpty()
+            if (account.owner != session.accountOwner) return
             android.util.Log.d("HongguoSync", "boot verify http=${resp.code} len=${text.length}")
             if (text.contains("session_expired")) throw markSessionExpired()
             if (resp.code in 200..299) session.lastBeatAt = System.currentTimeMillis()

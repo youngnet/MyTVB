@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/tv_setting_dialog_panel"
+    android:clickable="true"
+    android:focusable="false"
+    android:descendantFocusability="afterDescendants"
+    android:orientation="vertical"
+    android:paddingTop="@dimen/px30"
+    android:paddingBottom="@dimen/px24">
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_title"
+        style="@style/TvSettingDialogTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px48"
+        android:layout_marginEnd="@dimen/px48"
+        android:ellipsize="end"
+        android:maxLines="1" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px48"
+        android:layout_marginEnd="@dimen/px48"
+        android:layout_marginTop="@dimen/px6"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="@dimen/px24" />
+
+    <!-- 只滚动操作区。条目是否可见和上下键顺序由卡片类型决定。 -->
+    <com.mytvb.ui.widget.NonFocusableScrollView
+        android:id="@+id/menu_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px16"
+        android:layout_weight="1"
+        android:paddingStart="@dimen/px24"
+        android:paddingEnd="@dimen/px24">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_delete_history_record"
+                style="@style/TvCardMenuRow"
+                android:visibility="gone">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_delete" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_delete_history_record_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_delete_history_record" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_delete_history_record_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/menu_delete_history_record_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_watch_later"
+                style="@style/TvCardMenuRow">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/watch_later" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_watch_later_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_add_watch_later" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_watch_later_summary"
+                        style="@style/TvCardMenuSummary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_video_detail"
+                style="@style/TvCardMenuRow">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_list" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_video_detail_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_video_detail" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_video_detail_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/menu_video_detail_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_up_space"
+                style="@style/TvCardMenuRow">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_user" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_up_space_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_up_space" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_up_space_summary"
+                        style="@style/TvCardMenuSummary"
+                        android:text="@string/menu_up_space_summary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_favorite"
+                style="@style/TvCardMenuRow">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_favorite" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_favorite_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_favorite" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_favorite_summary"
+                        style="@style/TvCardMenuSummary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_dislike_video"
+                style="@style/TvCardMenuRow">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_block_video" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_dislike_video_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_dislike_video" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_dislike_video_summary"
+                        style="@style/TvCardMenuSummary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_dislike_up"
+                style="@style/TvCardMenuRow">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_block_up" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_dislike_up_title"
+                        style="@style/TvCardMenuTitle"
+                        android:text="@string/menu_dislike_up" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_dislike_up_summary"
+                        style="@style/TvCardMenuSummary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/button_dislike_area"
+                style="@style/TvCardMenuRow"
+                android:visibility="gone">
+                <androidx.appcompat.widget.AppCompatImageView
+                    style="@style/TvCardMenuIcon"
+                    app:srcCompat="@drawable/ic_block_area" />
+                <LinearLayout style="@style/TvCardMenuLabels">
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_dislike_area_title"
+                        style="@style/TvCardMenuTitle" />
+                    <androidx.appcompat.widget.AppCompatTextView
+                        android:id="@+id/text_dislike_area_summary"
+                        style="@style/TvCardMenuSummary" />
+                </LinearLayout>
+            </androidx.appcompat.widget.LinearLayoutCompat>
+        </LinearLayout>
+    </com.mytvb.ui.widget.NonFocusableScrollView>
+</androidx.appcompat.widget.LinearLayoutCompat>

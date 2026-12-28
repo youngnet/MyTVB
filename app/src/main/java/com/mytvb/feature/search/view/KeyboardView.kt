@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -14,7 +15,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.appcompat.widget.LinearLayoutCompat
-import androidx.core.content.ContextCompat
+import androidx.core.widget.TextViewCompat
 import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.settings.AppSettingsDataStore
@@ -79,6 +80,8 @@ class KeyboardView @JvmOverloads constructor(
     private var activePrimaryKey: View? = null
     private var activeCandidates: T9CandidateSet? = null
     private var keyboardBuilt = false
+    private var immersiveKeys = false
+    private val keyGap = resources.getDimensionPixelSize(R.dimen.px12)
 
     init {
         val startMs = SystemClock.elapsedRealtime()
@@ -103,7 +106,9 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     /** 搜索面板一出现就要能看见按键。按键是懒构建的，不提前建，首次进入整块是空白。 */
-    fun ensureBuilt() {
+    fun ensureBuilt(immersive: Boolean = false) {
+        // 主搜索页和央视搜索在横屏首次构建前启用电视键帽。
+        if (!keyboardBuilt) immersiveKeys = immersive
         ensureKeyboardBuilt()
     }
 
@@ -247,11 +252,18 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun createRowLP(): LayoutParams {
-        return LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, 1f)
+        val height = if (immersiveKeys) 0 else LayoutParams.MATCH_PARENT
+        return LayoutParams(LayoutParams.MATCH_PARENT, height, 1f).apply {
+            topMargin = if (immersiveKeys) keyGap else if (isT9Keyboard) 15 else 10
+        }
     }
 
     private fun createItemLP(): LayoutParams {
-        return LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, 1f)
+        val width = if (immersiveKeys) 0 else LayoutParams.MATCH_PARENT
+        return LayoutParams(width, LayoutParams.MATCH_PARENT, 1f).apply {
+            val gap = if (immersiveKeys) keyGap / 2 else if (isT9Keyboard) 10 else 5
+            setMargins(gap, 0, gap, 0)
+        }
     }
 
     private fun renderQweKeyboard() {
@@ -261,7 +273,7 @@ class KeyboardView @JvmOverloads constructor(
                 orientation = HORIZONTAL
                 clipChildren = false
             }
-            val rowLp = createRowLP().apply { setMargins(0, 10, 0, 0) }
+            val rowLp = createRowLP()
             repeat(6) { columnIndex ->
                 val keyIndex = rowIndex * 6 + columnIndex
                 val button = LayoutInflater.from(context)
@@ -273,7 +285,7 @@ class KeyboardView @JvmOverloads constructor(
                     button.requestFocus()
                 }
                 button.onFocusChangeListener = createScaleFocusListener(button)
-                val itemLp = createItemLP().apply { setMargins(5, 0, 5, 0) }
+                val itemLp = createItemLP()
                 row.addView(button, itemLp)
             }
             container.addView(row, rowLp)
@@ -287,7 +299,7 @@ class KeyboardView @JvmOverloads constructor(
                 orientation = HORIZONTAL
                 clipChildren = false
             }
-            val rowLp = createRowLP().apply { setMargins(0, 15, 0, 0) }
+            val rowLp = createRowLP()
             repeat(3) { columnIndex ->
                 val keyIndex = rowIndex * 3 + columnIndex
                 val keyView = LayoutInflater.from(context).inflate(R.layout.layout_key, row, false)
@@ -303,7 +315,7 @@ class KeyboardView @JvmOverloads constructor(
                     )
                 }
                 primaryButton.onFocusChangeListener = createScaleFocusListener(primaryButton)
-                val itemLp = createItemLP().apply { setMargins(10, 0, 10, 0) }
+                val itemLp = createItemLP()
                 row.addView(keyView, itemLp)
             }
             container.addView(row, rowLp)
@@ -411,6 +423,11 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun updateKeyboardToggleState() {
+        if (immersiveKeys) {
+            findViewById<TextView>(R.id.button_t9)?.isSelected = isT9Keyboard
+            findViewById<TextView>(R.id.button_qwe)?.isSelected = !isT9Keyboard
+            return
+        }
         val activeColor = resolveThemedTextColor(context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt())
         // 非当前模式钮=主文字色（白主题黑字；黑主题=#eeeeee 白=原视觉），静态白在白主题浅灰钮底上不可读
         val inactiveColor = resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
@@ -422,13 +439,49 @@ class KeyboardView @JvmOverloads constructor(
         )
     }
 
-    private fun createScaleFocusListener(target: View): View.OnFocusChangeListener {
+    private fun styleSearchKey(key: TextView) {
+        key.setBackgroundResource(R.drawable.tv_search_key)
+        key.setTextColor(context.getColorStateList(R.color.tv_setting_dialog_text))
+        key.includeFontPadding = false
+        when (key.id) {
+            R.id.button_clear, R.id.button_back, R.id.button_t9, R.id.button_qwe, R.id.button_search -> {
+                key.maxLines = 1
+                key.setPadding(keyGap, 0, keyGap, 0)
+                key.layoutParams.height = resources.getDimensionPixelSize(R.dimen.px72)
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    key, resources.getDimensionPixelSize(R.dimen.px16),
+                    resources.getDimensionPixelSize(R.dimen.px30), 1, TypedValue.COMPLEX_UNIT_PX
+                )
+            }
+            R.id.button_key, R.id.button_key_qwe ->
+                key.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px32))
+            else -> {
+                // T9 展开时外层数字键已完成布局。按短边限制字号，给五个候选字留出空间。
+                val cell = key.parent?.parent as? View
+                val cap = resources.getDimension(R.dimen.px28)
+                val side = cell?.let { minOf(it.width, it.height) } ?: 0
+                val size = if (side > 0) minOf(cap, side * 0.2f) else cap
+                val inset = (size / 5).toInt()
+                key.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                key.setPadding(inset, inset, inset, inset)
+                (key.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
+                    setMargins(0, 0, 0, 0)
+                    marginStart = 0
+                    marginEnd = 0
+                }
+            }
+        }
+    }
+
+    private fun createScaleFocusListener(target: TextView): View.OnFocusChangeListener {
+        if (immersiveKeys) styleSearchKey(target)
         return View.OnFocusChangeListener { _, hasFocus ->
+            val zoom = if (!hasFocus) 1f else if (immersiveKeys) 1.045f else 1.1f
             target.animate()
-                .setInterpolator(if (hasFocus) focusInterpolator else null)
-                .scaleX(if (hasFocus) 1.1f else 1f)
-                .scaleY(if (hasFocus) 1.1f else 1f)
-                .setDuration(600L)
+                .setInterpolator(if (hasFocus && !immersiveKeys) focusInterpolator else null)
+                .scaleX(zoom)
+                .scaleY(zoom)
+                .setDuration(if (immersiveKeys) 140L else 600L)
                 .start()
         }
     }
@@ -453,4 +506,3 @@ class KeyboardView @JvmOverloads constructor(
         private const val KEY_IS_T9_KEYBOARD = "isT9Keyboard"
     }
 }
-

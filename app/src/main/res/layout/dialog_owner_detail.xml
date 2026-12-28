@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:background="@drawable/dialog_background"
+    style="@style/ProfileOwnerPanel"
     android:clipToOutline="true"
     android:clickable="true"
     android:focusable="true"
@@ -19,13 +19,12 @@
         app:layout_constraintTop_toTopOf="parent"
         app:srcCompat="@drawable/default_avatar"/>
     <androidx.appcompat.widget.AppCompatTextView
-        android:textSize="@dimen/px30"
+        style="@style/ProfileOwnerTitle"
         android:textStyle="bold"
         android:textColor="?android:attr/textColorPrimary"
         android:id="@+id/text_name"
         android:focusable="false"
         android:clickable="false"
-        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/choose_episode"
         android:paddingStart="@dimen/px25"
@@ -37,7 +36,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:id="@+id/button_follow"
-        android:background="@drawable/bg_hongguo_btn_detail"
+        style="@style/ProfileOwnerAction"
         android:paddingLeft="@dimen/px30"
         android:paddingTop="@dimen/px15"
         android:paddingRight="@dimen/px30"
@@ -55,13 +54,13 @@
         app:layout_constraintTop_toTopOf="@+id/image_avatar">
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/icon_follow"
+            style="@style/ProfileOwnerIcon"
             android:layout_width="@dimen/px35"
             android:layout_height="@dimen/px35"
-            app:srcCompat="@drawable/ic_plus"
-            app:tint="?android:attr/textColorPrimary"/>
+            app:srcCompat="@drawable/ic_plus"/>
         <androidx.appcompat.widget.AppCompatTextView
+            style="@style/ProfileOwnerLabel"
             android:textSize="@dimen/px30"
-            android:textColor="?android:attr/textColorPrimary"
             android:id="@+id/text_follow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -80,22 +79,11 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/divider"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicator="@drawable/underline"
-        app:tabIndicatorColor="?attr/colorAccent"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="@dimen/px10"
-        app:tabMode="scrollable"
-        app:tabMaxWidth="0dp"
-        app:tabPaddingStart="@dimen/px20"
-        app:tabPaddingEnd="@dimen/px20"
-        app:tabRippleColor="@android:color/transparent"
-        app:tabSelectedTextColor="?android:attr/textColorPrimary"
-        app:tabTextAppearance="@style/OwnerDetailTabText"
-        app:tabSelectedTextAppearance="@style/OwnerDetailTabText"/>
+        style="@style/ProfileTabs"
+        app:tabMaxWidth="0dp"/>
     <androidx.appcompat.widget.LinearLayoutCompat
         android:id="@+id/buttonOrder"
-        android:background="@drawable/bg_hongguo_btn_detail"
+        style="@style/ProfileOwnerAction.Order"
         android:paddingLeft="@dimen/px14"
         android:paddingRight="@dimen/px14"
         android:focusable="true"
@@ -103,7 +91,6 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:layout_width="wrap_content"
-        android:layout_height="0dp"
         android:layout_marginEnd="@dimen/px20"
         app:layout_constraintBottom_toBottomOf="@+id/button_follow"
         app:layout_constraintEnd_toStartOf="@+id/button_follow"
@@ -111,11 +98,11 @@
         <androidx.appcompat.widget.AppCompatImageView
             android:layout_width="@dimen/px32"
             android:layout_height="@dimen/px32"
-            app:srcCompat="@drawable/ic_order"
-            app:tint="?android:attr/textColorPrimary"/>
+            style="@style/ProfileOwnerIcon"
+            app:srcCompat="@drawable/ic_order"/>
         <androidx.appcompat.widget.AppCompatTextView
             android:textSize="@dimen/px28"
-            android:textColor="?android:attr/textColorPrimary"
+            style="@style/ProfileOwnerLabel"
             android:id="@+id/textOrder"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -126,8 +113,8 @@
             android:layout_width="@dimen/px20"
             android:layout_height="@dimen/px20"
             android:layout_marginStart="@dimen/px6"
-            app:srcCompat="@drawable/arrow_down"
-            app:tint="?android:attr/textColorPrimary"/>
+            style="@style/ProfileOwnerIcon"
+            app:srcCompat="@drawable/arrow_down"/>
     </androidx.appcompat.widget.LinearLayoutCompat>
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerView"

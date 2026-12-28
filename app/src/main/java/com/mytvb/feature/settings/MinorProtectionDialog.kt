@@ -1,6 +1,8 @@
 package com.mytvb.feature.settings
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
@@ -14,7 +16,7 @@ import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.core.ui.base.ScaledTextView
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
-internal fun Context.showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
+internal fun Context.showMinorProtectionVerifyDialog(immersive: Boolean = false, onVerified: () -> Unit) {
     val konamiCode = listOf(
         KeyEvent.KEYCODE_DPAD_UP,
         KeyEvent.KEYCODE_DPAD_UP,
@@ -33,7 +35,10 @@ internal fun Context.showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
     val px18 = resources.getDimensionPixelSize(R.dimen.px18)
     val px16 = resources.getDimensionPixelSize(R.dimen.px16)
     val px14 = resources.getDimensionPixelSize(R.dimen.px14)
-    val textColor = resolveThemedTextColor(this@showMinorProtectionVerifyDialog, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
+    // 少儿入口保留独立暗色主题，普通青少年设置跟随电视当前主题。
+    val tv = !immersive && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val textColor = if (immersive) Color.WHITE else
+        resolveThemedTextColor(this, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
 
     val dialog = AppCompatDialog(this@showMinorProtectionVerifyDialog, R.style.DialogTheme)
     dialog.setCanceledOnTouchOutside(true)
@@ -44,6 +49,10 @@ internal fun Context.showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px40))
         setTypeface(null, android.graphics.Typeface.BOLD)
         gravity = Gravity.CENTER
+        when {
+            immersive -> setBackgroundResource(R.drawable.kid_dialog_code)
+            tv -> setBackgroundResource(R.drawable.tv_setting_dialog_input)
+        }
         setPadding(px16, px14, px16, px14)
     }
 
@@ -52,7 +61,14 @@ internal fun Context.showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
 
     val root = LinearLayout(this@showMinorProtectionVerifyDialog).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.dialog_background)
+        setBackgroundResource(
+            when {
+                immersive -> R.drawable.kid_dialog_panel
+                tv -> R.drawable.tv_setting_dialog_panel
+                else -> R.drawable.dialog_background
+            }
+        )
+        if (immersive || tv) setPadding(0, 0, 0, px35)
         isClickable = true
         isFocusable = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -110,7 +126,7 @@ internal fun Context.showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
     root.addView(ScaledTextView(this@showMinorProtectionVerifyDialog).apply {
         text = getString(R.string.minor_protection)
         setTextColor(textColor)
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px36))
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(if (immersive || tv) R.dimen.px40 else R.dimen.px36))
         setTypeface(null, android.graphics.Typeface.BOLD)
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lp.setMargins(px40, px35, px40, px20)
@@ -118,9 +134,10 @@ internal fun Context.showMinorProtectionVerifyDialog(onVerified: () -> Unit) {
     })
 
     root.addView(View(this@showMinorProtectionVerifyDialog).apply {
-        setBackgroundColor(0x1FFFFFFF)
+        setBackgroundColor(if (tv) (textColor and 0x00FFFFFF) or 0x24000000 else 0x1FFFFFFF)
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.px2))
-        lp.setMargins(px18, 0, px18, 0)
+        val margin = if (immersive || tv) px40 else px18
+        lp.setMargins(margin, 0, margin, 0)
         layoutParams = lp
     })
 

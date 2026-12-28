@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sleep_timer">睡眠定时</string>
+    <string name="sleep_timer_episode">播完本集停止</string>
+    <string name="sleep_timer_remaining">剩余 %1$d 分钟</string>
+    <string name="sleep_timer_cancel">取消定时</string>
+    <string name="sleep_timer_changed">已切换视频，已取消本集定时</string>
+    <string name="sleep_timer_paused">睡眠定时结束，已暂停播放</string>
+</resources>

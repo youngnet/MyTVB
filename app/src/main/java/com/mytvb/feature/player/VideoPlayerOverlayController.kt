@@ -3,16 +3,14 @@ package com.mytvb.feature.player
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewTreeObserver
-import android.view.animation.Animation
-import android.view.animation.AnimationUtils
 import android.widget.TextView
 
 import androidx.appcompat.app.AppCompatDialog
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.media3.common.util.UnstableApi
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.core.common.log.AppLog
@@ -20,32 +18,27 @@ import com.mytvb.R
 import com.mytvb.model.video.Owner
 import com.mytvb.model.video.VideoModel
 import com.mytvb.model.video.detail.VideoDetailModel
-import com.mytvb.ui.adapter.VideoAdapter
 import com.mytvb.ui.dialog.OwnerDetailDialog
 import com.mytvb.ui.dialog.PlayerActionDialog
 import com.mytvb.ui.dialog.VideoInfoDialog
 import com.mytvb.feature.detail.UserSpaceFragment
-import com.mytvb.core.ui.base.VideoRecyclerViewTuning
 import com.mytvb.feature.player.comment.CommentPanelDialog
 import com.mytvb.feature.player.comment.CommentSplitscreenStore
 import com.mytvb.feature.player.view.MyPlayerView
 import com.mytvb.model.player.ViewPoint
 import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.core.ui.base.AppToast
+import com.mytvb.core.ui.base.isPortraitScreen
 
 @UnstableApi
-class VideoPlayerOverlayController(
+class VideoPlayerOverlayController internal constructor(
     private val activity: AppCompatActivity,
     private val playerView: MyPlayerView,
     private val overlayCoordinator: PlayerOverlayCoordinator,
     private val uiCoordinator: PlaybackUiCoordinator,
     private val sessionCoordinator: PlayerSessionCoordinator,
     private val latestVideoInfoProvider: () -> VideoDetailModel?,
-    private val relatedAdapter: VideoAdapter,
-    private val viewRelated: View,
-    private val dimBackground: View,
-    private val recyclerViewRelated: RecyclerView,
-    private val textMoreTitle: TextView,
+    private val relatedTray: PlayerRelatedTray,
     private val onPlayEpisode: (Int) -> Unit,
     private val onPlayRelatedVideo: (VideoModel, List<VideoModel>) -> Unit,
     private val onOpenFragmentFromHost: (Fragment, String) -> Unit,
@@ -94,14 +87,12 @@ class VideoPlayerOverlayController(
             AppToast.show(activity, activity.getString(R.string.player_no_episodes_toast))
             return
         }
-        // 合集、番剧、独立多P统一走贴右侧的合集面板（issue#190 3-4）：
-        // 一个稿件一张主卡片 + 可展开的 2 列分P宫格；不再用画面中间的旧选集小窗。
         showSeasonEpisodeDialog(episodes, selectedEpisodeIndex, fromHiddenDpad)
     }
 
     /**
-     * 章节面板（view_points）：缩略图+标题+时间范围单列列表，点击直接 seek 到章节
-     * 起点；打开时定位并聚焦当前章。弹出/关闭协议与选集面板一致。
+     * 横屏采用与选集相同的底部卡片，竖屏保留单列列表。
+     * 打开时聚焦当前章，选中后跳转到章节起点。
      */
     fun showChapterDialog(
         viewPoints: List<ViewPoint>,
@@ -114,8 +105,32 @@ class VideoPlayerOverlayController(
         uiCoordinator.transition(UiEvent.PanelOpened(PanelType.CHAPTER))
 
         val currentIndex = viewPoints.indexOfLast { currentPositionMs >= it.fromMs }.coerceAtLeast(0)
-        val dialog = AppCompatDialog(activity, R.style.DialogTheme)
+        val tray = if (activity.resources.isPortraitScreen()) null else SeasonEpisodeDialog(activity) { true }
+        val dialog = tray ?: AppCompatDialog(activity, R.style.DialogTheme)
         dialog.setCanceledOnTouchOutside(true)
+        dialog.setOnDismissListener {
+            uiCoordinator.transition(UiEvent.PanelClosed)
+            if (isViewActive()) restoreControllerAfterOverlay()
+        }
+        val jump: (ViewPoint) -> Unit = { point ->
+            dialog.dismiss()
+            onSeek(point.fromMs)
+        }
+        if (tray != null) {
+            playerView.getController()?.hideImmediately()
+            val binding = attachPlayerTray(activity, tray, "chapterTray")
+            binding.heading.setText(R.string.video_chapter)
+            binding.title.text = activity.getString(R.string.player_current_total, currentIndex + 1, viewPoints.size)
+            binding.back.isVisible = true
+            binding.back.setOnClickListener { dialog.dismiss() }
+            val row = LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false)
+            binding.cards.layoutManager = row
+            binding.cards.adapter = ChapterTrayAdapter(viewPoints, currentIndex, currentPositionMs, jump)
+            row.scrollToPositionWithOffset(currentIndex, 0)
+            binding.cards.doOnPreDraw { focusTargetChapter(binding.cards, currentIndex) }
+            dialog.show()
+            return
+        }
         DialogWindowFit.overlay(
             dialog,
             LayoutInflater.from(activity).inflate(R.layout.dialog_chapter_list, null),
@@ -126,13 +141,10 @@ class VideoPlayerOverlayController(
 
         val recyclerView = dialog.findViewById<RecyclerView>(R.id.recyclerView)
         val titleView = dialog.findViewById<TextView>(R.id.top_title)
-        titleView?.text = "${activity.getString(R.string.video_chapter)}(${currentIndex + 1}/${viewPoints.size})"
+        titleView?.text = activity.getString(R.string.player_chapter_position, currentIndex + 1, viewPoints.size)
         dialog.findViewById<View>(R.id.button_close)?.setOnClickListener { dialog.dismiss() }
 
-        val chapterAdapter = ChapterPanelAdapter { point ->
-            dialog.dismiss()
-            onSeek(point.fromMs)
-        }.apply {
+        val chapterAdapter = ChapterPanelAdapter(jump).apply {
             submitList(viewPoints, currentIndex)
         }
         recyclerView?.apply {
@@ -151,12 +163,6 @@ class VideoPlayerOverlayController(
             }
         )
 
-        dialog.setOnDismissListener {
-            uiCoordinator.transition(UiEvent.PanelClosed)
-            if (isViewActive()) {
-                restoreControllerAfterOverlay()
-            }
-        }
         dialog.show()
     }
 
@@ -179,11 +185,7 @@ class VideoPlayerOverlayController(
         }
     }
 
-    /**
-     * 合集/连续剧选集弹窗：贴屏幕右侧的竖版列表（B 站风格），面板本体在
-     * [showSeasonEpisodePanelDialog]，这里只挂播放器自己的状态机
-     * （面板开合、控制条恢复、切集前置动作）与标题组装。
-     */
+    /** 横屏底部选集和竖屏面板共用同一套播放、关闭与焦点恢复逻辑。 */
     private fun showSeasonEpisodeDialog(
         episodes: List<VideoPlayerViewModel.PlayableEpisode>,
         selectedEpisodeIndex: Int,
@@ -212,91 +214,49 @@ class VideoPlayerOverlayController(
             else -> "${activity.getString(R.string.choose_episode)}$posText"
         }
 
-        showSeasonEpisodePanelDialog(
-            activity = activity,
-            title = title,
-            episodes = episodes,
-            selectedEpisodeIndex = selectedEpisodeIndex,
-            onPlayEpisode = { index ->
-                onHideNextPreview()
-                onPlayEpisode(index)
-            },
-            onDismiss = {
-                uiCoordinator.transition(UiEvent.PanelClosed)
-                if (isViewActive()) {
-                    restoreControllerAfterOverlay()
-                }
+        val play: (Int) -> Unit = { index ->
+            onHideNextPreview()
+            onPlayEpisode(index)
+        }
+        val dismiss: () -> Unit = {
+            uiCoordinator.transition(UiEvent.PanelClosed)
+            if (isViewActive()) {
+                restoreControllerAfterOverlay()
             }
-        )
+        }
+        if (activity.resources.isPortraitScreen()) {
+            showSeasonEpisodePanelDialog(activity, title, episodes, selectedEpisodeIndex, play, dismiss)
+        } else {
+            // 横屏卡片与控制栏共用下沿。先记下唤起来源，再收起控制栏，关闭后按来源恢复。
+            playerView.getController()?.hideImmediately()
+            PlayerEpisodeTray(activity, title, allGroups, selectedEpisodeIndex, play).show(dismiss)
+        }
     }
 
-    private var relatedPanelFocusListener: ViewTreeObserver.OnGlobalFocusChangeListener? = null
-
     fun showRelatedPanel() {
+        if (relatedTray.isShowing || relatedTray.adapter.contentCount() == 0) return
         playerView.rememberCurrentFocusTarget()
+        keepControllerVisibleForOverlay()
+        // 横屏沿用选集面板的处理，避免标题和两套按钮叠在推荐卡片后面。
+        if (relatedTray.isTv) playerView.getController()?.hideImmediately()
         overlayCoordinator.onRelatedPanelShown()
         uiCoordinator.onRelatedPanelShown()
-        keepControllerVisibleForOverlay()
-        textMoreTitle.text = activity.getString(R.string.related_video)
-        recyclerViewRelated.layoutManager =
-            GridLayoutManager(activity, 1, RecyclerView.HORIZONTAL, false)
-        recyclerViewRelated.adapter = relatedAdapter
-        VideoRecyclerViewTuning.apply(recyclerViewRelated, relatedAdapter)
-        if (viewRelated.isVisible) {
-            focusRelatedItem()
-            return
-        }
-        dimBackground.visibility = View.VISIBLE
-        dimBackground.setOnClickListener { hideContentPanel() }
-        viewRelated.clearAnimation()
-        viewRelated.visibility = View.VISIBLE
-        AnimationUtils.loadAnimation(activity, R.anim.slide_up).apply {
-            setAnimationListener(object : Animation.AnimationListener {
-                override fun onAnimationStart(animation: Animation?) = Unit
-
-                override fun onAnimationEnd(animation: Animation?) {
-                    recyclerViewRelated.post { focusRelatedItem() }
-                }
-
-                override fun onAnimationRepeat(animation: Animation?) = Unit
-            })
-            viewRelated.startAnimation(this)
-        }
-        setupRelatedPanelFocusTrap()
+        relatedTray.show()
     }
 
     fun hideContentPanel(restoreFocus: Boolean = true) {
+        if (!relatedTray.isShowing) return
+        relatedTray.hide()
         overlayCoordinator.onRelatedPanelHidden()
-        removeRelatedPanelFocusTrap()
         if (uiCoordinator.panelState == PlaybackUiCoordinator.PanelState.Related) {
-            uiCoordinator.transition(UiEvent.PanelClosed)
+            uiCoordinator.onRelatedPanelHidden()
         }
-        if (!viewRelated.isVisible) {
-            dimBackground.visibility = View.GONE
-            dimBackground.setOnClickListener(null)
-            if (restoreFocus && isViewActive()) {
-                restoreControllerAfterRelatedPanel()
-            }
-            return
+        if (restoreFocus && isViewActive() && onPanelDismissedFocusIntercept?.invoke() != true) {
+            // showController() 会异步抢回播放键，此处只显示控件，按进入时的按钮恢复。
+            if (relatedTray.isTv) playerView.getController()?.show(focusPlayPause = false)
+            playerView.restoreRememberedFocus()
         }
-        dimBackground.visibility = View.GONE
-        dimBackground.setOnClickListener(null)
-        viewRelated.clearAnimation()
-        AnimationUtils.loadAnimation(activity, R.anim.slide_down).apply {
-            setAnimationListener(object : Animation.AnimationListener {
-                override fun onAnimationStart(animation: Animation?) = Unit
-
-                override fun onAnimationEnd(animation: Animation?) {
-                    viewRelated.visibility = View.GONE
-                    if (restoreFocus && isViewActive()) {
-                        restoreControllerAfterRelatedPanel()
-                    }
-                }
-
-                override fun onAnimationRepeat(animation: Animation?) = Unit
-            })
-            viewRelated.startAnimation(this)
-        }
+        playerView.setControllerHideCallbacksSuspended(false)
     }
 
     fun showVideoInfoDialog(
@@ -472,6 +432,7 @@ class VideoPlayerOverlayController(
         uiCoordinator.transition(UiEvent.PanelOpened(PanelType.COMMENT))
         CommentPanelDialog(
             activity = activity,
+            splitScreen = playerView.isCommentSplitscreenActive(),
             aid = video.aid,
             upMid = video.owner?.mid ?: 0L,
             commentCount = video.stat?.reply ?: 0L,
@@ -569,57 +530,5 @@ class VideoPlayerOverlayController(
         }
         releaseHideCallbacksRunnable = runnable
         handler.postDelayed(runnable, CONTROLLER_HOLD_AFTER_OVERLAY_MS)
-    }
-
-    private fun restoreControllerAfterRelatedPanel() {
-        // Controller was kept visible via keepControllerVisibleForOverlay() while the panel was open.
-        // Only restore focus and reset auto-hide timers — avoid calling showController() which
-        // posts requestPlayPauseFocus() and causes a visible focus flicker.
-        playerView.restoreRememberedFocus()
-        playerView.setControllerHideCallbacksSuspended(false)
-    }
-
-    private fun setupRelatedPanelFocusTrap() {
-        removeRelatedPanelFocusTrap()
-        val listener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
-            if (!viewRelated.isVisible || newFocus == null) return@OnGlobalFocusChangeListener
-            var v: View? = newFocus
-            while (v != null) {
-                if (v === viewRelated) return@OnGlobalFocusChangeListener
-                v = v.parent as? View
-            }
-            recyclerViewRelated.post { focusRelatedItem() }
-        }
-        viewRelated.viewTreeObserver.addOnGlobalFocusChangeListener(listener)
-        relatedPanelFocusListener = listener
-    }
-
-    private fun focusRelatedItem(): Boolean {
-        val itemCount = relatedAdapter.contentCount()
-        val closeButton = viewRelated.findViewById<View?>(R.id.button_close_related)
-        if (itemCount <= 0) {
-            return closeButton?.requestFocus() == true || viewRelated.requestFocus()
-        }
-        recyclerViewRelated.findViewHolderForAdapterPosition(0)?.itemView?.let { itemView ->
-            if (itemView.requestFocus()) {
-                return true
-            }
-        }
-        recyclerViewRelated.scrollToPosition(0)
-        recyclerViewRelated.post {
-            recyclerViewRelated.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-                ?: closeButton?.requestFocus()
-                ?: viewRelated.requestFocus()
-        }
-        return true
-    }
-
-    private fun removeRelatedPanelFocusTrap() {
-        relatedPanelFocusListener?.let { listener ->
-            if (viewRelated.viewTreeObserver.isAlive) {
-                viewRelated.viewTreeObserver.removeOnGlobalFocusChangeListener(listener)
-            }
-        }
-        relatedPanelFocusListener = null
     }
 }

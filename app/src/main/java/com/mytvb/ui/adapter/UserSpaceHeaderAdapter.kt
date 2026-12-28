@@ -1,5 +1,7 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -186,6 +188,8 @@ class UserSpaceHeaderAdapter(
         private val binding: CellUserSpaceHeaderBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val tvLayout = itemView.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
         // tab 重建/程序 select 期间屏蔽 OnTabSelectedListener 的业务回调，防止 select 循环
         private var isBindingTabs = false
         private var boundTabTitles: List<String>? = null
@@ -277,7 +281,7 @@ class UserSpaceHeaderAdapter(
                 View.GONE
             }
             binding.userSpaceTop.buttonFollow.setText(state.followLabelRes)
-            binding.userSpaceTop.buttonFollow.setBackgroundResource(state.followBackgroundRes)
+            if (!tvLayout) binding.userSpaceTop.buttonFollow.setBackgroundResource(state.followBackgroundRes)
             bindFollowIcon(state.followIconRes, state.followDimmed)
             binding.userSpaceTop.layoutStatActions.visibility =
                 if (state.followingCount != null && state.followerCount != null) View.VISIBLE else View.GONE
@@ -417,24 +421,23 @@ class UserSpaceHeaderAdapter(
                 requestFocus(FocusTarget.FOLLOWER)
         }
 
-        /** 官方描边式按钮的左侧图标（+ / ✓）与文字，跟随主题；已关注态用次要文字色弱化。 */
+        /** 横屏的关注按钮叠在渐变封面上，焦点时图标和文字都要切为深色。 */
         private fun bindFollowIcon(iconRes: Int, dimmed: Boolean) {
-            val context = binding.root.context
-            // 按钮底色走 ?attr/buttonBackgroundColor（白/粉浅主题为浅灰底），写死白色会白底白字（issue#166）
-            val normalColor = resolveThemedTextColor(
-                context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt()
-            )
-            val dimColor = resolveThemedTextColor(
-                context, android.R.attr.textColorSecondary, 0xFFCCCCCC.toInt()
-            )
-            val color = if (dimmed) dimColor else normalColor
+            val context = binding.userSpaceTop.buttonFollow.context
+            val colors = if (tvLayout) {
+                context.getColorStateList(R.color.tv_setting_dialog_text)
+            } else {
+                val attr = if (dimmed) android.R.attr.textColorSecondary else android.R.attr.textColorPrimary
+                val fallback = if (dimmed) 0xFFCCCCCC.toInt() else 0xFFEEEEEE.toInt()
+                ColorStateList.valueOf(resolveThemedTextColor(context, attr, fallback))
+            }
             val size = context.resources.getDimensionPixelSize(R.dimen.px30)
             val icon = androidx.core.content.ContextCompat.getDrawable(context, iconRes)?.mutate()?.apply {
-                setTint(color)
+                setTintList(colors)
                 setBounds(0, 0, size, size)
             }
             binding.userSpaceTop.buttonFollow.setCompoundDrawables(icon, null, null, null)
-            binding.userSpaceTop.buttonFollow.setTextColor(color)
+            binding.userSpaceTop.buttonFollow.setTextColor(colors)
         }
     }
 }

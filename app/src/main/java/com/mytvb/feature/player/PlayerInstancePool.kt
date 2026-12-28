@@ -586,10 +586,12 @@ object PlayerInstancePool {
             delegate.setOutputStreamOffsetUs(outputStreamOffsetUs)
         }
 
+        @androidx.annotation.RequiresApi(29)
         override fun setOffloadMode(offloadMode: Int) {
             delegate.setOffloadMode(offloadMode)
         }
 
+        @androidx.annotation.RequiresApi(29)
         override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) {
             delegate.setOffloadDelayPadding(delayInFrames, paddingInFrames)
         }

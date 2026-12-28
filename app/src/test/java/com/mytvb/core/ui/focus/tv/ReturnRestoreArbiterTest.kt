@@ -1,5 +1,7 @@
 package com.mytvb.core.ui.focus.tv
 
+import androidx.recyclerview.widget.RecyclerView
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +16,66 @@ import org.junit.Test
  * 3. 用户主动刷新中止恢复（意图已变），其余数据变化等待落地后单次恢复。
  */
 class ReturnRestoreArbiterTest {
+
+    private class Cards(var keys: List<String>) : TvFocusableAdapter {
+        override fun focusableItemCount() = keys.size
+        override fun stableKeyAt(position: Int) = keys.getOrNull(position)
+        override fun findPositionByStableKey(key: String) = keys.indexOf(key)
+    }
+
+    @Test
+    fun returningAfterSeveralScreensRequiresTheSelectedCard() {
+        val cards = Cards(List(80) { "video-$it" })
+        val anchor = TvFocusAnchor("video-47", 47, 11, 3, offsetTop = 210)
+        val target = ReturnFocusTarget(anchor, cards)
+
+        assertFalse(target.matches(RecyclerView.NO_POSITION))
+        assertFalse(target.matches(44))
+        assertTrue(target.matches(47))
+
+        // 先追加，再把原视频移到最前。一批通知只排队一次，提交前旧位置不能宣告成功。
+        cards.keys = cards.keys + "extra"
+        assertTrue(target.beginDataChange())
+        cards.keys = listOf("video-47") + (cards.keys - "video-47")
+        assertFalse(target.beginDataChange())
+        assertFalse(target.matches(47))
+        target.dataLanded()
+
+        assertFalse(target.matches(47))
+        assertTrue(target.matches(0))
+        assertEquals(210, target.anchor.offsetTop)
+    }
+
+    @Test
+    fun missingCardUsesNearestRemainingPositionAndRecoversIfItReappears() {
+        val cards = Cards(listOf("a", "b", "c", "d"))
+        val target = ReturnFocusTarget(TvFocusAnchor("d", 3, 0, 3), cards)
+        assertTrue(target.beginDataChange())
+        cards.keys = listOf("a", "b")
+        target.dataLanded()
+        assertTrue(target.matches(1))
+        assertFalse(target.matches(3))
+
+        assertTrue(target.beginDataChange())
+        cards.keys = listOf("d", "a", "b")
+        target.dataLanded()
+        assertTrue(target.matches(0))
+        assertFalse(target.matches(1))
+    }
+
+    @Test
+    fun emptyListHasNoTargetAndKeylessCardsUseTheirPosition() {
+        val cards = Cards(emptyList())
+        val target = ReturnFocusTarget(TvFocusAnchor(null, 1, 0, 1), cards)
+        assertEquals(RecyclerView.NO_POSITION, target.position)
+        assertFalse(target.matches(RecyclerView.NO_POSITION))
+        assertFalse(target.matches(0))
+
+        assertTrue(target.beginDataChange())
+        cards.keys = listOf("a", "b", "c")
+        target.dataLanded()
+        assertTrue(target.matches(1))
+    }
 
     // ---- shouldMergeRequest ----
 

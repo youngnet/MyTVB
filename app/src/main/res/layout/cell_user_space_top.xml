@@ -3,20 +3,25 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/px20"
+    android:paddingEnd="@dimen/px20"
+    android:paddingTop="@dimen/px40"
+    android:theme="@style/DarkTheme">
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/image_top"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
+        android:layout_height="@dimen/px330"
+        android:background="@drawable/tv_section_panel"
+        android:clipToOutline="true"
         android:scaleType="centerCrop"
-        app:layout_constraintDimensionRatio="h,6:1"
         app:layout_constraintTop_toTopOf="parent" />
 
     <View
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/series_top_cover"
+        android:background="@drawable/tv_profile_photo_shade"
         app:layout_constraintBottom_toBottomOf="@+id/image_top"
         app:layout_constraintEnd_toEndOf="@+id/image_top"
         app:layout_constraintStart_toStartOf="@+id/image_top"
@@ -24,45 +29,46 @@
 
     <com.mytvb.core.ui.image.AvatarBadgeView
         android:id="@+id/image_avatar"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginStart="@dimen/px130"
-        android:layout_marginBottom="@dimen/px20"
-        android:contentDescription="Avatar"
+        android:layout_width="@dimen/px169"
+        android:layout_height="@dimen/px169"
+        android:layout_marginStart="@dimen/px48"
+        android:layout_marginBottom="@dimen/px40"
+        android:contentDescription="@string/user"
         android:scaleType="centerCrop"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintDimensionRatio="h,1:1"
+        app:layout_constraintBottom_toBottomOf="@id/image_top"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintWidth_percent="0.1"
         app:srcCompat="@drawable/default_avatar" />
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/text_title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px50"
+        android:layout_marginStart="@dimen/px40"
         android:ellipsize="end"
         android:singleLine="true"
         android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/px40"
+        android:textSize="@dimen/px48"
         android:textStyle="bold"
         app:layout_constrainedWidth="true"
         app:layout_constraintBottom_toTopOf="@id/text_subtitle"
         app:layout_constraintEnd_toStartOf="@id/user_action_row"
         app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintHorizontal_chainStyle="packed"
+        app:layout_constraintVertical_chainStyle="packed"
         app:layout_constraintStart_toEndOf="@id/image_avatar"
         app:layout_constraintTop_toTopOf="@id/image_avatar" />
 
-    <!-- 名字右侧操作行：等级徽章 + 关注按钮线性排列，徽章 GONE 时自动收起（约束链对 GONE 处理不稳，改容器最稳）；
-         不约束 end——与 text_title 两元素链贴左排，若再连到统计行会成三元素 spread 链被均匀拉开 -->
+    <!-- 昵称与操作行紧靠左侧，长昵称先省略，为统计控件留足空间。 -->
     <androidx.appcompat.widget.LinearLayoutCompat
         android:id="@+id/user_action_row"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/px15"
+        android:layout_marginEnd="@dimen/px24"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="@id/text_title"
+        app:layout_constraintEnd_toStartOf="@id/layout_stat_actions"
         app:layout_constraintStart_toEndOf="@id/text_title"
         app:layout_constraintTop_toTopOf="@id/text_title">
 
@@ -76,15 +82,17 @@
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/button_follow"
             android:layout_width="wrap_content"
-            android:layout_height="@dimen/px56"
-            android:background="@drawable/bg_hongguo_btn_detail"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/px64"
+            android:background="@drawable/tv_setting_dialog_button"
+            android:backgroundTint="@null"
             android:drawablePadding="@dimen/px8"
             android:minWidth="@dimen/px40"
             android:paddingStart="@dimen/px20"
             android:paddingEnd="@dimen/px20"
             android:text="@string/follow"
             android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px24" />
+            android:textSize="@dimen/px28" />
     </androidx.appcompat.widget.LinearLayoutCompat>
 
     <!-- 头部行右端统计（关注数/粉丝数）：与关注按钮同一行，DPAD 左右可达；
@@ -105,35 +113,31 @@
             android:id="@+id/tvFollowing"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_user_space_stat_focus"
+            android:background="@drawable/tv_setting_dialog_button"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:minWidth="@dimen/px120"
-            android:paddingStart="@dimen/px8"
-            android:paddingTop="@dimen/px6"
-            android:paddingEnd="@dimen/px8"
-            android:paddingBottom="@dimen/px6"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px22"
+            android:minWidth="@dimen/px170"
+            android:padding="@dimen/px18"
+            android:textColor="@color/tv_setting_dialog_text"
+            android:textSize="@dimen/px26"
+            android:textStyle="bold"
             tools:text="12 关注" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/tvFollower"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/px28"
-            android:background="@drawable/bg_user_space_stat_focus"
+            android:layout_marginStart="@dimen/px16"
+            android:background="@drawable/tv_setting_dialog_button"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:minWidth="@dimen/px120"
-            android:paddingStart="@dimen/px8"
-            android:paddingTop="@dimen/px6"
-            android:paddingEnd="@dimen/px8"
-            android:paddingBottom="@dimen/px6"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px22"
+            android:minWidth="@dimen/px170"
+            android:padding="@dimen/px18"
+            android:textColor="@color/tv_setting_dialog_text"
+            android:textSize="@dimen/px26"
+            android:textStyle="bold"
             tools:text="34 粉丝" />
     </androidx.appcompat.widget.LinearLayoutCompat>
 
@@ -141,15 +145,15 @@
         android:id="@+id/text_subtitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px50"
-        android:layout_marginTop="@dimen/px15"
-        android:layout_marginEnd="@dimen/px60"
+        android:layout_marginStart="@dimen/px40"
+        android:layout_marginTop="@dimen/px16"
+        android:layout_marginEnd="@dimen/px30"
         android:ellipsize="end"
         android:singleLine="true"
-        android:textColor="?attr/tabBarNormal"
-        android:textSize="@dimen/px25"
+        android:textColor="#DFE6F3"
+        android:textSize="@dimen/px28"
         app:layout_constraintBottom_toBottomOf="@id/image_avatar"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/layout_stat_actions"
         app:layout_constraintStart_toEndOf="@id/image_avatar"
         app:layout_constraintTop_toBottomOf="@id/text_title" />
 </androidx.constraintlayout.widget.ConstraintLayout>

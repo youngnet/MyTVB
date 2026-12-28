@@ -7,6 +7,7 @@ import com.mytvb.R
 import com.mytvb.model.common.CursorModel
 import com.mytvb.model.video.HistoryVideoModel
 import com.mytvb.model.video.VideoModel
+import com.mytvb.network.session.RequestSessionScope
 import com.mytvb.repository.UserRepository
 import com.mytvb.core.common.log.AppLog
 import kotlinx.coroutines.CancellationException
@@ -56,6 +57,34 @@ class MeListViewModel(
     private var silentRefreshJob: Job? = null
     private var requestSerial = 0
     private var activeRequestId = 0
+    private var owner = RequestSessionScope.capture()
+    private var continuationJob: Job? = null
+
+    fun isCurrentAccount() = RequestSessionScope.isCurrent(owner)
+
+    /** 页面不可见时可能错过账号切换广播，恢复前先清掉旧列表、分页游标及正在执行的任务。 */
+    fun resetIfAccountChanged(): Boolean {
+        val current = RequestSessionScope.capture()
+        if (current == owner) return false
+        owner = current
+        activeRequestId = ++requestSerial
+        loadJob?.cancel()
+        silentRefreshJob?.cancel()
+        continuationJob?.cancel()
+        lastLoadedAt = 0L
+        lastHistoryPayloadSignature = ""
+        lastLaterPayloadSignature = ""
+        historyCursorViewAt = 0L
+        historyCursorMax = 0L
+        historyCursorBusiness = ""
+        consecutiveEmptyHistoryPages = 0
+        _uiState.value = MeListUiState()
+        _continuationVideos.value = null
+        _error.value = null
+        _loading.value = false
+        _hasMore.value = true
+        return true
+    }
 
     init {
         // 订阅「稍后观看」番剧弹幕数补全完成事件：
@@ -63,7 +92,7 @@ class MeListViewModel(
         // 一致才用 enrichedList 替换，否则丢弃（避免回写过期数据）。
         viewModelScope.launch {
             userRepository.laterWatchEnriched.collectLatest { enrichment ->
-                if (_uiState.value.laterVideos === enrichment.sourceList) {
+                if (_uiState.value.laterVideos === enrichment.sourceList && isCurrentAccount()) {
                     val signature = videoListSignature(enrichment.enrichedList)
                     if (signature == lastLaterPayloadSignature) {
                         AppLog.d("MePerf", "laterWatchEnriched skipped duplicate payload")
@@ -83,14 +112,18 @@ class MeListViewModel(
     /** 历史页「继续观看」；失败静默（无推荐是常态，不占错误通道）。 */
     fun loadHistoryContinuation() {
         if (!userRepository.isLoggedIn()) return
-        viewModelScope.launch {
+        continuationJob?.cancel()
+        val session = owner
+        continuationJob = viewModelScope.launch {
             runCatching { userRepository.getHistoryContinuation() }
-                .onSuccess { _continuationVideos.value = it }
+                .onSuccess { if (RequestSessionScope.isCurrent(session)) _continuationVideos.value = it }
                 .onFailure { AppLog.d("MePerf", "historyContinuation failed: ${it.message}") }
         }
     }
 
-    fun loadHistory(page: Int, pageSize: Int) {
+    fun loadHistory(page: Int, pageSize: Int, forceRefresh: Boolean = false) {
+        resetIfAccountChanged()
+        if (forceRefresh) feedPrewarmer.invalidateHistory()
         val restartFirstPage = page <= 1
         if (_loading.value && !restartFirstPage) {
             AppLog.d("MePerf", "loadHistory: skip load-more while loading, page=$page")
@@ -102,7 +135,10 @@ class MeListViewModel(
             _error.value = null
 
             if (!userRepository.isLoggedIn()) {
-                if (!isActiveRequest(requestId)) return@launch
+                if (!isActiveRequest(requestId)) {
+                    finishRequest(requestId)
+                    return@launch
+                }
                 lastHistoryPayloadSignature = ""
                 _uiState.value = _uiState.value.copy(historyVideos = emptyList())
                 _hasMore.value = false
@@ -124,7 +160,9 @@ class MeListViewModel(
             try {
                 // 预取命中时直接用内存结果；注意先求值成完整的 Result 再链 onSuccess，
                 // 否则 ?: 的优先级会让命中分支跳过整个成功处理链。
-                val response = (if (page == 1) feedPrewarmer.takeHistory() else null)
+                val cached = if (page == 1 && !forceRefresh) feedPrewarmer.takeHistory() else null
+                if (!isActiveRequest(requestId)) return@launch
+                val response = cached
                     ?.let { Result.success(it) }
                     ?: userRepository.getHistory(
                         viewAt = historyCursorViewAt,
@@ -220,12 +258,14 @@ class MeListViewModel(
             return
         }
         silentRefreshJob?.cancel()
+        val session = owner
         silentRefreshJob = viewModelScope.launch {
             try {
                 val t0 = System.currentTimeMillis()
                 AppLog.d("MePerf", "silentRefreshHistory: request first page")
                 // 不吃 feedPrewarmer 预热缓存：那是冷启动抓的旧数据，这里要服务端最新进度
                 val response = userRepository.getHistory(0L, historyPageSize)
+                if (!RequestSessionScope.isCurrent(session)) return@launch
                 response
                     .onSuccess { response ->
                         // 期间正常加载已启动则丢弃，正常加载的结果更权威
@@ -290,11 +330,13 @@ class MeListViewModel(
             return
         }
         silentRefreshJob?.cancel()
+        val session = owner
         silentRefreshJob = viewModelScope.launch {
             try {
                 val t0 = System.currentTimeMillis()
                 AppLog.d("MePerf", "silentRefreshLater: request")
                 val response = userRepository.getLaterWatch()
+                if (!RequestSessionScope.isCurrent(session)) return@launch
                 response
                     .onSuccess { response ->
                         // 期间正常加载已启动则丢弃，正常加载的结果更权威
@@ -336,14 +378,19 @@ class MeListViewModel(
         }
     }
 
-    fun loadLaterWatch() {
+    fun loadLaterWatch(forceRefresh: Boolean = false) {
+        resetIfAccountChanged()
+        if (forceRefresh) feedPrewarmer.invalidateLaterWatch()
         val requestId = nextRequestId(restart = true)
         loadJob = viewModelScope.launch {
             _loading.value = true
             _error.value = null
 
             if (!userRepository.isLoggedIn()) {
-                if (!isActiveRequest(requestId)) return@launch
+                if (!isActiveRequest(requestId)) {
+                    finishRequest(requestId)
+                    return@launch
+                }
                 lastLaterPayloadSignature = ""
                 _uiState.value = _uiState.value.copy(laterVideos = emptyList())
                 _hasMore.value = false
@@ -353,7 +400,9 @@ class MeListViewModel(
             }
 
             try {
-                val response = feedPrewarmer.takeLaterWatch()
+                val cached = if (forceRefresh) null else feedPrewarmer.takeLaterWatch()
+                if (!isActiveRequest(requestId)) return@launch
+                val response = cached
                     ?.let { Result.success(it) }
                     ?: userRepository.getLaterWatch()
                 response
@@ -373,6 +422,8 @@ class MeListViewModel(
                         }
                         lastLaterPayloadSignature = signature
                         _uiState.value = _uiState.value.copy(laterVideos = videos)
+                        // 预取时页面可能还没有订阅补全事件，展示后再触发。
+                        if (cached != null) userRepository.scheduleEnrichLaterWatch(videos)
                         _hasMore.value = false
                         lastLoadedAt = System.currentTimeMillis()
                     } else {
@@ -405,11 +456,11 @@ class MeListViewModel(
     }
 
     private fun isActiveRequest(requestId: Int): Boolean {
-        return requestId == activeRequestId
+        return requestId == activeRequestId && isCurrentAccount()
     }
 
     private fun finishRequest(requestId: Int) {
-        if (isActiveRequest(requestId)) {
+        if (requestId == activeRequestId) {
             _loading.value = false
         }
     }
@@ -424,6 +475,7 @@ class MeListViewModel(
     }
 
     fun removeHistoryVideo(item: HistoryVideoModel) {
+        feedPrewarmer.invalidateHistory()
         val key = historyItemKey(item)
         val filtered = _uiState.value.historyVideos.filter { historyItemKey(it) != key }
         lastHistoryPayloadSignature = historyListSignature(filtered)

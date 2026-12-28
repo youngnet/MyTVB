@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/kid_backdrop"
+    android:clickable="true"
+    android:descendantFocusability="afterDescendants"
+    android:fillViewport="true"
+    android:focusable="false"
+    android:scrollbars="none">
+
+    <!-- 内容较短时居中，字号很大时允许整页滚动，两个操作都能到达。 -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="@dimen/px24">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/kid_dialog_panel"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/px40"
+            android:paddingTop="@dimen/px52"
+            android:paddingEnd="@dimen/px40"
+            android:paddingBottom="@dimen/px48"
+            app:layout_constraintWidth_max="@dimen/px935"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_width="@dimen/px100"
+                android:layout_height="@dimen/px100"
+                android:background="@drawable/kid_glass"
+                android:importantForAccessibility="no"
+                android:padding="@dimen/px16"
+                app:srcCompat="@drawable/ic_teen_protection"
+                app:tint="#CFDFFF" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/px26"
+                android:breakStrategy="balanced"
+                android:gravity="center"
+                android:text="@string/kid_daily_lock_title"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px48"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/dailyMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/px16"
+                android:breakStrategy="balanced"
+                android:gravity="center"
+                android:lineSpacingExtra="@dimen/px6"
+                android:textColor="#D4DEEE"
+                android:textSize="@dimen/px30" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/px44">
+
+                <TextView
+                    android:id="@+id/unlockToday"
+                    style="@style/KidAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:minWidth="@dimen/px300"
+                    android:minHeight="@dimen/px80"
+                    android:nextFocusDown="@id/exitKids"
+                    android:nextFocusRight="@id/exitKids"
+                    android:paddingStart="@dimen/px32"
+                    android:paddingEnd="@dimen/px32"
+                    android:text="@string/kid_daily_unlock_today" />
+
+                <TextView
+                    android:id="@+id/exitKids"
+                    style="@style/KidAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:minWidth="@dimen/px300"
+                    android:minHeight="@dimen/px80"
+                    android:nextFocusUp="@id/unlockToday"
+                    android:nextFocusLeft="@id/unlockToday"
+                    android:paddingStart="@dimen/px32"
+                    android:paddingEnd="@dimen/px32"
+                    android:text="@string/kid_exit" />
+
+                <!-- 电视并排，窄屏或较长译文自动折成两行。 -->
+                <androidx.constraintlayout.helper.widget.Flow
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    app:constraint_referenced_ids="unlockToday,exitKids"
+                    app:flow_horizontalGap="@dimen/px20"
+                    app:flow_horizontalStyle="packed"
+                    app:flow_verticalGap="@dimen/px16"
+                    app:flow_wrapMode="chain"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</ScrollView>

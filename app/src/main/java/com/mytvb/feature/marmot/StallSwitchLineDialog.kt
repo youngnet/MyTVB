@@ -1,6 +1,8 @@
 package com.mytvb.feature.marmot
 
 import android.app.Activity
+import android.content.res.Configuration
+import com.mytvb.ui.dialog.buildTvConfirmation
 import com.mytvb.R
 import android.util.TypedValue
 import android.view.Gravity
@@ -19,6 +21,14 @@ internal fun Activity.buildStallSwitchLineDialog(
     onConfirm: () -> Unit
 ): AppCompatDialog {
     UiScale.ensureApplied(resources)
+    if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        return buildTvConfirmation(
+            title = getString(R.string.marmot_stall_switch_line_title),
+            message = getString(R.string.marmot_stall_switch_line_prompt, targetLabel),
+            confirmLabel = getString(R.string.marmot_stall_switch_line_confirm),
+            tag = "stallSwitchLine"
+        ) { onConfirm() }.apply { setOnDismissListener { onDismiss() } }
+    }
     val px40 = resources.getDimensionPixelSize(R.dimen.px40)
     val px35 = resources.getDimensionPixelSize(R.dimen.px35)
     val px20 = resources.getDimensionPixelSize(R.dimen.px20)

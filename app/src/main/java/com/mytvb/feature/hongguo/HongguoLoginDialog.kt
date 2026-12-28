@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.KeyEvent
@@ -44,16 +45,19 @@ class HongguoLoginDialog(
     private lateinit var binding: DialogHongguoLoginBinding
     private var pollJob: Job? = null
     private var resendJob: Job? = null
+    private val hostContext = context
+    private val tvLayout = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private var channel = 0
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = DialogHongguoLoginBinding.inflate(LayoutInflater.from(context))
+        val themed = if (tvLayout) hostContext else context
+        binding = DialogHongguoLoginBinding.inflate(LayoutInflater.from(themed))
         // 弹窗加宽 px900（池内值）：二维码 px300 保证 2-3 米可扫；高度按内容自适应
         DialogWindowFit.overlay(
-            this, binding.root,
-            context.resources.getDimensionPixelSize(R.dimen.px900),
+            this, if (tvLayout) DialogWindowFit.wrapContentInScroll(themed, binding.root) else binding.root,
+            context.resources.getDimensionPixelSize(if (tvLayout) R.dimen.px1100 else R.dimen.px900),
             tag = "hongguoLogin"
         )
         binding.buttonLoginClose.setOnClickListener { dismiss() }
@@ -78,8 +82,7 @@ class HongguoLoginDialog(
         super.dismiss()
     }
 
-    /** 三通道页签 = (页签文字钮, 选中指示条)。焦点落在文字钮上，焦点块由
-     *  tab_item_round_background 直接渲染（与首页顶层 tab 同款）。 */
+    /** 三种登录方式共用页签，横屏用焦点色块，竖屏保留下划线。 */
     private fun channelTabs() = listOf(
         binding.tabQr to binding.indQr,
         binding.tabSms to binding.indSms,
@@ -87,7 +90,7 @@ class HongguoLoginDialog(
     )
 
     private fun setupChannels() {
-        // 下划线式页签（与主界面顶层 tab 同款）；页签 DOWN 落当前面板首控件，面板 UP 回选中页签
+        // 页签 DOWN 落当前面板首控件，面板 UP 回选中页签。
         channelTabs().forEachIndexed { index, (tab, _) ->
             tab.setOnClickListener { selectChannel(index) }
             tab.setOnFocusChangeListener { _, _ -> refreshChannelTabs() }
@@ -95,12 +98,17 @@ class HongguoLoginDialog(
         selectChannel(0)
     }
 
-    /**
-     * 页签态（学习首页顶层 tab）：焦点/选中的文字提亮为 textColorPrimary（白）；
-     * 焦点块的"提亮 + accent 描边"由 tab_item_round_background 走 duplicateParentState
-     * 自动渲染；指示条只在选中项显示。
-     */
+    /** 焦点在其它控件上时，选中的登录方式仍然可辨。 */
     private fun refreshChannelTabs() {
+        if (tvLayout) {
+            channelTabs().forEachIndexed { index, (tab, indicator) ->
+                tab.isSelected = index == channel
+                tab.setTextColor(ContextCompat.getColorStateList(tab.context, R.color.tv_detail_tab_text))
+                tab.setTypeface(null, if (tab.isSelected) Typeface.BOLD else Typeface.NORMAL)
+                indicator.visibility = View.GONE
+            }
+            return
+        }
         val grey = ContextCompat.getColor(context, R.color.tab_normal)
         val bright = MaterialColors.getColor(binding.tabQr, android.R.attr.textColorPrimary)
         channelTabs().forEachIndexed { index, (tab, indicator) ->

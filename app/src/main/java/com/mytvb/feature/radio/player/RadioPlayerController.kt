@@ -23,6 +23,7 @@ import com.mytvb.feature.player.PlayerPlaybackPolicy
 import com.mytvb.feature.player.session.PlaybackService
 import com.mytvb.feature.player.session.PlaybackSessionCoordinator
 import com.mytvb.feature.player.session.PlaybackSessionInfo
+import com.mytvb.feature.player.sleep.SleepTimer
 import com.mytvb.feature.radio.data.RadioCatalogRepository
 import com.mytvb.feature.radio.model.RadioStation
 import com.mytvb.ui.activity.MainActivity
@@ -43,7 +44,7 @@ import java.util.concurrent.TimeoutException
  * 收音机纯音频播放控制器：
  * - 单例持有无 Surface 的 ExoPlayer（音频焦点托管 + 耳机拔出暂停 + 网络唤醒锁）；
  * - 切台前检查签名安全窗口，遇错按 [RadioFallbackPolicy] 自动续签重试或换备线；
- * - 看门狗监控起播/重缓冲超时，前后台通过 [ProcessLifecycleOwner] 衔接 [PlaybackSessionCoordinator]。
+ * - 看门狗监控起播/重缓冲超时。离开广播页即停播，进程退后台时再兜底。
  */
 class RadioPlayerController(
     private val context: Context,
@@ -56,6 +57,7 @@ class RadioPlayerController(
 
     private val _state = MutableStateFlow(RadioPlaybackState())
     val state: StateFlow<RadioPlaybackState> = _state.asStateFlow()
+    internal val sleepTimer: SleepTimer = SleepTimer(scope) { endPlayback(keepStation = true) }
 
     private var playerInitialized = false
     private var generation: Long = 0L
@@ -67,7 +69,7 @@ class RadioPlayerController(
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) return
+            if (!isPlaying || currentStation == null || sleepTimer.expireIfDue()) return
             cancelWatchdog()
             hasStarted = true
             val cur = _state.value
@@ -80,12 +82,14 @@ class RadioPlayerController(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (currentStation == null) return
             when (playbackState) {
                 Player.STATE_IDLE -> {
                     cancelWatchdog()
                 }
 
                 Player.STATE_READY -> {
+                    if (sleepTimer.expireIfDue()) return
                     cancelWatchdog()
                     hasStarted = true
                     val cur = _state.value
@@ -120,6 +124,7 @@ class RadioPlayerController(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (currentStation == null || (playWhenReady && sleepTimer.expireIfDue())) return
             if (!playWhenReady) {
                 cancelWatchdog()
                 val cur = _state.value
@@ -180,20 +185,8 @@ class RadioPlayerController(
 
     private val processLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
-            if (!playerInitialized) return
-            if (_state.value.status != RadioPlaybackStatus.ERROR && (player.playWhenReady || player.isPlaying)) {
-                PlaybackSessionCoordinator.startBackgroundIfAttached(
-                    context = appContext,
-                    player = player,
-                    ignoreSetting = true,
-                )
-            }
-        }
-
-        override fun onStart(owner: LifecycleOwner) {
-            if (playerInitialized && PlaybackSessionCoordinator.isAttachedTo(player)) {
-                PlaybackService.stop(appContext)
-            }
+            // 页面重建期间也可能退到桌面。即使还在获取线路、播放器尚未创建，也要取消起播。
+            if (_state.value.isActive) stop()
         }
     }
 
@@ -210,6 +203,8 @@ class RadioPlayerController(
 
     /** 切台：从第 0 条线路起播。播放前若目录已超过签名安全窗口先续签。 */
     fun play(station: RadioStation) {
+        if (sleepTimer.expireIfDue()) return
+        sleepTimer.claimPlayback()
         playInternal(station, 0)
     }
 
@@ -231,6 +226,7 @@ class RadioPlayerController(
             buffering = false,
         )
         scope.launch {
+            if (generation != currentGeneration || sleepTimer.expireIfDue()) return@launch
             val fresh = if (repository.needsRefresh(station)) {
                 try {
                     repository.refresh(station)
@@ -249,8 +245,9 @@ class RadioPlayerController(
     }
 
     fun togglePlayPause() {
-        if (!playerInitialized || currentStation == null) return
-        if (player.playWhenReady && _state.value.status != RadioPlaybackStatus.ERROR) {
+        if (playerInitialized && currentStation != null &&
+            player.playWhenReady && _state.value.status != RadioPlaybackStatus.ERROR
+        ) {
             pause()
         } else {
             resume()
@@ -267,12 +264,15 @@ class RadioPlayerController(
     }
 
     fun resume() {
-        if (_state.value.status == RadioPlaybackStatus.ERROR) {
-            currentStation?.let { play(it) }
+        if (sleepTimer.expireIfDue()) return
+        val station = currentStation
+        if (_state.value.status == RadioPlaybackStatus.ERROR || station == null) {
+            // 定时到期后旧线路已断开，用户再次确认时按新播放重新检查线路。
+            _state.value.station?.let { play(it) }
             return
         }
-        val station = currentStation ?: return
         if (!playerInitialized) return
+        sleepTimer.claimPlayback()
         val p = player
         if (!PlaybackSessionCoordinator.isAttachedTo(p)) {
             attachSession(station)
@@ -281,7 +281,7 @@ class RadioPlayerController(
             startSource(station, currentSourceIndex)
         } else {
             p.playWhenReady = true
-            if (p.playbackState == Player.STATE_BUFFERING) {
+            if (currentStation != null && p.playbackState == Player.STATE_BUFFERING) {
                 _state.value = _state.value.copy(
                     status = RadioPlaybackStatus.PLAYING,
                     buffering = true,
@@ -293,6 +293,12 @@ class RadioPlayerController(
 
     /** 停播、从协调器卸下、状态归 IDLE */
     fun stop() {
+        sleepTimer.cancel()
+        endPlayback(keepStation = false)
+    }
+
+    /** 到期只在界面保留上次电台，旧的续签结果、超时任务和播放回调均不再有权重连。 */
+    private fun endPlayback(keepStation: Boolean) {
         generation++
         cancelWatchdog()
         val hadPlayer = playerInitialized
@@ -300,17 +306,22 @@ class RadioPlayerController(
         currentSourceIndex = 0
         alreadyRefreshed = false
         hasStarted = false
-        _state.value = RadioPlaybackState()
+        val previous = _state.value
+        _state.value = if (keepStation && previous.station != null) {
+            previous.copy(status = RadioPlaybackStatus.PAUSED, buffering = false)
+        } else RadioPlaybackState()
         if (hadPlayer) {
             if (PlaybackSessionCoordinator.isAttachedTo(player)) {
                 PlaybackService.stop(appContext)
             }
             PlaybackSessionCoordinator.detach(player)
+            player.playWhenReady = false
             player.stop()
         }
     }
 
     private fun startSource(station: RadioStation, index: Int) {
+        if (sleepTimer.expireIfDue()) return
         val source = station.sources.getOrNull(index)
         if (source == null) {
             markFailed(station, IllegalStateException("电台无可用线路: ${station.name}"))
@@ -323,7 +334,10 @@ class RadioPlayerController(
         p.stop()
         p.setMediaItem(MediaItem.fromUri(source.url))
         p.prepare()
+        // 初始化和准备可能跨过截止时间，且播放器会在设置播放意图时同步回调。
+        if (currentStation == null || sleepTimer.expireIfDue()) return
         p.playWhenReady = true
+        if (currentStation == null) return
         _state.value = RadioPlaybackState(
             station = station,
             sourceIndex = index,
@@ -356,6 +370,7 @@ class RadioPlayerController(
 
     private fun handleError(error: Throwable) {
         val station = currentStation ?: return
+        if (sleepTimer.expireIfDue()) return
         val src = station.sources.getOrNull(currentSourceIndex) ?: return
         val code = findHttpCode(error)
         val currentGeneration = generation
@@ -377,12 +392,12 @@ class RadioPlayerController(
                         throw e
                     } catch (e: Exception) {
                         AppLog.w(TAG, "续签失败换下一线路: ${station.name}", e)
-                        if (generation == currentGeneration) {
+                        if (generation == currentGeneration && !sleepTimer.expireIfDue()) {
                             fallbackToNextOrFail(station, e)
                         }
                         return@launch
                     }
-                    if (generation != currentGeneration) return@launch
+                    if (generation != currentGeneration || sleepTimer.expireIfDue()) return@launch
                     if (fresh.sources.isEmpty()) {
                         markFailed(fresh, error)
                         return@launch

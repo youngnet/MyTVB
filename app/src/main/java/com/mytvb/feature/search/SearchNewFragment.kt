@@ -3,6 +3,7 @@ package com.mytvb.feature.search
 import android.content.Context
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -115,6 +116,14 @@ class SearchNewFragment :
     override fun initView() {
         searchOpenStartMs = PagePerfLogger.now()
         PagePerfLogger.markNow("Search", "initView_start")
+        // 从详情页的标签打开独立搜索时，无法共用主栏的背景。
+        if (arguments?.containsKey(ARG_KEYWORD) == true && !resources.isPortraitScreen()) {
+            val background = TypedValue()
+            if (requireContext().theme.resolveAttribute(R.attr.backgroundColor, background, true) &&
+                background.resourceId == R.color.systemBackgroundColor) {
+                binding.root.setBackgroundResource(R.drawable.spotlight_grid)
+            }
+        }
         historyStore = SearchHistoryStore(requireContext())
         focusCoordinator = SearchFocusCoordinator(
             searchPanelRoots = {
@@ -154,6 +163,7 @@ class SearchNewFragment :
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.hotSearchWords.collectLatest { words ->
                     hotSearchAdapter.setData(words)
+                    binding.tvSearchHotTitle?.isVisible = !isResultPanelVisible && words.isNotEmpty()
                 }
             }
         }
@@ -259,7 +269,7 @@ class SearchNewFragment :
                             binding.viewKeyboard.requestPrimaryFocus()
                     }
                 }
-                KeyEvent.KEYCODE_DPAD_UP -> true
+                KeyEvent.KEYCODE_DPAD_UP -> handleHeaderUp()
                 else -> false
             }
         }
@@ -297,7 +307,7 @@ class SearchNewFragment :
         binding.viewKeyboard.setKeySelectListener(this)
         binding.viewKeyboard.setDispatchKeyDel(true)
         // 按键懒构建，不在这里建的话首次进入键盘区域是空白，要等焦点移进去才画出来
-        binding.viewKeyboard.ensureBuilt()
+        binding.viewKeyboard.ensureBuilt(immersive = !resources.isPortraitScreen())
     }
 
     private fun showSystemInputMethod() {
@@ -347,7 +357,7 @@ class SearchNewFragment :
         val adapter = SearchResultPagerAdapter(
             onItemClick = ::onResultItemClick,
             onLoadMore = ::onResultPageLoadMore,
-            onTopEdgeUp = ::focusResultHeader,
+            onTopEdgeUp = { focusSelectedResultTab() || binding.layoutResultSearchBox.requestFocus() },
             onCachedRelation = viewModel::cachedRelation,
             onQueryRelation = { mid ->
                 viewModel.queryRelation(mid) { resultPagerAdapter?.updateRelation(mid) }
@@ -378,6 +388,12 @@ class SearchNewFragment :
         return adapter
     }
 
+    /** 横屏从搜索页顶行回到当前导航项，竖屏及无主导航的搜索浮层保持原焦点。 */
+    private fun handleHeaderUp(): Boolean {
+        if (!resources.isPortraitScreen()) mainActivity?.focusSidebarCurrentTab()
+        return true
+    }
+
     private fun setupResultHeader() {
         binding.layoutResultSearchBox.setOnClickListener { enterEditFromResult() }
         binding.layoutResultSearchBox.setOnKeyListener { view, keyCode, event ->
@@ -389,6 +405,7 @@ class SearchNewFragment :
                     enterEditFromResult()
                     true
                 }
+                KeyEvent.KEYCODE_DPAD_UP -> !resources.isPortraitScreen() && handleHeaderUp()
                 // 不交给框架默认导航：FocusFinder 在 ViewPager+列表布局会跳过 tab 直奔列表深处
                 KeyEvent.KEYCODE_DPAD_DOWN ->
                     focusSelectedResultTab() || focusCurrentResultContent(view)
@@ -412,7 +429,7 @@ class SearchNewFragment :
                     KeyEvent.KEYCODE_DPAD_LEFT -> mainActivity?.focusLeftFunctionArea(view) == true
                     KeyEvent.KEYCODE_DPAD_RIGHT -> focusResultPrimaryActions(view) || focusCurrentResultContent(view)
                     KeyEvent.KEYCODE_DPAD_DOWN -> focusSelectedResultTab() || focusCurrentResultContent(view)
-                    KeyEvent.KEYCODE_DPAD_UP -> true
+                    KeyEvent.KEYCODE_DPAD_UP -> handleHeaderUp()
                     KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER -> {
                         goBack()
@@ -431,6 +448,7 @@ class SearchNewFragment :
                 return@setOnKeyListener false
             }
             when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> !resources.isPortraitScreen() && handleHeaderUp()
                 KeyEvent.KEYCODE_DPAD_DOWN -> focusCurrentResultContent(view)
                 KeyEvent.KEYCODE_DPAD_LEFT ->
                     binding.layoutResultSearchBox.requestFocus() ||
@@ -576,6 +594,8 @@ class SearchNewFragment :
         binding.viewSearchResult.isVisible = true
         binding.layoutSearchInput.isVisible = false
         binding.viewKeyboard.isVisible = false
+        binding.tvSearchCenterTitle?.isVisible = false
+        binding.tvSearchHotTitle?.isVisible = false
         binding.recyclerViewCenter.isVisible = false
         binding.recyclerViewEnd.isVisible = false
         binding.textSearchEmpty.isVisible = false
@@ -587,6 +607,7 @@ class SearchNewFragment :
         binding.viewSearchResult.isVisible = false
         binding.layoutSearchInput.isVisible = true
         binding.viewKeyboard.isVisible = !isPortrait
+        binding.tvSearchHotTitle?.isVisible = viewModel.hotSearchWords.value.isNotEmpty()
         binding.recyclerViewEnd.isVisible = true
         binding.textSearchEmpty.isVisible = false
         handleInputChanged(binding.editText.text?.toString().orEmpty(), requestSuggest = true)
@@ -626,7 +647,12 @@ class SearchNewFragment :
 
         val isPortrait = resources.isPortraitScreen()
         val input = binding.editText.text?.toString().orEmpty().trim()
-        if (input.isNotEmpty() && latestSuggests.isNotEmpty()) {
+        val showSuggestions = input.isNotEmpty() && latestSuggests.isNotEmpty()
+        binding.tvSearchCenterTitle?.apply {
+            isVisible = showSuggestions || recentSearches.isNotEmpty()
+            setText(if (showSuggestions) R.string.tv_search_suggestions else R.string.tv_search_history)
+        }
+        if (showSuggestions) {
             centerAdapter.setData(latestSuggests)
             binding.recyclerViewCenter.isVisible = true
             if (isPortrait) {

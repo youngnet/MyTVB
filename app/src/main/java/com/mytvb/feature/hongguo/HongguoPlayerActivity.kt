@@ -1,5 +1,6 @@
 package com.mytvb.feature.hongguo
 
+import com.mytvb.feature.player.view.formatTvSpeed
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -274,6 +275,13 @@ class HongguoPlayerActivity : AppCompatActivity() {
             alwaysOnClock = it.showAlwaysOnClock
             speed = it.defaultPlaybackSpeed
         }
+        if (binding.tvTransport != null) {
+            binding.timeBar.tvSeekPreviewEnabled = true
+            binding.buttonExit.touchPressFeedback = true
+            binding.buttonQuality.setTvLabel(getString(R.string.video_quality))
+            binding.buttonEpisodes.setTvLabel(getString(R.string.choose_episode))
+            binding.buttonSpeed.setTvLabel(formatTvSpeed(speed))
+        }
         binding.textTitle.text = getString(R.string.hongguo_player_title_episode, title, episodeIndex)
         binding.playerView.useController = false
         binding.playerView.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -461,6 +469,7 @@ class HongguoPlayerActivity : AppCompatActivity() {
             rightPanel?.dismiss()
             options.getOrNull(index)?.let { picked ->
                 speed = picked
+                if (binding.tvTransport != null) binding.buttonSpeed.setTvLabel(formatTvSpeed(speed))
                 player?.playbackParameters = PlaybackParameters(speed)
             }
         }
@@ -1013,6 +1022,7 @@ class HongguoPlayerActivity : AppCompatActivity() {
             val picked = options.getOrNull(index)?.toFloatOrNull() ?: return@showShortcutChoiceDialog
             appSettingsDataStore().putStringBlocking(ShortcutSettingKeys.DEFAULT_PLAY_SPEED, picked.toString())
             speed = picked
+            if (binding.tvTransport != null) binding.buttonSpeed.setTvLabel(formatTvSpeed(speed))
             player?.playbackParameters = PlaybackParameters(speed)
             AppToast.show(this, "${getString(R.string.default_play_speed)}：${speed}x")
         }
@@ -1168,6 +1178,7 @@ class HongguoPlayerActivity : AppCompatActivity() {
             binding.panelTop.visibility = View.GONE
             binding.textTitle.visibility = View.INVISIBLE
             binding.buttonPlay.visibility = View.INVISIBLE
+            binding.tvTransport?.visibility = View.INVISIBLE
             binding.panelBottom.visibility = View.VISIBLE
             binding.timeBar.requestFocus()
         }
@@ -1301,6 +1312,7 @@ class HongguoPlayerActivity : AppCompatActivity() {
     private fun exitSeekUi() {
         binding.textTitle.visibility = View.VISIBLE
         binding.buttonPlay.visibility = View.VISIBLE
+        binding.tvTransport?.visibility = View.VISIBLE
         binding.panelTop.visibility = View.GONE
         binding.panelBottom.visibility = View.GONE
         controlsVisible = false
@@ -1583,6 +1595,7 @@ class HongguoPlayerActivity : AppCompatActivity() {
             // 从瞬时条恢复时还原底栏完整元素
             binding.textTitle.visibility = View.VISIBLE
             binding.buttonPlay.visibility = View.VISIBLE
+            binding.tvTransport?.visibility = View.VISIBLE
             // 底栏标题在场，切集浮层让位（1s 窗口内呼出控制栏的场景）
             binding.root.removeCallbacks(episodeHintHideRunnable)
             binding.textEpisodeHint.visibility = View.GONE
@@ -1641,7 +1654,11 @@ class HongguoPlayerActivity : AppCompatActivity() {
         if (view.visibility != View.VISIBLE) return false
         val loc = IntArray(2)
         view.getLocationInWindow(loc)
-        return x >= loc[0] && x <= loc[0] + view.width && y >= loc[1] && y <= loc[1] + view.height
+        // 电视布局的渐变延伸到了画面中间，透明区域仍然可以触发手势。
+        val top = if (binding.tvTransport != null && view === binding.panelBottom) view.paddingTop else 0
+        val bottom = if (binding.tvTransport != null && view === binding.panelTop) view.paddingBottom else 0
+        return x >= loc[0] && x <= loc[0] + view.width &&
+            y >= loc[1] + top && y <= loc[1] + view.height - bottom
     }
 
     /** 向根布局补发 CANCEL，清掉它的按压态与待执行单击（长按已接管这次触摸，抬指不再 toggle 控制栏）。 */

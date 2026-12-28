@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="hongguo_selected_filter">%1$s · %2$s</string>
     <!-- ===== dialog: action dialogs (PlayerActionDialog / VideoCardMenuDialog / OwnerDetailDialog / UserInfoDialog) ===== -->
     <string name="dialog_action_failed">Action failed</string>
     <string name="dialog_action_failed_retry_later">Action failed, try again later</string>
@@ -67,7 +68,7 @@
     <string name="activity_quality_downgraded_format">Downgraded to %1$s</string>
     <string name="activity_cctv_script_update_failed">Failed to update CCTV player script</string>
     <string name="activity_channel_load_failed">Failed to load channels</string>
-    <string name="activity_channel_loading">Loading channels...</string>
+    <string name="activity_channel_loading">Loading channels…</string>
     <string name="activity_no_cctv_channels">No CCTV channels available</string>
     <string name="activity_no_channels">No channels available</string>
     <string name="activity_no_quality_options">No quality options for this channel</string>
@@ -119,19 +120,18 @@
     <string name="core_teen_rest_needed_format">Please turn off the TV and rest for %1$d more minutes</string>
 
     <!-- ===== x5: X5 core download/install progress ===== -->
-    <string name="x5_status_processing">Processing...</string>
+    <string name="x5_status_processing">Processing…</string>
     <string name="x5_server_error_format">Server error: %1$d</string>
     <string name="x5_downloading_percent_format">Downloading %1$d%%</string>
     <string name="x5_md5_check_failed">MD5 check failed</string>
     <string name="x5_download_failed_format">Download failed: %1$s</string>
-    <string name="x5_installing">Installing...</string>
-    <string name="x5_installed_restart_countdown">✓ X5 installed! Restarting in 3s...</string>
+    <string name="x5_installing">Installing…</string>
+    <string name="x5_installed_restart_countdown">✓ X5 installed! Restarting in 3s…</string>
     <string name="x5_install_failed_code_format">Install failed (code %1$d), click to retry</string>
     <string name="x5_install_unsupported">canLoadX5 is still false after install; the device may be unsupported</string>
     <string name="x5_install_error_format">Install error: %1$s</string>
 
     <!-- ===== layout placeholders / titles ===== -->
-    <string name="cell_title_placeholder">Title title title title title title title title title</string>
     <string name="cell_fans_placeholder">0 followers</string>
     <string name="cell_user_stat_placeholder">0 followers · 0 videos</string>
     <string name="setting_tv_live">Live TV</string>
@@ -144,4 +144,6 @@
     <string name="category_tabs_select_all">Select all</string>
     <string name="category_tabs_select_none">Deselect all</string>
     <string name="category_tabs_keep_one">Keep at least one category</string>
+    <string name="adapter_live_streaming">Live</string>
+    <string name="adapter_live_not_started">Not live yet</string>
 </resources>

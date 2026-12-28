@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    style="@style/TvMediaRow">
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_hongguo_hot_rank"
+        android:textSize="@dimen/px28"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:layout_width="@dimen/px44"
+        android:layout_height="wrap_content"
+        android:duplicateParentState="true"/>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_hongguo_hot_title"
+        android:textSize="@dimen/px26"
+        android:textColor="@color/tv_setting_dialog_text"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:layout_marginStart="@dimen/px12"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:duplicateParentState="true"/>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_hongguo_hot_tip"
+        android:textSize="@dimen/px20"
+        android:textColor="@color/tv_setting_row_secondary"
+        android:maxLines="1"
+        android:layout_marginStart="@dimen/px12"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:duplicateParentState="true"
+        android:maxWidth="@dimen/px180"
+        android:ellipsize="end"/>
+</LinearLayout>

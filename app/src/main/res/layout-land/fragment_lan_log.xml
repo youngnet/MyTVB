@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/tv_detail_shelf">
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/button_back"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginTop="@dimen/px44"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:srcCompat="@drawable/ic_back"
+        style="@style/TvMediaBack"
+        android:contentDescription="@string/back"/>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/tv_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px24"
+        android:text="@string/lan_log"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="@dimen/px44"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toBottomOf="@id/button_back"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/button_back"
+        app:layout_constraintTop_toTopOf="@id/button_back"
+        android:layout_marginEnd="@dimen/px44"
+        android:maxLines="1"
+        android:ellipsize="end"/>
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginEnd="@dimen/px96"
+        android:layout_marginTop="@dimen/px28"
+        android:layout_marginBottom="@dimen/px60"
+        app:layout_constrainedHeight="true"
+        app:layout_constraintWidth_max="@dimen/px1200"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/button_back">
+
+        <LinearLayout
+            android:id="@+id/content_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:background="@drawable/tv_setting_dialog_panel"
+            android:padding="@dimen/px40">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/image_qr_code"
+                android:layout_width="@dimen/px350"
+                android:layout_height="@dimen/px350"
+                android:contentDescription="@string/lan_log"
+                android:scaleType="fitCenter"
+                android:background="@drawable/tv_profile_qr"
+                android:padding="@dimen/px18"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/px48"
+                android:orientation="vertical"
+                android:layout_weight="1">
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/tv_url"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="@dimen/px35"
+                    android:textStyle="bold" />
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/tv_log_state"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/px20"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="@dimen/px26"
+                    android:textStyle="bold"
+                    android:background="@drawable/tv_setting_row_panel"
+                    android:paddingStart="@dimen/px22"
+                    android:paddingEnd="@dimen/px22"
+                    android:paddingTop="@dimen/px10"
+                    android:paddingBottom="@dimen/px10"/>
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    android:id="@+id/tv_hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/px20"
+                    android:lineSpacingExtra="@dimen/px10"
+                    android:text="@string/lan_log_hint"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="@dimen/px26" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="radio_entry_desc">Show Radio under More in the top bar</string>
+    <string name="me_entry_visible">Show Me under More</string>
+    <string name="me_entry_desc">Open Me from the top bar to see History, Watch later and Favorites even when hidden from Home</string>
+    <string name="focus_auto_switch">Auto-switch on other pages</string>
+    <string name="focus_auto_switch_desc">Pause on a category or creator to switch automatically. Home and Settings tabs always switch on focus.</string>
+</resources>

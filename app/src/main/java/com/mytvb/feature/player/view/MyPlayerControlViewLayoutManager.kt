@@ -4,8 +4,11 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Space
+import androidx.appcompat.widget.LinearLayoutCompat
 import com.mytvb.R
 import com.mytvb.feature.player.controlbar.ControlBarOrderStore
+import com.mytvb.feature.player.controlbar.transportButtons
 
 class MyPlayerControlViewLayoutManager(
     private val playerControlView: MyPlayerControlView,
@@ -36,20 +39,31 @@ class MyPlayerControlViewLayoutManager(
     private val extraControlsScrollView: ViewGroup = playerControlView.findViewById(R.id.exo_extra_controls_scroll_view)
     private val overflowShowButton: View = playerControlView.findViewById(R.id.exo_overflow_show)
     private val overflowHideButton: View = playerControlView.findViewById(R.id.exo_overflow_hide)
-    // 排列顺序默认按使用频率：上一个/暂停/下一个/更多(三连菜单)/评论/弹幕/字幕/倍速/选集/
-    // UP主/推荐/循环/总设置，其余低频按钮（刷新/快退快进/SC开关/镜像/直播设置/关闭）排尾。
-    // 评论后移是 issue#128 反馈：评论区遮挡大且低频；用户三选一拍板「放三连菜单后面」
-    // （方案①），issue#131 指出上版落在弹幕后差了一位，现紧跟三连菜单。
+    private val tvLayout = playerControlView.tvControls
+    private val transportIds = transportButtons.map { it.viewId }
+    private val gap = if (tvLayout) Space(playerControlView.context).apply {
+        layoutParams = LinearLayoutCompat.LayoutParams(0, 0, 1f)
+    } else null
     // 用户可在设置→播放界面→「控制条按钮排序」自定义（issue#144 建议）：
     // 存储顺序优先、未覆盖按钮按默认序补尾，重进播放页生效。
     private val orderedButtons: List<View> =
-        ControlBarOrderStore.resolveOrder().map { playerControlView.findViewById<View>(it.viewId) }
-    // 屏宽不足时先进 overflow 的顺序=显示序倒序（从队尾往头收），播放/关闭恒驻留；
-    // 与旧硬编码表在默认顺序下逐项一致，用户重排后同样「从队尾先收」
+        ControlBarOrderStore.resolveOrder(tvLayout).map { playerControlView.findViewById<View>(it.viewId) }
+    // 自定义排序仍从队尾折叠。横屏默认先收起次要入口，留出画质、选集和设置。
     private val overflowPriority: List<Int> =
         orderedButtons.map { it.id }
             .filter { it != R.id.button_play && it != R.id.button_close }
             .reversed()
+            .let { ids ->
+                if (!tvLayout || ControlBarOrderStore.isCustomized()) ids else ids.sortedBy {
+                    when (it) {
+                        R.id.button_repeat, R.id.button_related, R.id.button_up_info,
+                        R.id.button_comment, R.id.button_more -> 0
+                        R.id.exo_settings, R.id.button_video_quality, R.id.button_choose_episode,
+                        R.id.button_live_settings, R.id.button_line -> 2
+                        else -> 1
+                    }
+                }
+            }
     private val hiddenTranslationY by lazy {
         playerControlView.resources.getDimension(R.dimen.px147)
     }
@@ -327,6 +341,7 @@ class MyPlayerControlViewLayoutManager(
         animateMainInfo(visible = false) {}
         bottomBar.animate()
             .translationY(hiddenTranslationY)
+            .alpha(if (tvLayout) 0f else 1f)
             .setDuration(ANIMATION_DURATION_MS)
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -351,6 +366,7 @@ class MyPlayerControlViewLayoutManager(
         controlsBackground.visibility = View.INVISIBLE
         bottomBar.animate()
             .translationY(hiddenTranslationY)
+            .alpha(if (tvLayout) 0f else 1f)
             .setDuration(ANIMATION_DURATION_MS)
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -367,6 +383,10 @@ class MyPlayerControlViewLayoutManager(
 
     private fun hideController() {
         playerControlView.stopProgressUpdates()
+        if (tvLayout && isOverflowVisible) {
+            isOverflowVisible = false
+            applyOverflowState()
+        }
         setUxState(UX_STATE_NONE_VISIBLE)
     }
 
@@ -399,6 +419,7 @@ class MyPlayerControlViewLayoutManager(
         if (timeViewVisible) timeView.visibility = View.VISIBLE
         bottomBar.animate()
             .translationY(0f)
+            .alpha(1f)
             .setDuration(ANIMATION_DURATION_MS)
             .setListener(null)
             .start()
@@ -501,7 +522,7 @@ class MyPlayerControlViewLayoutManager(
         applyOverflowState()
     }
 
-    private fun scheduleAdaptiveLayout() {
+    internal fun scheduleAdaptiveLayout() {
         if (adaptiveLayoutScheduled) {
             return
         }
@@ -530,7 +551,10 @@ class MyPlayerControlViewLayoutManager(
         basicControls.removeAllViews()
         extraControls.removeAllViews()
 
-        basicButtons.forEach { button ->
+        // 只在开头连续的播放控制与工具之间留白；绝不把用户重排过的按钮移回分组。
+        val split = basicButtons.indexOfFirst { it.id !in transportIds }
+        basicButtons.forEachIndexed { index, button ->
+            if (gap != null && split > 0 && index == split) basicControls.addView(gap)
             removeViewFromParent(button)
             basicControls.addView(button)
             button.visibility = View.VISIBLE
@@ -598,6 +622,11 @@ class MyPlayerControlViewLayoutManager(
     }
 
     private fun availableWidth(): Int {
+        if (tvLayout) {
+            val params = bottomBarController.layoutParams as ViewGroup.MarginLayoutParams
+            return playerControlView.width - bottomBar.paddingLeft - bottomBar.paddingRight -
+                params.marginStart - params.marginEnd
+        }
         return playerControlView.width - playerControlView.paddingLeft - playerControlView.paddingRight
     }
 
@@ -606,11 +635,12 @@ class MyPlayerControlViewLayoutManager(
             .filterNot { it.id in movedIds }
             .sumOf { getWidthWithMargins(it) }
         val overflowWidth = if (movedIds.isNotEmpty()) getWidthWithMargins(overflowShowButton) else 0
-        return basicWidth + overflowWidth + getWidthWithMargins(timeView)
+        return basicWidth + overflowWidth + if (tvLayout) 0 else getWidthWithMargins(timeView)
     }
 
     private fun applyOverflowState() {
         val hasOverflow = extraControls.childCount > 1
+        if (tvLayout) basicControls.visibility = if (hasOverflow && isOverflowVisible) View.INVISIBLE else View.VISIBLE
         if (!hasOverflow) {
             isOverflowVisible = false
             cancelOverflowAnimations()
@@ -651,6 +681,12 @@ class MyPlayerControlViewLayoutManager(
         animateOverflow(show = false, restoreOverflowButtonFocus = restoreFocus)
     }
 
+    internal fun dismissTvOverflow(): Boolean {
+        if (!tvLayout || !isOverflowVisible) return false
+        hideOverflowControls()
+        return true
+    }
+
     private fun animateOverflow(show: Boolean, restoreOverflowButtonFocus: Boolean = false) {
         cancelOverflowAnimations()
         if (show) {
@@ -658,6 +694,7 @@ class MyPlayerControlViewLayoutManager(
             overflowShowButton.visibility = View.INVISIBLE
             setOverflowProgress(0f)
         } else {
+            if (tvLayout) basicControls.visibility = View.VISIBLE
             setOverflowProgress(1f)
         }
         extraControlsScrollView.animate()
@@ -673,6 +710,7 @@ class MyPlayerControlViewLayoutManager(
                         }
                     } else if (overflowHideButton.visibility == View.VISIBLE) {
                         overflowHideButton.requestFocus()
+                        if (tvLayout) basicControls.visibility = View.INVISIBLE
                     }
                 }
             })
@@ -682,7 +720,7 @@ class MyPlayerControlViewLayoutManager(
             .setDuration(OVERFLOW_ANIMATION_DURATION_MS)
             .setListener(null)
             .start()
-        timeView.animate()
+        if (!tvLayout) timeView.animate()
             .alpha(if (show) 0f else 1f)
             .setDuration(OVERFLOW_ANIMATION_DURATION_MS)
             .setListener(null)
@@ -691,7 +729,7 @@ class MyPlayerControlViewLayoutManager(
 
     private fun setOverflowProgress(progress: Float) {
         basicControls.alpha = 1f - progress
-        timeView.alpha = 1f - progress
+        if (!tvLayout) timeView.alpha = 1f - progress
         extraControlsScrollView.translationX = (1f - progress) * extraControlsWidth()
     }
 
@@ -745,6 +783,10 @@ class MyPlayerControlViewLayoutManager(
 
     private fun getWidthWithMargins(view: View): Int {
         val layoutParams = view.layoutParams
+        // 画质和倍速改变时新文字先改宽度，再排按钮；不能读上一帧的测量值。
+        if (tvLayout && layoutParams is ViewGroup.MarginLayoutParams && layoutParams.width > 0) {
+            return layoutParams.width + layoutParams.marginStart + layoutParams.marginEnd
+        }
         val baseWidth = when {
             view.width > 0 -> view.width
             view.measuredWidth > 0 -> view.measuredWidth

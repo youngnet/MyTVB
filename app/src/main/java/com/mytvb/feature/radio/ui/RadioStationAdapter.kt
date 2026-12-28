@@ -2,6 +2,7 @@ package com.mytvb.feature.radio.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Outline
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -115,6 +116,7 @@ class RadioStationAdapter(
         private val binding: CellRadioStationBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val tv = binding.root.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         private val primaryTextColor = resolveThemeColor(binding.root.context, android.R.attr.textColorPrimary)
         private val secondaryTextColor = resolveThemeColor(binding.root.context, android.R.attr.textColorSecondary)
         private val accentColor = resolveThemeColor(binding.root.context, androidx.appcompat.R.attr.colorAccent)
@@ -215,6 +217,7 @@ class RadioStationAdapter(
         fun bindFavoriteState(stationId: String) {
             binding.ivStationFavorite.visibility =
                 if (stationId in favoriteIds) View.VISIBLE else View.GONE
+            if (tv) return
             ImageViewCompat.setImageTintList(
                 binding.ivStationFavorite,
                 ColorStateList.valueOf(
@@ -228,6 +231,7 @@ class RadioStationAdapter(
             val visual = if (boundStationId == playingStationId) playbackVisual else PlaybackVisual.NONE
             val showPlaying = visual == PlaybackVisual.PLAYING
             val showLoading = visual == PlaybackVisual.LOADING
+            if (tv) binding.root.isSelected = showPlaying || showLoading
             binding.ivStationPlaying.visibility = if (showPlaying) View.VISIBLE else View.GONE
             binding.ivStationPlaying.setPlaying(showPlaying)
             binding.flStationLoading.visibility = if (showLoading) View.VISIBLE else View.GONE
@@ -240,6 +244,14 @@ class RadioStationAdapter(
         }
 
         private fun applyFocusColors(hasFocus: Boolean) {
+            if (tv) {
+                // 文本与收藏图标继承整行焦点，手绘波形单独同步。
+                binding.ivStationPlaying.setBarColor(
+                    if (hasFocus) ContextCompat.getColor(binding.root.context, R.color.tv_section_ink)
+                    else primaryTextColor,
+                )
+                return
+            }
             if (hasFocus) {
                 binding.tvStationName.setTextColor(focusedTextColor)
                 binding.tvStationProgram.setTextColor(focusedTextColor)

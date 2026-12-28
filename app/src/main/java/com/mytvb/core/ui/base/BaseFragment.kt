@@ -1,6 +1,8 @@
 package com.mytvb.core.ui.base
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.TypedValue
@@ -81,6 +83,14 @@ abstract class BaseFragment<VB : ViewBinding> : Fragment() {
             loadingProgressBar = view.findViewById(R.id.loading_progress_bar)
             topBar?.visibility = if (isTopBarVisible()) View.VISIBLE else View.GONE
             _binding = getViewBinding(inflater, contentContainer)
+            if (usesMainBackdrop()) {
+                view.background = null
+                // 收藏页等内容布局也单独设置了与底壳相同的背景色。
+                val fill = binding.root.background as? ColorDrawable
+                if (fill?.color == ContextCompat.getColor(inflater.context, R.color.systemBackgroundColor)) {
+                    binding.root.background = null
+                }
+            }
             val t2 = SystemClock.elapsedRealtime()
             if (binding.root.parent == null) {
                 contentContainer?.addView(binding.root)
@@ -93,6 +103,17 @@ abstract class BaseFragment<VB : ViewBinding> : Fragment() {
             }
         }
         return rootView
+    }
+
+    /** 只有横屏深色主题的主栏目及其嵌入列表共用全局背景，独立详情和弹窗不受影响。 */
+    private fun usesMainBackdrop(): Boolean {
+        val host = activity as? MainActivity ?: return false
+        if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return false
+        val root = generateSequence<Fragment>(this) { it.parentFragment }.last()
+        if (root.tag?.startsWith("fragment_") != true) return false
+        val color = TypedValue()
+        return host.theme.resolveAttribute(R.attr.backgroundColor, color, true) &&
+            color.resourceId == R.color.systemBackgroundColor
     }
 
     private fun createLightBaseView(context: Context): View {
@@ -161,6 +182,7 @@ abstract class BaseFragment<VB : ViewBinding> : Fragment() {
         if (viewError != null) return
         val stub = viewErrorStub ?: return
         val inflated = stub.inflate()
+        if (usesMainBackdrop()) inflated.background = null
         viewError = inflated.findViewById(R.id.view_error)
         textError = inflated.findViewById(R.id.text_error)
         imageError = inflated.findViewById(R.id.image_error)
@@ -224,7 +246,7 @@ abstract class BaseFragment<VB : ViewBinding> : Fragment() {
         viewError?.visibility = View.VISIBLE
         imageError?.setImageResource(imageResId)
         textError?.text = text
-        buttonRetry?.requestFocus()
+        if (mainActivity?.previewingChannel() != true) buttonRetry?.requestFocus()
         contentContainer?.visibility = View.GONE
     }
 

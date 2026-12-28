@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_settings_quick">Quick</string>
+    <string name="tv_settings_common">General</string>
+    <string name="tv_settings_play">Playback</string>
+    <string name="tv_settings_dm">Danmaku</string>
+    <string name="tv_settings_teen">Teens</string>
+    <string name="tv_settings_quick_title">Quick settings</string>
+</resources>

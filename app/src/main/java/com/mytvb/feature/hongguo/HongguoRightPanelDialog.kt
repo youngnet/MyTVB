@@ -1,11 +1,10 @@
 package com.mytvb.feature.hongguo
 
-import android.view.LayoutInflater
-
 import android.content.Context
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -17,22 +16,16 @@ import com.mytvb.R
 import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.core.ui.base.isPortraitScreen
 import com.mytvb.core.ui.focus.dispatchNavKeyWithSound
+import com.mytvb.core.ui.focus.focusListRow
 import com.mytvb.databinding.CellHongguoPanelItemBinding
 import com.mytvb.databinding.DialogHongguoRightPanelBinding
 
 /**
  * 红果播放页右侧竖版面板（画质/选集/倍速共用）：
- * - 贴屏幕右侧、上下撑满（[DialogWindowFit.overlay] gravity=END + fillHeight），
- *   右缘滑入动画与 CommentPanelDialog 同款
- * - 单列（spanCount=1）：选项行 + 当前项 ic_check 勾选（画质档位/倍速档位）
- * - 网格（spanCount>1）：纯数字 cell（选集），当前项靠 selected 底色高亮。
- *   **实现用「每行一个 item 的 LinearLayoutManager」而非 GridLayoutManager**：
- *   GridLayoutManager 在 fillHeight 右侧弹窗实测只绘制前 2 行（布局 54 个 / 屏幕仅 9 个），
- *   换 LM 实现、换 WrapContentGridLayoutManager、去 decoration 均无效；单列 LM 路径（画质面板）正常。
- *
- * 焦点：打开即聚焦当前项（scrollToPosition + show/windowFocus 双 post 兜底，
- * SeasonEpisodePanelDialog.requestInitialSeasonFocus 同款）；RV 根 isFocusable=false
- * 防几何导航抢焦（HongguoDramaListDialog 同款坑）；item 不拦 DPAD，默认导航。
+ * - 横屏为右侧悬浮菜单，竖屏保留底部面板。
+ * - 画质/倍速用单列列表和勾选图标。数字选集用 ScrollView 一次构建所有行，
+ *   避免部分设备在右侧弹窗中只绘制网格首屏。
+ * - 窗口获得焦点后滚到当前项，默认方向键导航。
  * 选中与关闭的收尾（dismiss/回焦来源按钮）由宿主在 [onSelected]/setOnDismissListener 处理。
  */
 class HongguoRightPanelDialog private constructor(
@@ -51,7 +44,10 @@ class HongguoRightPanelDialog private constructor(
     private lateinit var binding: DialogHongguoRightPanelBinding
     private val gridMode get() = spanCount > 1
     private val cellGapPx by lazy { context.resources.getDimensionPixelSize(R.dimen.px6) }
-    private val cellHeightPx by lazy { context.resources.getDimensionPixelSize(R.dimen.px100) }
+    private val cellHeightPx by lazy {
+        val res = hostContext.resources
+        res.getDimensionPixelSize(if (res.isPortraitScreen()) R.dimen.px100 else R.dimen.px88)
+    }
     private val adapter = PanelAdapter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,14 +66,22 @@ class HongguoRightPanelDialog private constructor(
                 tag = "hongguo_right_panel"
             )
         } else {
+            val res = hostContext.resources
+            val screen = res.displayMetrics
+            val edge = minOf(res.getDimensionPixelSize(R.dimen.px90), screen.widthPixels / 20)
+            val width = res.getDimensionPixelSize(if (gridMode) R.dimen.px740 else R.dimen.px500)
+            val maxHeight = (screen.heightPixels * 0.88f).toInt()
+            val rows = (items.size + spanCount - 1) / spanCount
+            val height = res.getDimensionPixelSize(R.dimen.px140) +
+                rows * cellHeightPx + (rows - 1).coerceAtLeast(0) * cellGapPx
             DialogWindowFit.overlay(
                 dialog = this,
                 content = binding.root,
-                widthPx = context.resources.getDimensionPixelSize(R.dimen.px600),
-                fillHeight = true,
-                gravity = Gravity.END,
+                widthPx = minOf(width, screen.widthPixels - 2 * edge),
+                heightPx = minOf(height, maxHeight),
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END,
                 tag = "hongguo_right_panel"
-            )
+            ).setPadding(0, 0, edge, 0)
             // 右侧抽屉动画：开=右缘滑入，关=右飞出（CommentPanelDialog 同款）
             window?.setWindowAnimations(R.style.CommentPanelWindowAnimation)
         }
@@ -134,16 +138,11 @@ class HongguoRightPanelDialog private constructor(
             binding.scrollGrid.scrollTo(0, (row.top - halfViewport + row.height / 2).coerceAtLeast(0))
             (row as? ViewGroup)?.getChildAt(index % spanCount)?.requestFocus()
         } else {
-            val vh = binding.recyclerOptions.findViewHolderForAdapterPosition(index)
-            if (vh == null) {
-                if (depth < 5) binding.root.post { scrollToSelectedItem(depth + 1) }
-                return
-            }
-            vh.itemView.requestFocus()
+            binding.recyclerOptions.focusListRow(index)
         }
     }
 
-    /** 网格一次性构建：每行一个横向 LinearLayout，cell 固定 px100 高、均分宽度。 */
+    /** 网格一次性构建：每行一个横向 LinearLayout，单元格等高、均分宽度。 */
     private fun buildGrid() {
         val container = binding.gridContainer
         container.removeAllViews()
@@ -179,6 +178,7 @@ class HongguoRightPanelDialog private constructor(
                         iconPlaying.setPlaying(isCurrent)
                         clickView.setOnClickListener { onSelected(index) }
                     } else {
+                        clickView.visibility = View.INVISIBLE
                         clickView.isFocusable = false
                         clickView.isClickable = false
                         clickView.isSelected = false

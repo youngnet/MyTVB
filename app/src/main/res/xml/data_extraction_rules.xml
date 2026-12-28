@@ -1,19 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Positive allow-list only. All other files, including DataStore, WebView and sessions, stay local. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="CookiePersistence.xml" />
-        <exclude domain="sharedpref" path="network_session_store.xml" />
-        <exclude domain="sharedpref" path="hongguo_session.xml" />
-        <exclude domain="sharedpref" path="bili_tokens.xml" />
-        <exclude domain="root" path="app_webview/" />
-        <exclude domain="root" path="app_webview_web/" />
+        <include domain="sharedpref" path="portable_settings.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="CookiePersistence.xml" />
-        <exclude domain="sharedpref" path="network_session_store.xml" />
-        <exclude domain="sharedpref" path="hongguo_session.xml" />
-        <exclude domain="sharedpref" path="bili_tokens.xml" />
-        <exclude domain="root" path="app_webview/" />
-        <exclude domain="root" path="app_webview_web/" />
+        <include domain="sharedpref" path="portable_settings.xml" />
     </device-transfer>
 </data-extraction-rules>

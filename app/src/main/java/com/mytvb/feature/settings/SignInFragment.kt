@@ -13,7 +13,6 @@ import com.mytvb.databinding.FragmentSignInBinding
 import com.mytvb.core.common.cache.FileCacheManager
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.network.NetworkManager
-import com.mytvb.network.cookie.CookieManager
 import okhttp3.Cookie
 import com.mytvb.repository.UserRepository
 import com.mytvb.repository.remote.TvAuthRepository
@@ -36,7 +35,6 @@ class SignInFragment : BaseFragment<FragmentSignInBinding>() {
     }
 
     private val tvAuthRepository: TvAuthRepository by inject()
-    private val cookieManager: CookieManager by inject()
     private val userRepository: UserRepository by inject()
     private var authCode = ""
     private var pollingJob: Job? = null
@@ -221,42 +219,38 @@ class SignInFragment : BaseFragment<FragmentSignInBinding>() {
         if (authCode.isEmpty()) return
 
         try {
+            val owner = NetworkManager.loginOwner()
             val response = tvAuthRepository.pollTvQrCode(authCode)
             consecutivePollFailures = 0
             networkWarningShown = false
             when {
                 response.code == 0 && response.data != null -> {
-                    pollingJob?.cancel()
                     val pollData = response.data
                     // 注入 cookie（直接构建 OkHttp Cookie 对象，保留 httpOnly/secure）
-                    pollData.cookieInfo?.cookies?.let { cookies ->
-                        val nowMs = System.currentTimeMillis()
-                        val cookieObjects = cookies.mapNotNull { c ->
-                            val name = c.name.trim()
-                            val value = c.value.trim()
-                            if (name.isBlank() || value.isBlank()) return@mapNotNull null
-                            val expiresSec = c.expires
-                            val expiresAt = if (expiresSec > 0L) expiresSec * 1000L else (nowMs + 180L * 24 * 60 * 60 * 1000)
-                            Cookie.Builder()
-                                .name(name).value(value)
-                                .domain("bilibili.com").path("/")
-                                .expiresAt(expiresAt)
-                                .apply { if (c.secure == 1) secure() }
-                                .apply { if (c.httpOnly == 1) httpOnly() }
-                                .build()
-                        }
-                        if (cookieObjects.isNotEmpty()) {
-                            cookieManager.saveCookieObjects(cookieObjects)
-                        }
+                    val nowMs = System.currentTimeMillis()
+                    val cookieObjects = pollData.cookieInfo?.cookies.orEmpty().mapNotNull { c ->
+                        val name = c.name.trim()
+                        val value = c.value.trim()
+                        if (name.isBlank() || value.isBlank()) return@mapNotNull null
+                        val expiresSec = c.expires
+                        val expiresAt = if (expiresSec > 0L) expiresSec * 1000L else (nowMs + 180L * 24 * 60 * 60 * 1000)
+                        Cookie.Builder()
+                            .name(name).value(value)
+                            .domain("bilibili.com").path("/")
+                            .expiresAt(expiresAt)
+                            .apply { if (c.secure == 1) secure() }
+                            .apply { if (c.httpOnly == 1) httpOnly() }
+                            .build()
                     }
-                    // TV 登录不产生 web refresh_token，清空防止后续刷新用无效 token
-                    NetworkManager.clearWebRefreshToken()
-                    // app 端 OAuth 凭据持久化，供 app 推荐流等 app 侧接口使用
-                    pollData.tokenInfo
-                        ?.takeIf { it.accessToken.isNotBlank() }
-                        ?.let { NetworkManager.saveAppToken(it.accessToken, it.refreshToken, it.expiresIn) }
-                        ?: AppLog.w(TAG, "TV poll success but token_info missing, app feed unavailable")
-                    AppToast.show(requireContext(), "登录成功")
+                    val persisted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        NetworkManager.acceptTvLogin(owner, cookieObjects, pollData.tokenInfo)
+                    }
+                    pollingJob?.cancel()
+                    if (persisted == null) {
+                        showExpiredState()
+                        return
+                    }
+                    AppToast.show(requireContext(), if (persisted) R.string.sign_in_success else R.string.sign_in_temporary)
                     onLoginSuccess()
                 }
                 response.code == 86038 -> {

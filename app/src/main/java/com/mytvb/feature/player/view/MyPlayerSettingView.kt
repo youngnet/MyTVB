@@ -4,19 +4,23 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-
 import android.widget.ImageView
+import android.widget.TextView
+import androidx.core.view.doOnLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.feature.player.settings.AfterPlayMode
+import com.mytvb.feature.player.sleep.SleepTimerMenu
+import com.mytvb.feature.player.sleep.SleepTimer
 import com.mytvb.feature.player.speed.PlaybackSpeedPolicy
 import com.mytvb.feature.player.LiveLineInfo
 import com.mytvb.feature.player.LiveQualityInfo
@@ -94,6 +98,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
         internal const val ITEM_LIVE_LINE = 11
         internal const val ITEM_SCREEN_MIRROR = 9
         internal const val ITEM_DECODER_MODE = 12
+        internal const val ITEM_SLEEP_TIMER = 13
         internal const val ITEM_DM_ENABLE = 101
         internal const val ITEM_DM_ALPHA = 102
         internal const val ITEM_DM_TEXT_SIZE = 103
@@ -104,17 +109,21 @@ class MyPlayerSettingView @JvmOverloads constructor(
         internal const val ITEM_DM_MERGE_DUPLICATE = 108
         internal const val ITEM_DM_SMART_SHIELD = 109
 
-        /** 列表首个可聚焦项的 adapter 位置（position 0 是 Header 标题，不可聚焦）。 */
+        /** 菜单模型第 0 行是标题，不可聚焦。 */
         private const val FIRST_FOCUSABLE_ITEM_POSITION = 1
     }
 
-    private val panelWidthPx by lazy { resources.getDimensionPixelSize(R.dimen.px650) }
-    private val menuBuilder = MyPlayerSettingMenuBuilder(context)
+    private var tvMenusEnabled = false
+    private var floating = false
+    private var closing = false
+    private val panelTravelPx: Float
+        get() = resources.getDimension(if (floating) R.dimen.px28 else R.dimen.px650)
+    private lateinit var menuBuilder: MyPlayerSettingMenuBuilder
     private val preferenceStore = MyPlayerSettingPreferenceStore(context)
 
-    private val recyclerView: RecyclerView
-    private val iconBack: ImageView
-    private val adapter: PlayerSettingListAdapter
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var iconBack: ImageView
+    private lateinit var adapter: PlayerSettingListAdapter
     private var onVisibilityStateChanged: ((Boolean) -> Unit)? = null
     private var onHideAnimationStart: (() -> Unit)? = null
 
@@ -127,30 +136,63 @@ class MyPlayerSettingView @JvmOverloads constructor(
     private var lastFocusedMainItemPosition = 1
     private var lastFocusedDmItemPosition = 1
 
-    /** 倍速子菜单是否由控制栏"播放速度"按键直入（BACK/选完档位应整体关面板而非回主菜单）。 */
-    private var speedMenuEnteredFromController = false
-
-    /** 字幕子菜单是否由控制栏"字幕"按键直入（BACK/选完轨道应整体关面板而非回主菜单）。 */
-    private var subtitleMenuEnteredFromController = false
+    /** 从快捷按钮直入时，确认和返回都直接收起面板。 */
+    private var controllerMenuKey: Int? = null
 
     init {
-        LayoutInflater.from(context).inflate(R.layout.my_player_setting_view, this, true)
+        visibility = GONE
+        alpha = 0f
+        isFocusable = true
+        isClickable = true
+    }
+
+    internal fun configureMenus(useTvMenus: Boolean, kids: Boolean) {
+        tvMenusEnabled = useTvMenus
+        panelState = panelState.copy(kids = kids)
+    }
+
+    // 视频、直播和少儿共用同一个宿主布局，在第一次打开时按播放场景和实际方向选取面板。
+    private fun ensurePanel() {
+        val useFloating = tvMenusEnabled &&
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (::adapter.isInitialized && floating == useFloating) return
+        if (::adapter.isInitialized) {
+            recyclerView.animate().setListener(null).cancel()
+            recyclerView.adapter = null
+            removeAllViews()
+        }
+        floating = useFloating
+        val layout = if (floating) R.layout.player_menu_panel else R.layout.my_player_setting_view
+        LayoutInflater.from(context).inflate(layout, this, true)
         recyclerView = findViewById(R.id.recyclerView)
         iconBack = findViewById(R.id.icon_back)
         findViewById<View>(R.id.view_button).setOnClickListener(this)
 
+        menuBuilder = MyPlayerSettingMenuBuilder(context, floating)
         recyclerView.layoutManager = LinearLayoutManager(context)
-        adapter = PlayerSettingListAdapter(::onItemClicked)
+        val pinnedTitle = if (floating) findViewById<TextView>(R.id.player_menu_title) else null
+        adapter = PlayerSettingListAdapter(::onItemClicked, pinnedTitle)
         recyclerView.adapter = adapter
         recyclerView.itemAnimator = null
+    }
 
-        updateMainMenu()
-        updateBackIcon()
-        visibility = GONE
-        alpha = 0f
-        translationX = panelWidthPx.toFloat()
-        isFocusable = true
-        isClickable = true
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (floating) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            val wide = adapter.currentMenuKey == ITEM_MAIN_MENU || adapter.currentMenuKey == ITEM_DM_SETTING
+            val params = getChildAt(0).layoutParams as LayoutParams
+            // 1920×1080 下留出进度条和控制区；车机等矮屏按可用高度收缩边距。
+            params.rightMargin = minOf(resources.getDimensionPixelSize(R.dimen.px90), w / 20)
+            val live = adapter.currentMenuKey == ITEM_LIVE_QUALITY || adapter.currentMenuKey == ITEM_LIVE_LINE
+            params.bottomMargin = minOf(resources.getDimensionPixelSize(if (live) R.dimen.px180 else R.dimen.px266), h / 4)
+            params.topMargin = minOf(resources.getDimensionPixelSize(R.dimen.px130), h / 8)
+            params.width = minOf(
+                resources.getDimensionPixelSize(if (wide) R.dimen.px640 else R.dimen.px470),
+                w - 2 * params.rightMargin
+            )
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onClick(view: View?) {
@@ -161,36 +203,87 @@ class MyPlayerSettingView @JvmOverloads constructor(
 
     fun isShowing(): Boolean = visibility == VISIBLE
 
+    private fun canInteract(): Boolean = isShowing() && !closing
+
     fun showHide(show: Boolean) {
-        animate().cancel()
-        if (!show) {
-            speedMenuEnteredFromController = false
-            subtitleMenuEnteredFromController = false
-            // 面板 GONE 瞬间系统会把焦点甩给窗口第一个可聚焦控件（播放按钮），
-            // 之后恢复回调再把焦点移回记忆按钮，形成「先跳播放再跑回来」的两段
-            // 跳变（issue#140）。动画开始前先把焦点放回记忆目标（控制条此刻
-            // 可见可落焦），GONE 时面板已不是焦点持有者，系统回落不再发生。
-            onHideAnimationStart?.invoke()
-            animate()
-                .translationX(panelWidthPx.toFloat())
-                .alpha(0f)
-                .setDuration(PANEL_ANIMATION_DURATION_MS)
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        visibility = GONE
-                        onVisibilityStateChanged?.invoke(false)
-                    }
-                })
-                .start()
+        if (show) {
+            openPanel(ITEM_MAIN_MENU)
             return
         }
+        if (!canInteract()) return
+        // 画质、字幕等选择项由宿主主动收起，回调回来时不应再跳回主菜单或向列表补焦。
+        closing = true
+        removeCallbacks(sleepTick)
+        controllerMenuKey = null
+        animate().setListener(null).cancel()
+        recyclerView.animate().setListener(null).cancel()
+        // 动画开始前归还焦点，避免 GONE 后系统回落到播放按钮再恢复记忆目标（issue#140）。
+        onHideAnimationStart?.invoke()
+        animate()
+            .translationX(panelTravelPx)
+            .alpha(0f)
+            .setDuration(PANEL_ANIMATION_DURATION_MS)
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    visibility = GONE
+                    closing = false
+                    onVisibilityStateChanged?.invoke(false)
+                }
+            })
+            .start()
+    }
 
+    internal fun setSleepTimer(timer: SleepTimer) {
+        updateState { it.copy(sleepTimer = timer) }
+    }
+
+    private val sleepTick = Runnable { refreshSleepTimer() }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(sleepTick)
+        super.onDetachedFromWindow()
+    }
+
+    internal fun refreshSleepTimer() {
+        removeCallbacks(sleepTick)
+        val timer = panelState.sleepTimer ?: return
+        if (!canInteract()) return
+        // 选中时会切回主菜单。切换动画期间旧列表还在，不能中断它或用旧列表恢复焦点。
+        val inMain = menuLevel == LEVEL_MAIN && adapter.currentMenuKey == ITEM_MAIN_MENU
+        val inTimer = menuLevel == LEVEL_SUB && adapter.currentMenuKey == ITEM_SLEEP_TIMER
+        if (inMain || inTimer) refreshCurrentMenuInPlace()
+        if (timer.state.value is SleepTimer.State.Countdown) postDelayed(sleepTick, 30_000L)
+    }
+
+    private fun openPanel(key: Int) {
+        if (!panelState.allowsMenu(key)) return
+        animate().setListener(null).cancel()
+        ensurePanel()
+        controllerMenuKey = key.takeIf { it != ITEM_MAIN_MENU && !canInteract() }
+        closing = false
         visibility = VISIBLE
-        menuLevel = LEVEL_MAIN
-        lastFocusedMainItemPosition = 1
-        updateMainMenu()
-        updateBackIcon()
-        translationX = panelWidthPx.toFloat()
+        if (panelState.sleepTimer?.active == true) postDelayed(sleepTick, 30_000L)
+        // 直接提交目标菜单，避免快捷入口先闪出总设置并抢走当前选项的焦点。
+        when (key) {
+            ITEM_PLAYBACK_SPEED -> showPlaybackSpeedSubMenu(animateTransition = false)
+            ITEM_SUBTITLE -> showSubtitles(animateTransition = false)
+            ITEM_VIDEO_QUALITY -> showVideoQualitySubMenu(animateTransition = false)
+            ITEM_LIVE_QUALITY -> showSubMenu(
+                key, menuBuilder.buildLiveQualityMenu(panelState),
+                animateTransition = false, focusPosition = liveQualityFocusPosition()
+            )
+            ITEM_LIVE_LINE -> showSubMenu(
+                key, menuBuilder.buildLiveLineMenu(panelState),
+                animateTransition = false, focusPosition = liveLineFocusPosition()
+            )
+            else -> {
+                menuLevel = LEVEL_MAIN
+                lastFocusedMainItemPosition = 1
+                updateMainMenu()
+                updateBackIcon()
+            }
+        }
+        translationX = panelTravelPx
         alpha = 0f
         animate()
             .translationX(0f)
@@ -198,10 +291,8 @@ class MyPlayerSettingView @JvmOverloads constructor(
             .setDuration(PANEL_ANIMATION_DURATION_MS)
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    // 入场动画结束才补聚焦主菜单第 1 行；但若动画期间面板已被切到子菜单
-                    // （如控制栏"播放速度"按键直接打开倍速子菜单），此处不能再抢焦点，
-                    // 否则会把子菜单已定位到当前倍速的焦点拉回主菜单第 1 行。
-                    if (adapter.currentMenuKey == ITEM_MAIN_MENU) {
+                    // 仅在首次聚焦尚未完成时兜底，避免抢走用户已移动的焦点。
+                    if (adapter.currentMenuKey == ITEM_MAIN_MENU && !recyclerView.hasFocus()) {
                         requestMenuFocus()
                     }
                     onVisibilityStateChanged?.invoke(true)
@@ -211,6 +302,8 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     fun onBack(): Boolean {
+        if (!isShowing()) return false
+        if (closing) return true
         logSettingFocus("onBack level=$menuLevel menuKey=${adapter.currentMenuKey} mainPos=$lastFocusedMainItemPosition dmPos=$lastFocusedDmItemPosition")
         return when {
             menuLevel == LEVEL_MAIN -> {
@@ -228,18 +321,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 true
             }
 
-            // 控制栏倍速按钮直入的子菜单：BACK 直接关闭整个面板，不回总设置主菜单
-            // （与直播清晰度/线路同模式）；从主菜单点进来的仍回主菜单。
-            adapter.currentMenuKey == ITEM_PLAYBACK_SPEED && speedMenuEnteredFromController -> {
-                speedMenuEnteredFromController = false
-                showHide(false)
-                true
-            }
-
-            // 控制栏字幕按钮直入的子菜单：BACK 直接关闭整个面板，不回总设置主菜单
-            // （与倍速同模式）；从主菜单点进来的仍回主菜单。
-            adapter.currentMenuKey == ITEM_SUBTITLE && subtitleMenuEnteredFromController -> {
-                subtitleMenuEnteredFromController = false
+            adapter.currentMenuKey == controllerMenuKey -> {
                 showHide(false)
                 true
             }
@@ -259,7 +341,19 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (closing) return true
         if (isShowing() && event.action == KeyEvent.ACTION_DOWN) {
+            if (floating) {
+                val back = findViewById<View>(R.id.view_button)
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (back.hasFocus()) {
+                        requestMenuFocus()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> if (back.hasFocus()) return true
+                }
+            }
             when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK -> return onBack()
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -269,6 +363,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 KeyEvent.KEYCODE_DPAD_UP -> {
                     val focused = findFocus() ?: return super.dispatchKeyEvent(event)
                     if (focused.parent === recyclerView && isFirstFocusableAdapterItem(focused)) {
+                        if (floating) findViewById<View>(R.id.view_button).requestFocus()
                         return true
                     }
                 }
@@ -284,7 +379,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
      * 必须退出重进才能继续选更小字号"。
      */
     private fun isFirstFocusableAdapterItem(view: View): Boolean =
-        recyclerView.getChildAdapterPosition(view) <= FIRST_FOCUSABLE_ITEM_POSITION
+        recyclerView.getChildAdapterPosition(view) <= adapter.adapterPosition(FIRST_FOCUSABLE_ITEM_POSITION)
 
     private fun isLastAdapterItem(view: View): Boolean {
         val itemCount = recyclerView.adapter?.itemCount ?: 0
@@ -400,27 +495,15 @@ class MyPlayerSettingView @JvmOverloads constructor(
     fun getAfterPlayMode(): AfterPlayMode = panelState.afterPlayMode
 
     fun showSubtitleMenu() {
-        if (!isShowing()) {
-            subtitleMenuEnteredFromController = true
-            showHide(true)
-            post { showSubtitles() }
-        } else {
-            // 面板已显示（从总设置主菜单进入）：不标记，BACK/选完仍回主菜单
-            subtitleMenuEnteredFromController = false
-            showSubtitles()
-        }
+        if (panelState.subtitles.isNotEmpty()) openPanel(ITEM_SUBTITLE)
     }
 
-    /** 控制栏"播放速度"按键入口：直接打开倍速子菜单（面板未显示时先入场再打开）。 */
     fun showPlaybackSpeedMenu() {
-        if (!isShowing()) {
-            speedMenuEnteredFromController = true
-            showHide(true)
-            post { showPlaybackSpeedSubMenu() }
-        } else {
-            speedMenuEnteredFromController = false
-            showPlaybackSpeedSubMenu()
-        }
+        openPanel(ITEM_PLAYBACK_SPEED)
+    }
+
+    fun showVideoQualityMenu() {
+        if (panelState.videoQualities.isNotEmpty()) openPanel(ITEM_VIDEO_QUALITY)
     }
 
     fun setLiveQualities(qualities: List<LiveQualityInfo>) {
@@ -443,32 +526,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     fun showLiveQualityMenu() {
-        if (panelState.liveQualities.isEmpty()) return
-        if (!isShowing()) {
-            visibility = VISIBLE
-            menuLevel = LEVEL_SUB
-            updateBackIcon()
-            showLiveQualitySubMenu()
-            translationX = panelWidthPx.toFloat()
-            alpha = 0f
-            animate()
-                .translationX(0f)
-                .alpha(1f)
-                .setDuration(PANEL_ANIMATION_DURATION_MS)
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        requestMenuFocus()
-                        onVisibilityStateChanged?.invoke(true)
-                    }
-                })
-                .start()
-        } else {
-            showLiveQualitySubMenu()
-        }
-    }
-
-    private fun showLiveQualitySubMenu() {
-        showSubMenu(ITEM_LIVE_QUALITY, menuBuilder.buildLiveQualityMenu(panelState), focusPosition = liveQualityFocusPosition())
+        if (panelState.liveQualities.isNotEmpty()) openPanel(ITEM_LIVE_QUALITY)
     }
 
     fun setLiveLines(lines: List<LiveLineInfo>, selectedIndex: Int) {
@@ -485,32 +543,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     fun showLiveLineMenu() {
-        if (panelState.liveLines.isEmpty()) return
-        if (!isShowing()) {
-            visibility = VISIBLE
-            menuLevel = LEVEL_SUB
-            updateBackIcon()
-            showLiveLineSubMenu()
-            translationX = panelWidthPx.toFloat()
-            alpha = 0f
-            animate()
-                .translationX(0f)
-                .alpha(1f)
-                .setDuration(PANEL_ANIMATION_DURATION_MS)
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        requestMenuFocus()
-                        onVisibilityStateChanged?.invoke(true)
-                    }
-                })
-                .start()
-        } else {
-            showLiveLineSubMenu()
-        }
-    }
-
-    private fun showLiveLineSubMenu() {
-        showSubMenu(ITEM_LIVE_LINE, menuBuilder.buildLiveLineMenu(panelState), focusPosition = liveLineFocusPosition())
+        if (panelState.liveLines.isNotEmpty()) openPanel(ITEM_LIVE_LINE)
     }
 
     private fun liveQualityFocusPosition(): Int =
@@ -580,10 +613,13 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     private fun onItemClicked(item: PlayerSettingRow.Item) {
+        if (!canInteract()) return
         val focusedPos = findFocusedAdapterPosition()
         logSettingFocus("onItemClicked level=$menuLevel item=${item.id} title=${item.title} focusedPos=$focusedPos currentMain=$lastFocusedMainItemPosition currentDm=$lastFocusedDmItemPosition menuKey=${adapter.currentMenuKey}")
         when (menuLevel) {
             LEVEL_MAIN -> {
+                // 子菜单淡出时，旧选项的下标不能被当作主菜单入口。
+                if (adapter.currentMenuKey != ITEM_MAIN_MENU || !panelState.allowsMenu(item.id)) return
                 lastFocusedMainItemPosition = focusedPos
                 logSettingFocus("  -> saved mainPos=$lastFocusedMainItemPosition")
                 handleMainMenuClick(item.id)
@@ -601,12 +637,10 @@ class MyPlayerSettingView @JvmOverloads constructor(
 
     private fun handleMainMenuClick(itemId: Int) {
         when (itemId) {
-            ITEM_VIDEO_QUALITY -> showVideoQualityMenu()
-            ITEM_PLAYBACK_SPEED -> {
-                speedMenuEnteredFromController = false
-                showPlaybackSpeedSubMenu()
-            }
+            ITEM_VIDEO_QUALITY -> showVideoQualitySubMenu()
+            ITEM_PLAYBACK_SPEED -> showPlaybackSpeedSubMenu()
             ITEM_AFTER_PLAY -> showAfterPlayMenu()
+            ITEM_SLEEP_TIMER -> showSleepMenu()
             ITEM_SUBTITLE -> showSubtitles()
             ITEM_VIDEO_CODEC -> showVideoCodecMenu()
             ITEM_DECODER_MODE -> {
@@ -647,7 +681,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 val selected = panelState.videoQualities[itemId]
                 updateState { it.copy(currentVideoQuality = selected) }
                 onPlayerSettingChange?.onVideoQualityChange(selected)
-                goBackToMainMenu()
+                onBack()
             }
 
             adapter.currentMenuKey == ITEM_PLAYBACK_SPEED && itemId in PLAYBACK_SPEEDS.indices -> {
@@ -655,29 +689,25 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 updateState { it.copy(currentSpeed = selected) }
                 onPlayerSettingChange?.onPlaybackSpeedChange(selected)
                 onPlayerSettingInnerChange?.onPlaybackSpeedChange(selected)
-                if (speedMenuEnteredFromController) {
-                    speedMenuEnteredFromController = false
-                    showHide(false)
-                } else {
-                    goBackToMainMenu()
-                }
+                onBack()
             }
 
             adapter.currentMenuKey == ITEM_SUBTITLE && (itemId == -1 || itemId in panelState.subtitles.indices) -> {
                 updateState { it.copy(currentSubtitlePosition = itemId) }
                 onPlayerSettingChange?.onSubtitleChange(itemId)
-                if (subtitleMenuEnteredFromController) {
-                    subtitleMenuEnteredFromController = false
-                    showHide(false)
-                } else {
-                    goBackToMainMenu()
-                }
+                onBack()
             }
 
             adapter.currentMenuKey == ITEM_VIDEO_CODEC && itemId in panelState.videoCodecs.indices -> {
                 val selected = panelState.videoCodecs[itemId]
                 updateState { it.copy(currentVideoCodec = selected) }
                 onPlayerSettingChange?.onVideoCodecChange(selected)
+                goBackToMainMenu()
+            }
+
+            adapter.currentMenuKey == ITEM_SLEEP_TIMER -> {
+                val timer = panelState.sleepTimer ?: return
+                SleepTimerMenu.select(timer, itemId, video = true)
                 goBackToMainMenu()
             }
 
@@ -815,27 +845,38 @@ class MyPlayerSettingView @JvmOverloads constructor(
         return true
     }
 
-    private fun showVideoQualityMenu() {
-        showSubMenu(ITEM_VIDEO_QUALITY, menuBuilder.buildVideoQualityMenu(panelState), focusPosition = videoQualityFocusPosition())
+    private fun showVideoQualitySubMenu(animateTransition: Boolean = true) {
+        if (floating && panelState.videoQualities.isEmpty()) return
+        showSubMenu(ITEM_VIDEO_QUALITY, menuBuilder.buildVideoQualityMenu(panelState), animateTransition, videoQualityFocusPosition())
     }
 
-    private fun showPlaybackSpeedSubMenu() {
-        showSubMenu(ITEM_PLAYBACK_SPEED, menuBuilder.buildPlaybackSpeedMenu(panelState), focusPosition = playbackSpeedFocusPosition())
+    private fun showPlaybackSpeedSubMenu(animateTransition: Boolean = true) {
+        showSubMenu(ITEM_PLAYBACK_SPEED, menuBuilder.buildPlaybackSpeedMenu(panelState), animateTransition, playbackSpeedFocusPosition())
     }
 
-    private fun showSubtitles() {
+    private fun showSubtitles(animateTransition: Boolean = true) {
         if (panelState.subtitles.isEmpty()) {
             return
         }
-        showSubMenu(ITEM_SUBTITLE, menuBuilder.buildSubtitleMenu(panelState), focusPosition = subtitleFocusPosition())
+        showSubMenu(ITEM_SUBTITLE, menuBuilder.buildSubtitleMenu(panelState), animateTransition, subtitleFocusPosition())
     }
 
     private fun showVideoCodecMenu() {
+        if (floating && panelState.videoCodecs.isEmpty()) return
         showSubMenu(ITEM_VIDEO_CODEC, menuBuilder.buildVideoCodecMenu(panelState), focusPosition = videoCodecFocusPosition())
     }
 
     private fun showAudioQualityMenu() {
+        if (floating && panelState.audioQualities.isEmpty()) return
         showSubMenu(ITEM_AUDIO_QUALITY, menuBuilder.buildAudioQualityMenu(panelState), focusPosition = audioQualityFocusPosition())
+    }
+
+    private fun showSleepMenu(animate: Boolean = true) {
+        val timer = panelState.sleepTimer ?: return
+        showSubMenu(
+            ITEM_SLEEP_TIMER, menuBuilder.buildSleepMenu(timer),
+            animateTransition = animate, focusPosition = SleepTimerMenu.selected(timer) + 1
+        )
     }
 
     private fun showAfterPlayMenu() {
@@ -908,6 +949,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     private fun goBackToMainMenu() {
+        if (!canInteract()) return
         logSettingFocus("goBackToMainMenu mainPos=$lastFocusedMainItemPosition")
         menuLevel = LEVEL_MAIN
         updateMainMenu(animateTransition = true, focusPosition = lastFocusedMainItemPosition)
@@ -925,6 +967,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
 
     // Refreshes only the currently visible menu so state changes do not rebuild unrelated levels.
     private fun refreshCurrentMenu() {
+        if (!canInteract()) return
         when (menuLevel) {
             LEVEL_MAIN -> updateMainMenu(animateTransition = false, focusPosition = lastFocusedMainItemPosition)
             LEVEL_SUB -> when (adapter.currentMenuKey) {
@@ -956,6 +999,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
                     animateTransition = false,
                     focusPosition = videoCodecFocusPosition()
                 )
+                ITEM_SLEEP_TIMER -> showSleepMenu(animate = false)
                 ITEM_AFTER_PLAY -> showSubMenu(
                     ITEM_AFTER_PLAY,
                     menuBuilder.buildAfterPlayMenu(panelState),
@@ -994,12 +1038,12 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     private fun refreshCurrentMenuInPlace() {
+        if (!canInteract()) return
         val rows = currentMenuRows() ?: run {
             refreshCurrentMenu()
             return
         }
-        recyclerView.animate().cancel()
-        recyclerView.animate().setListener(null)
+        recyclerView.animate().setListener(null).cancel()
         recyclerView.alpha = 1f
         clearTransientItemStates()
         adapter.submitRows(adapter.currentMenuKey, rows)
@@ -1013,6 +1057,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 ITEM_PLAYBACK_SPEED -> menuBuilder.buildPlaybackSpeedMenu(panelState)
                 ITEM_SUBTITLE -> menuBuilder.buildSubtitleMenu(panelState).takeIf { panelState.subtitles.isNotEmpty() }
                 ITEM_VIDEO_CODEC -> menuBuilder.buildVideoCodecMenu(panelState)
+                ITEM_SLEEP_TIMER -> panelState.sleepTimer?.let(menuBuilder::buildSleepMenu)
                 ITEM_AFTER_PLAY -> menuBuilder.buildAfterPlayMenu(panelState)
                 ITEM_AUDIO_QUALITY -> menuBuilder.buildAudioQualityMenu(panelState)
                 ITEM_ASPECT_RATIO -> menuBuilder.buildScreenRatioMenu(panelState)
@@ -1039,7 +1084,10 @@ class MyPlayerSettingView @JvmOverloads constructor(
     }
 
     private fun updateBackIcon() {
-        iconBack.setImageResource(if (menuLevel == LEVEL_MAIN) R.drawable.ic_close else R.drawable.ic_back)
+        val close = menuLevel == LEVEL_MAIN || (floating && controllerMenuKey != null)
+        iconBack.setImageResource(if (close) R.drawable.ic_close else R.drawable.ic_back)
+        findViewById<View>(R.id.view_button).contentDescription =
+            context.getString(if (close) R.string.close else R.string.back)
     }
 
     private fun showDmOptionSubMenu(itemId: Int) {
@@ -1085,8 +1133,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
         animateTransition: Boolean,
         focusPosition: Int = 1
     ) {
-        recyclerView.animate().cancel()
-        recyclerView.animate().setListener(null)
+        recyclerView.animate().setListener(null).cancel()
         clearTransientItemStates()
         if (!animateTransition || !isShowing() || adapter.itemCount == 0) {
             recyclerView.alpha = 1f
@@ -1128,8 +1175,9 @@ class MyPlayerSettingView @JvmOverloads constructor(
             // before we explicitly place focus on the intended item).
             recyclerView.clearFocus()
             adapter.submitRows(menuKey, rows) {
+                if (!canInteract() || adapter.currentMenuKey != menuKey) return@submitRows
                 // Scroll directly to the focus target so its view is laid out before we request focus.
-                recyclerView.scrollToPosition(focusPosition)
+                recyclerView.scrollToPosition(adapter.adapterPosition(focusPosition))
                 requestMenuFocus(focusPosition)
             }
         } else {
@@ -1154,12 +1202,13 @@ class MyPlayerSettingView @JvmOverloads constructor(
     private fun requestMenuFocus(preferredPosition: Int = 1) {
         // 面板未显示时不请求焦点：GONE 容器内的列表自身仍标记 VISIBLE，
         // requestFocus() 只查自身可见性不查祖先，会把焦点从可见 UI 抢到隐形列表上。
-        if (!isShowing()) return
+        if (!canInteract()) return
+        val menuKey = adapter.currentMenuKey
         logSettingFocus("requestMenuFocus preferred=$preferredPosition itemCount=${adapter.itemCount} menuKey=${adapter.currentMenuKey}")
         recyclerView.post {
             // post 执行时面板可能已被关闭（关闭动画后 GONE），同样不请求焦点
-            if (!isShowing()) return@post
-            val pos = preferredPosition.coerceIn(0, (adapter.itemCount - 1).coerceAtLeast(0))
+            if (!canInteract() || adapter.currentMenuKey != menuKey) return@post
+            val pos = adapter.adapterPosition(preferredPosition).coerceIn(0, (adapter.itemCount - 1).coerceAtLeast(0))
             val targetView = recyclerView.findViewHolderForAdapterPosition(pos)?.itemView
                 ?: recyclerView.layoutManager?.findViewByPosition(pos)
             logSettingFocus("  post: pos=$pos targetView=$targetView isFocusable=${targetView?.isFocusable}")
@@ -1169,9 +1218,9 @@ class MyPlayerSettingView @JvmOverloads constructor(
                 // Target not laid out yet; scroll to it then retry, instead of falling back to
                 // recyclerView.requestFocus() (which lets the system focus the first visible item).
                 recyclerView.scrollToPosition(pos)
-                recyclerView.post {
+                recyclerView.doOnLayout {
                     // retry 执行时面板同样可能已关闭
-                    if (!isShowing()) return@post
+                    if (!canInteract() || adapter.currentMenuKey != menuKey) return@doOnLayout
                     val retryView = recyclerView.findViewHolderForAdapterPosition(pos)?.itemView
                         ?: recyclerView.layoutManager?.findViewByPosition(pos)
                     if (retryView?.isFocusable == true) {
@@ -1196,7 +1245,7 @@ class MyPlayerSettingView @JvmOverloads constructor(
         val focused = findFocus() ?: return 1
         val itemView = recyclerView.findContainingItemView(focused)
         return if (itemView != null) {
-            recyclerView.getChildAdapterPosition(itemView).coerceAtLeast(1)
+            adapter.menuPosition(recyclerView.getChildAdapterPosition(itemView)).coerceAtLeast(1)
         } else {
             1
         }

@@ -5,44 +5,40 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    style="@style/MediaPage">
 
     <LinearLayout
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="@dimen/px30"
         android:paddingTop="@dimen/px16"
-        android:paddingEnd="@dimen/px30"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        style="@style/MediaSideInsets">
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/button_shelf_back"
             android:src="@drawable/ic_hongguo_back"
-            app:tint="?android:attr/textColorPrimary"
             xmlns:app="http://schemas.android.com/apk/res-auto"
-            android:background="@drawable/bg_hongguo_btn_detail"
-            android:padding="@dimen/px10"
             android:contentDescription="@string/back"
-            android:layout_width="@dimen/px56"
-            android:layout_height="@dimen/px56"/>
+            style="@style/MediaShelfBack"/>
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/text_shelf_title"
-            android:textSize="@dimen/px30"
             android:textColor="?android:attr/textColorPrimary"
             android:textStyle="bold"
             android:layout_marginStart="@dimen/px16"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"/>
+            android:layout_height="wrap_content"
+            style="@style/MediaSectionTitle"/>
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/text_shelf_count"
-            android:textSize="@dimen/px20"
             android:textColor="?android:attr/textColorSecondary"
             android:layout_marginStart="@dimen/px14"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"/>
+            android:layout_height="wrap_content"
+            style="@style/MediaProfileLabel"/>
     </LinearLayout>
 
     <FrameLayout

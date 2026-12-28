@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 底层继承页面主题。半透明光晕让经典壁纸和浅色背景保留各自的对比度。 -->
+    <gradient android:angle="315"
+        android:startColor="#40563289"
+        android:centerColor="#301A417D"
+        android:endColor="#1609163B" />
+</shape>

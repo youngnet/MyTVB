@@ -56,7 +56,7 @@ internal object CommentNoteTag {
         // 与 item_comment.xml 的 tv_up_badge 逐项对齐：textSize px16 + bold + 白字 +
         // padding 横 px8 纵 px2 + bg_comment_up_badge + includeFontPadding=false
         val tv = AppCompatTextView(context)
-        tv.text = "UP"
+        tv.setText(R.string.player_comment_up_badge)
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimensionPixelSize(R.dimen.px16).toFloat())
         tv.setTypeface(tv.typeface, Typeface.BOLD)
         tv.setTextColor(Color.WHITE)

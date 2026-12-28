@@ -1,6 +1,8 @@
 package com.mytvb.feature.settings
 
+import android.content.res.Configuration
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.mytvb.R
@@ -43,6 +45,12 @@ class LanLogFragment : BaseFragment<FragmentLanLogBinding>() {
     }
 
     private fun startServer() {
+        // 生成二维码后再显示白底卡片，离线时将空间留给连接提示。
+        val tv = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (tv) {
+            binding.imageQrCode.visibility = View.GONE
+            binding.tvLogState.visibility = View.GONE
+        }
         val lanLogServer = LanLogServer(requireContext().applicationContext)
         if (!lanLogServer.start()) {
             binding.tvUrl.setText(R.string.lan_log_server_failed)
@@ -62,7 +70,9 @@ class LanLogFragment : BaseFragment<FragmentLanLogBinding>() {
         QrCodeUtils.generate(url)?.let { bitmap ->
             binding.imageQrCode.scaleType = ImageView.ScaleType.FIT_CENTER
             binding.imageQrCode.setImageBitmap(bitmap)
+            if (tv) binding.imageQrCode.visibility = View.VISIBLE
         }
+        if (tv) binding.tvLogState.visibility = View.VISIBLE
         binding.tvLogState.setText(
             if (AppLog.isEnabled) R.string.lan_log_recording_on else R.string.lan_log_recording_off
         )

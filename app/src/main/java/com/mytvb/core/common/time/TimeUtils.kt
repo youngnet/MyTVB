@@ -6,145 +6,94 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 object TimeUtils {
 
-    private val historyTimeFormat = SimpleDateFormat("HH:mm", Locale.CHINA)
-    private val historyMonthDayFormat = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
-    private val historyYearFormat = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-    private val publishMonthDayFormat = SimpleDateFormat("MM-dd", Locale.CHINA)
-    private val publishYearFormat = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+    // 格式器和日历会在使用时修改内部状态。按线程复用，系统时区或语言变化后再重建。
+    private val localFormats = ThreadLocal<Formats>()
 
-    private val fullFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+    private class Formats(val zone: TimeZone, val locale: Locale) {
+        private fun formatter(pattern: String, language: Locale = Locale.CHINA) =
+            SimpleDateFormat(pattern, language).apply { timeZone = zone }
 
-    fun formatTime(timestamp: Long): String {
-        return if (timestamp > 0) {
-            fullFormat.format(Date(timestamp * 1000))
-        } else {
-            ""
+        val clock = formatter("HH:mm")
+        val monthDayTime = formatter("MM-dd HH:mm")
+        val monthDay = formatter("MM-dd")
+        val date = formatter("yyyy-MM-dd")
+        val full = formatter("yyyy-MM-dd HH:mm", locale)
+        private val calendar = Calendar.getInstance(zone, Locale.CHINA)
+
+        fun year(ms: Long): Int {
+            calendar.timeInMillis = ms
+            return calendar.get(Calendar.YEAR)
         }
+
+        // 分别用两个时刻的本地偏移量。跨年和夏令时切换时，相邻自然日仍只差一天。
+        fun day(ms: Long) = (ms + zone.getOffset(ms)).floorDiv(86_400_000L)
     }
 
-    fun formatRelativeTime(timestamp: Long): String {
-        if (timestamp <= 0) {
-            return ""
-        }
-        val now = System.currentTimeMillis() / 1000
+    private fun formats(): Formats {
+        val zone = TimeZone.getDefault()
+        val locale = Locale.getDefault()
+        val current = localFormats.get()
+        if (current != null && current.zone == zone && current.locale == locale) return current
+        return Formats(zone, locale).also(localFormats::set)
+    }
+
+    fun formatTime(timestamp: Long): String =
+        if (timestamp > 0) formats().full.format(Date(timestamp * 1000)) else ""
+
+    fun formatPubDate(timestamp: Long): String =
+        if (timestamp > 0) formats().date.format(Date(timestamp * 1000)) else ""
+
+    fun formatRelativeTime(timestamp: Long): String =
+        relativeTime(timestamp, System.currentTimeMillis() / 1000, null)
+
+    fun formatRelativeTime(context: Context, timestamp: Long): String =
+        relativeTime(timestamp, System.currentTimeMillis() / 1000, context)
+
+    internal fun relativeTime(timestamp: Long, now: Long, context: Context?): String {
+        if (timestamp <= 0) return ""
         val diff = now - timestamp
-        if (diff < 0) {
-            return publishMonthDayFormat.format(Date(timestamp * 1000))
-        }
-
         return when {
-            diff < 60 -> "刚刚"
-            diff < 3600 -> "${diff / 60}分钟前"
-            diff < 86400 -> "${diff / 3600}小时前"
-            diff < 86400 * 4 -> "${diff / 86400}天前"
+            diff < 0 -> formats().monthDay.format(Date(timestamp * 1000))
+            diff < 60 -> context?.getString(R.string.core_time_just_now) ?: "刚刚"
+            diff < 3600 -> context?.getString(R.string.core_time_minutes_ago_format, diff / 60)
+                ?: "${diff / 60}分钟前"
+            diff < 86400 -> context?.getString(R.string.core_time_hours_ago_format, diff / 3600)
+                ?: "${diff / 3600}小时前"
+            diff < 86400 * 4 -> context?.getString(R.string.core_time_days_ago_format, diff / 86400)
+                ?: "${diff / 86400}天前"
             else -> {
-                val targetDate = Date(timestamp * 1000)
-                if (isSameYear(targetDate, Date(now * 1000))) {
-                    publishMonthDayFormat.format(targetDate)
-                } else {
-                    publishYearFormat.format(targetDate)
-                }
+                val target = Date(timestamp * 1000)
+                val f = formats()
+                if (f.year(target.time) == f.year(now * 1000)) f.monthDay.format(target)
+                else f.date.format(target)
             }
         }
     }
 
-    fun formatPubDate(timestamp: Long): String {
-        return if (timestamp > 0) {
-            publishYearFormat.format(Date(timestamp * 1000))
-        } else {
-            ""
-        }
-    }
+    fun formatHistoryViewTime(timestamp: Long): String =
+        historyTime(timestamp, System.currentTimeMillis(), null)
 
-    /** 多语言版本的 [formatRelativeTime]。 */
-    fun formatRelativeTime(context: Context, timestamp: Long): String {
-        if (timestamp <= 0) {
-            return ""
-        }
-        val now = System.currentTimeMillis() / 1000
-        val diff = now - timestamp
-        if (diff < 0) {
-            return publishMonthDayFormat.format(Date(timestamp * 1000))
-        }
+    fun formatHistoryViewTime(context: Context, timestamp: Long): String =
+        historyTime(timestamp, System.currentTimeMillis(), context)
 
-        return when {
-            diff < 60 -> context.getString(R.string.core_time_just_now)
-            diff < 3600 -> context.getString(R.string.core_time_minutes_ago_format, diff / 60)
-            diff < 86400 -> context.getString(R.string.core_time_hours_ago_format, diff / 3600)
-            diff < 86400 * 4 -> context.getString(R.string.core_time_days_ago_format, diff / 86400)
-            else -> {
-                val targetDate = Date(timestamp * 1000)
-                if (isSameYear(targetDate, Date(now * 1000))) {
-                    publishMonthDayFormat.format(targetDate)
-                } else {
-                    publishYearFormat.format(targetDate)
-                }
-            }
+    internal fun historyTime(timestamp: Long, nowMs: Long, context: Context?): String {
+        if (timestamp <= 0L) return ""
+        val target = Date(timestamp * 1000)
+        val f = formats()
+        val days = f.day(nowMs) - f.day(target.time)
+        if (days !in 0L..2L) {
+            return if (f.year(target.time) == f.year(nowMs)) f.monthDayTime.format(target)
+            else f.date.format(target)
         }
-    }
-
-    fun formatHistoryViewTime(timestamp: Long): String {
-        if (timestamp <= 0L) {
-            return ""
+        val time = f.clock.format(target)
+        return when (days) {
+            0L -> context?.getString(R.string.core_time_today_time_format, time) ?: "今天 $time"
+            1L -> context?.getString(R.string.core_time_yesterday_time_format, time) ?: "昨天 $time"
+            else -> context?.getString(R.string.core_time_day_before_time_format, time) ?: "前天 $time"
         }
-        val targetDate = Date(timestamp * 1000)
-        val nowDate = Date()
-        val diffDays = calendarDayDiff(targetDate, nowDate)
-        return when (diffDays) {
-            0L -> "今天 ${historyTimeFormat.format(targetDate)}"
-            1L -> "昨天 ${historyTimeFormat.format(targetDate)}"
-            2L -> "前天 ${historyTimeFormat.format(targetDate)}"
-            else -> {
-                if (isSameYear(targetDate, nowDate)) {
-                    historyMonthDayFormat.format(targetDate)
-                } else {
-                    historyYearFormat.format(targetDate)
-                }
-            }
-        }
-    }
-
-    /** 多语言版本的 [formatHistoryViewTime]。 */
-    fun formatHistoryViewTime(context: Context, timestamp: Long): String {
-        if (timestamp <= 0L) {
-            return ""
-        }
-        val targetDate = Date(timestamp * 1000)
-        val nowDate = Date()
-        val diffDays = calendarDayDiff(targetDate, nowDate)
-        return when (diffDays) {
-            0L -> context.getString(R.string.core_time_today_time_format, historyTimeFormat.format(targetDate))
-            1L -> context.getString(R.string.core_time_yesterday_time_format, historyTimeFormat.format(targetDate))
-            2L -> context.getString(R.string.core_time_day_before_time_format, historyTimeFormat.format(targetDate))
-            else -> {
-                if (isSameYear(targetDate, nowDate)) {
-                    historyMonthDayFormat.format(targetDate)
-                } else {
-                    historyYearFormat.format(targetDate)
-                }
-            }
-        }
-    }
-
-    /**
-     * 本地日历日差（to 相对 from 的日历日期差，天数按自然日）。issue#159：
-     * 历史「今天/昨天/前天」按 24 小时整除会把昨晚播今天看（差值<24h）判成"今天"，
-     * 整体晚一天；改按日历日期差后与官方语义一致。
-     */
-    private fun calendarDayDiff(from: Date, to: Date): Long {
-        val a = Calendar.getInstance().apply { time = from }
-        val b = Calendar.getInstance().apply { time = to }
-        val aDay = a.get(Calendar.ERA) * 10_000_000L + a.get(Calendar.YEAR) * 10_000L + a.get(Calendar.DAY_OF_YEAR)
-        val bDay = b.get(Calendar.ERA) * 10_000_000L + b.get(Calendar.YEAR) * 10_000L + b.get(Calendar.DAY_OF_YEAR)
-        return bDay - aDay
-    }
-
-    private fun isSameYear(first: Date, second: Date): Boolean {
-        val firstCalendar = Calendar.getInstance().apply { time = first }
-        val secondCalendar = Calendar.getInstance().apply { time = second }
-        return firstCalendar.get(Calendar.YEAR) == secondCalendar.get(Calendar.YEAR)
     }
 }

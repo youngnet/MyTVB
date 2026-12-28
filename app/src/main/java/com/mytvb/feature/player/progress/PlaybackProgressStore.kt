@@ -2,143 +2,215 @@ package com.mytvb.feature.player.progress
 
 import android.content.Context
 import android.content.SharedPreferences
-import java.util.concurrent.ConcurrentHashMap
+import com.mytvb.core.common.log.DeviceProfile
+import com.mytvb.network.NetworkManager
+import com.mytvb.network.session.RequestSessionScope
+import com.mytvb.network.session.SessionState
 
 /**
- * 播放进度本地双 key 存储：
- * - `"bvid#cid"` 精确键：播放器内按分 P 区分，续播读取优先；
- * - `"bvid"` 兜底键：UP 空间等拿不到 cid 的入口显示进度用。
- *
- * 写入/删除成对维护；超过 95% 视为看完在 save 路径直接双 key 清除，
- * 读取侧无需再特判"看完"。调用方集中在主线程（播放心跳 tick / 列表装配）。
+ * 每个账号和访客各有一份有界记录。bvid#cid 只用于精确续播，bvid 只给无分 P 的卡片展示。
+ * 读写和切换账号共用一把锁，避免一次保存的精确进度、列表进度和最后分 P 分属不同账号。
  */
 object PlaybackProgressStore {
-
-    private const val PREFS_NAME = "video_progress"
     private const val MIN_PROGRESS_TO_SAVE_MS = 5_000L
     private const val MAX_PERCENT_TO_RESTORE = 0.95f
-    // 每视频最多 2 个 key，4096 条可覆盖极长观看历史
-    private const val MAX_CACHED_ENTRIES = 4096
-    // bvid → 最后观看分P cid；与进度 key 同库不同前缀，避免和 "bvid" / "bvid#cid" 冲突
-    private const val LAST_PAGE_KEY_PREFIX = "last_page:"
+    private const val MAX_ENTRIES_PER_KIND = 4096
+    private const val LAST_PAGE = "last_page:"
+    private const val GUEST = 0L
 
-    private data class ProgressEntry(val positionMs: Long, val savedAtMs: Long)
+    private var currentOwner: () -> Long? = { null }
+    private var open: ((Long) -> SharedPreferences)? = null
+    private var loadedOwner: Long? = null
+    private var loaded: Records? = null
 
-    private var prefs: SharedPreferences? = null
-    private val memoryCache = ConcurrentHashMap<String, ProgressEntry>()
-    private val lastPageCache = ConcurrentHashMap<String, Long>()
-
-    /** Application 启动时同步装载（文件小、毫秒级），未 init 时读写均安全 no-op。 */
+    /** 在登录状态恢复后配置。旧 video_progress 未标记归属，不自动分配给首次登录的账号。 */
     fun init(context: Context) {
-        if (prefs != null) return
-        attach(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+        val app = context.applicationContext
+        var state: SessionState? = null
+        var generation = -1L
+        var validUntil = 0L
+        var owner: Long? = null
+        configure(currentOwner = {
+            // 列表装配时可能连续查询几十次，只有登录、资料变化或过期才查 Cookie。
+            val latest = NetworkManager.currentSessionState()
+            val version = RequestSessionScope.observedGeneration
+            if (latest !== state || generation != version || System.currentTimeMillis() >= validUntil) {
+                state = latest
+                generation = version
+                val cookie = NetworkManager.getCookieManager().getCookie("SESSDATA")
+                validUntil = cookie?.expiresAt ?: Long.MAX_VALUE
+                owner = resolveOwner(
+                    latest,
+                    hasSession = cookie != null,
+                    mid = NetworkManager.currentMid(),
+                    hasAppToken = cookie == null && NetworkManager.getAppAccessToken().isNotBlank()
+                )
+            }
+            owner
+        }) { mid ->
+            val profile = if (mid == GUEST) "guest" else mid.toString()
+            app.getSharedPreferences("video_progress_v2_$profile", Context.MODE_PRIVATE)
+        }
+    }
+
+    internal fun resolveOwner(state: SessionState, hasSession: Boolean, mid: Long?, hasAppToken: Boolean): Long? =
+        when {
+            !hasSession -> GUEST.takeIf { state == SessionState.LoggedOut && !hasAppToken }
+            state == SessionState.LoggedOut || mid == null || mid <= 0L -> null
+            state is SessionState.LoggedIn && state.info.mid != mid -> null
+            else -> mid
+        }
+
+    @Synchronized
+    internal fun configure(currentOwner: () -> Long?, open: (Long) -> SharedPreferences) {
+        this.currentOwner = currentOwner
+        this.open = open
+        loadedOwner = null
+        loaded = null
     }
 
     internal fun attach(sharedPreferences: SharedPreferences) {
-        prefs = sharedPreferences
-        memoryCache.clear()
-        lastPageCache.clear()
-        // savedAtMs 只用于淘汰排序不落盘；装载顺序即写入顺序
-        var loadOrder = 0L
-        sharedPreferences.all.forEach { (key, value) ->
-            val stored = (value as? Long) ?: return@forEach
-            if (key.startsWith(LAST_PAGE_KEY_PREFIX)) {
-                lastPageCache[key.removePrefix(LAST_PAGE_KEY_PREFIX)] = stored
-            } else {
-                memoryCache[key] = ProgressEntry(stored, loadOrder++)
-            }
-        }
+        configure({ GUEST }) { sharedPreferences }
+        preload()
     }
 
-    fun savePosition(bvid: String, cid: Long, positionMs: Long, durationMs: Long) {
-        if (bvid.isBlank()) return
-        // 「上次观看的分P」即使只看了几秒也要记：它是稿件级入口（首页卡片/详情页大封面）
-        // 续播时定位 P 的唯一依据，不能挂在 5 秒进度门槛后面（issue#190 3-3）。
-        rememberWatchedPage(bvid, cid)
-        if (positionMs < MIN_PROGRESS_TO_SAVE_MS) return
-        if (durationMs > 0 && positionMs.toFloat() / durationMs.toFloat() > MAX_PERCENT_TO_RESTORE) {
-            // 视为看完：双 key 一起清除，卡片不再显示、续播归零
-            clearPosition(bvid, cid)
-            return
-        }
-        val now = System.currentTimeMillis()
-        val exactKey = exactKey(bvid, cid)
-        val fallbackKey = bvid
-        if (cid > 0) {
-            memoryCache[exactKey] = ProgressEntry(positionMs, now)
-            memoryCache[fallbackKey] = ProgressEntry(positionMs, now)
-        } else {
-            memoryCache[fallbackKey] = ProgressEntry(positionMs, now)
-        }
-        evictOldestIfNeeded()
-        val editor = prefs?.edit() ?: return
-        editor.putLong(fallbackKey, positionMs)
-        if (cid > 0) editor.putLong(exactKey, positionMs)
-        editor.apply()
+    @Synchronized
+    internal fun preload() {
+        records()
     }
 
-    /**
-     * cid>0 时只查精确键，miss 即无进度返回 0；cid=0（UP 空间等拿不到 cid 的入口）用 bvid 兜底键。
-     * 精确键 miss 不得回落兜底键：多P稿件所有分P共用 bvid，savePath 会把最后观看分P的进度
-     * 写进兜底键，回落会把旧分P进度串给从未看过的分P（issue#112：切集起播跳到上一集位置）。
-     */
+    private fun records(): Records? {
+        val owner = currentOwner()
+        if (owner != loadedOwner) {
+            val records = owner?.let { open?.invoke(it)?.let(::Records) }
+            if (owner != currentOwner()) return null
+            loaded = records
+            loadedOwner = owner
+        }
+        return loaded
+    }
+
+    @Synchronized
     fun getPosition(bvid: String, cid: Long = 0L): Long {
         if (bvid.isBlank()) return 0L
-        if (cid > 0) {
-            return memoryCache[exactKey(bvid, cid)]?.positionMs ?: 0L
-        }
-        return memoryCache[bvid]?.positionMs ?: 0L
+        // 精确键 miss 时绝不能回退到稿件键，否则未看过的分 P 会继承上一 P 的进度。
+        val key = if (cid > 0L) "$bvid#$cid" else bvid
+        return records()?.positions?.get(key) ?: 0L
     }
 
-    /**
-     * 该稿件最后观看的分P cid（多P稿件所有分P共用 bvid）。
-     * 供稿件级入口（首页卡片、详情页顶部播放）在没带明确分P cid 时定位续播分P；
-     * 明确点选某一 P 的入口不要调用它覆盖用户意图。
-     */
+    @Synchronized
     fun getLastWatchedCid(bvid: String): Long =
-        if (bvid.isBlank()) 0L else lastPageCache[bvid] ?: 0L
+        if (bvid.isBlank()) 0L else records()?.pages?.get(LAST_PAGE + bvid) ?: 0L
 
-    /** 记录该稿件最后观看的分P（不要求达到进度落盘门槛）。 */
+    @Synchronized
     fun rememberWatchedPage(bvid: String, cid: Long) {
+        if (bvid.isBlank() || cid <= 0L) return
+        records()?.edit { remember(bvid, cid) }
+    }
+
+    @Synchronized
+    fun savePosition(bvid: String, cid: Long, positionMs: Long, durationMs: Long) {
         if (bvid.isBlank()) return
-        rememberLastPage(bvid, cid)
+        records()?.edit {
+            // 短暂观看也要记下分 P，但未满 5 秒不覆盖以前保存的进度。
+            if (cid > 0L) remember(bvid, cid)
+            if (positionMs < MIN_PROGRESS_TO_SAVE_MS) return@edit
+            if (durationMs > 0 && positionMs.toFloat() / durationMs > MAX_PERCENT_TO_RESTORE) {
+                clear(bvid, cid)
+                return@edit
+            }
+            if (cid > 0L) put(positions, "$bvid#$cid", positionMs)
+            put(positions, bvid, positionMs)
+        }
     }
 
-    private fun rememberLastPage(bvid: String, cid: Long) {
-        if (cid <= 0L) return
-        val previous = lastPageCache.put(bvid, cid)
-        if (previous == cid) return
-        prefs?.edit()?.putLong(LAST_PAGE_KEY_PREFIX + bvid, cid)?.apply()
-    }
-
+    @Synchronized
     fun clearPosition(bvid: String, cid: Long = 0L) {
-        memoryCache.remove(bvid)
-        val editor = prefs?.edit() ?: run {
-            return
-        }
-        editor.remove(bvid)
-        if (cid > 0) {
-            memoryCache.remove(exactKey(bvid, cid))
-            editor.remove(exactKey(bvid, cid))
-        }
-        editor.apply()
+        if (bvid.isBlank()) return
+        records()?.edit { clear(bvid, cid) }
     }
 
-    /** 超上限时按写入时间淘汰最旧条目（读不刷新时间戳，非严格 LRU）。 */
-    private fun evictOldestIfNeeded() {
-        val overflow = memoryCache.size - MAX_CACHED_ENTRIES
-        if (overflow <= 0) return
-        val evictKeys = memoryCache.entries
-            .sortedBy { it.value.savedAtMs }
-            .take(overflow)
-            .map { it.key }
-        val editor = prefs?.edit()
-        evictKeys.forEach { key ->
-            memoryCache.remove(key)
-            editor?.remove(key)
-        }
-        editor?.apply()
-    }
+    private class Records(private val prefs: SharedPreferences) {
+        val positions = LinkedHashMap<String, Long>()
+        val pages = LinkedHashMap<String, Long>()
+        private var mostRecentPage: String? = null
+        private var order = 0L
+        private var pending: SharedPreferences.Editor? = null
 
-    private fun exactKey(bvid: String, cid: Long): String = "$bvid#$cid"
+        private data class Entry(val key: String, val order: Long, val value: Long)
+
+        init {
+            // SharedPreferences.all 没有遍历顺序保证。序号随值一起写入，无额外索引键；
+            // 仅装载时恢复顺序，之后每次溢出只移除链表首项。
+            val entries = prefs.all.mapNotNull { (key, raw) ->
+                val seq = if (raw is String) raw.substringBefore(':').toLongOrNull() else 0L
+                val value = when (raw) {
+                    is String -> raw.substringAfter(':', "").toLongOrNull()
+                    is Long -> raw
+                    else -> null
+                }
+                if (seq == null || seq < 0L || value == null || value <= 0L ||
+                    key.isBlank() || key == LAST_PAGE) {
+                    editor().remove(key)
+                    null
+                } else Entry(key, seq, value)
+            }.sortedBy { it.order }
+            for (entry in entries) {
+                order = entry.order
+                val target = if (entry.key.startsWith(LAST_PAGE)) pages else positions
+                target[entry.key] = entry.value
+                trim(target)
+            }
+            mostRecentPage = pages.keys.lastOrNull()
+            if (pending != null) {
+                DeviceProfile.requested(DeviceProfile.Source.PROGRESS, DeviceProfile.Write.REMOVE)
+                flush(DeviceProfile.Write.REMOVE)
+            }
+        }
+
+        private fun editor() = pending ?: prefs.edit().also { pending = it }
+
+        inline fun edit(change: Records.() -> Unit) {
+            DeviceProfile.requested(DeviceProfile.Source.PROGRESS, DeviceProfile.Write.STRING)
+            change()
+            flush(DeviceProfile.Write.STRING)
+        }
+
+        fun flush(type: DeviceProfile.Write) {
+            val editor = pending
+            pending = null
+            DeviceProfile.measureWrite(type, DeviceProfile.Source.PROGRESS) {
+                if (editor == null) null else {
+                    editor.apply()
+                    true
+                }
+            }
+        }
+
+        fun remember(bvid: String, cid: Long) {
+            val key = LAST_PAGE + bvid
+            put(pages, key, cid, refresh = mostRecentPage != key)
+            mostRecentPage = key
+        }
+
+        fun clear(bvid: String, cid: Long) {
+            if (positions.remove(bvid) != null) editor().remove(bvid)
+            if (cid > 0L && positions.remove("$bvid#$cid") != null) editor().remove("$bvid#$cid")
+        }
+
+        fun put(target: LinkedHashMap<String, Long>, key: String, value: Long, refresh: Boolean = false) {
+            if (!refresh && target[key] == value) return
+            target.remove(key)
+            target[key] = value
+            editor().putString(key, "${++order}:$value")
+            trim(target)
+        }
+
+        private fun trim(target: LinkedHashMap<String, Long>) {
+            if (target.size <= MAX_ENTRIES_PER_KIND) return
+            val oldest = target.keys.first()
+            target.remove(oldest)
+            editor().remove(oldest)
+        }
+    }
 }

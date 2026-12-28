@@ -12,6 +12,8 @@ import androidx.media3.common.util.UnstableApi
 import com.mytvb.R
 import com.mytvb.core.common.ext.toast
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.core.startup.StartupSample
+import com.mytvb.core.startup.StartupSample.Step
 import com.mytvb.core.common.log.PagePerfLogger
 import com.mytvb.core.navigation.VideoRouteNavigator
 import com.mytvb.core.ui.base.BaseListFragment
@@ -33,7 +35,7 @@ import org.koin.android.ext.android.inject
 abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, MainActivity.OnVideoBlockedListener {
 
     protected abstract val feedViewModel: VideoFeedViewModel
-    protected abstract val secondaryTabPosition: Int
+    protected abstract val homeLabel: Int
     protected open val dispatchHomeContentReady: Boolean = false
     protected open val toastNonEmptyError: Boolean = false
     protected open val deferInitialLoadUntilFirstDraw: Boolean = false
@@ -44,8 +46,8 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
     private var lastErrorMessage: String? = null
     private var pendingScrollToTopAfterRefresh = false
     private var initialLoadStarted = false
-    private var initialLoadAfterFirstDrawArmed = false
-    private var contentReadyDispatchScheduled = false
+    private var firstDrawLoad: InitialFeedLoad? = null
+    private var feedGeneration = 0L
     private var contentReadyDispatched = false
     private var latestOpenStartMs = 0L
     private var focusWarmupRunnable: Runnable? = null
@@ -102,9 +104,36 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
         feedViewModel.refresh()
     }
 
+    /** 换号时同时终止待追加的首屏、后台差量更新和等待滚动停止的旧列表。 */
+    protected fun resetAccountFeed() {
+        feedGeneration++
+        recyclerView?.let { FirstScreenRenderer.cancel(it, javaClass.simpleName, "account_changed") }
+        pendingScrollToTopAfterRefresh = false
+        initialLoadStarted = false
+        isLoading = false
+        currentPage = 1
+        hasMore = true
+        clearTvFocusAnchorForUserRefresh()
+        adapter?.let { list ->
+            val count = list.itemCount
+            list.clear()
+            if (count > 0) list.notifyItemRangeRemoved(0, count)
+        }
+        if (isCurrentHomePage() && firstDrawLoad == null) {
+            startInitialLoad(showLoading = showInitialLoadingIndicator, reason = "account_changed")
+        }
+    }
+
     override fun initView() {
         super.initView()
         adapter?.setShowLoadMore(false)
+        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            recyclerView?.apply {
+                val inset = (resources.displayMetrics.widthPixels / 20 -
+                    resources.getDimensionPixelSize(com.mytvb.R.dimen.px15)).coerceAtLeast(0)
+                setPadding(inset, paddingTop, inset, paddingBottom)
+            }
+        }
     }
 
     override fun initData() {
@@ -127,48 +156,29 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
     }
 
     private fun scheduleInitialLoadAfterFirstDraw() {
-        if (initialLoadStarted || initialLoadAfterFirstDrawArmed) return
+        if (initialLoadStarted || firstDrawLoad != null) return
         val root = view ?: rootView ?: return startInitialLoad(showLoading = true, reason = "no_root")
         val className = this::class.java.simpleName
         val scheduledAtMs = SystemClock.elapsedRealtime()
-        initialLoadAfterFirstDrawArmed = true
         AppLog.i("STARTUP", "$className.initialLoad deferUntilFirstDraw armed")
-
-        var fired = false
-        lateinit var listener: ViewTreeObserver.OnPreDrawListener
-
-        fun fire(reason: String) {
-            if (fired) return
-            fired = true
-            if (root.viewTreeObserver.isAlive) {
-                root.viewTreeObserver.removeOnPreDrawListener(listener)
-            }
-            root.post {
-                if (!isAdded || view == null) return@post
-                AppLog.i(
-                    "STARTUP",
-                    "$className.initialLoad afterFirstDraw reason=$reason wait=${SystemClock.elapsedRealtime() - scheduledAtMs}ms"
-                )
-                startInitialLoad(showLoading = true, reason = reason)
-            }
+        firstDrawLoad = InitialFeedLoad(root) { reason ->
+            firstDrawLoad = null
+            if (!isAdded || view !== root || !isCurrentHomePage()) return@InitialFeedLoad
+            AppLog.i(
+                "STARTUP",
+                "$className.initialLoad afterFirstDraw reason=$reason wait=${SystemClock.elapsedRealtime() - scheduledAtMs}ms"
+            )
+            startInitialLoad(showLoading = true, reason = reason)
         }
-
-        listener = ViewTreeObserver.OnPreDrawListener {
-            fire("first_pre_draw")
-            true
-        }
-        root.viewTreeObserver.addOnPreDrawListener(listener)
-        root.postDelayed({ fire("fallback") }, 700L)
     }
 
     private fun startInitialLoad(showLoading: Boolean, reason: String) {
-        if (initialLoadStarted) return
+        if (initialLoadStarted && feedViewModel.hasLoadedInitial) return
         // recreate/重建后 Fragment 实例是新的，但 ViewModel 保留：hasLoadedInitial=true 会让
         // 下面的 loadInitial() 变成 no-op——不发请求、不来新 state，先亮的转圈永远没人关掉
         // （表现：设置页 recreate 后回到首页一直转圈）。此时直接用现有 state 渲染即可。
         if (feedViewModel.hasLoadedInitial) {
             initialLoadStarted = true
-            initialLoadAfterFirstDrawArmed = false
             AppLog.i(
                 "STARTUP",
                 "${this::class.java.simpleName}.initialLoad skip reason=$reason (viewModel retained)"
@@ -177,7 +187,6 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
             return
         }
         initialLoadStarted = true
-        initialLoadAfterFirstDrawArmed = false
         val t0 = SystemClock.elapsedRealtime()
         if (showLoading) {
             showLoading(true)
@@ -190,7 +199,8 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
     }
 
     override fun onTabSelected() {
-        if (!isAdded || view == null || isLoading || initialLoadStarted || initialLoadAfterFirstDrawArmed) {
+        if (!isAdded || view == null || isLoading || firstDrawLoad != null ||
+            (initialLoadStarted && feedViewModel.hasLoadedInitial)) {
             return
         }
         if ((adapter?.contentCount() ?: 0) == 0) {
@@ -226,7 +236,7 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
 
                         is MainNavigationViewModel.Event.SecondaryTabReselected -> {
                             if (event.host == MainNavigationViewModel.SecondaryTabHost.HOME &&
-                                event.position == secondaryTabPosition &&
+                                event.position == currentHomePageIndex() && isCurrentHomePage() &&
                                 !isLoading
                             ) {
                                 refresh()
@@ -303,6 +313,7 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
         // 数据/错误就绪后必须收掉转圈（幂等）：recreate 重建路径可能已经亮过 loading
         showLoading(false)
         state.errorMessage?.let { message ->
+            if (dispatchHomeContentReady) StartupSample.current?.mark(Step.FAILED)
             isLoading = false
             setRefreshing(false)
             if ((adapter?.contentCount() ?: 0) == 0) {
@@ -338,8 +349,9 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
             !pendingScrollToTopAfterRefresh &&
             !isRecyclerIdle()
         if (shouldDeferApply) {
+            val generation = feedGeneration
             runWhenRecyclerIdle {
-                if (!isAdded || view == null) {
+                if (!isAdded || view == null || generation != feedGeneration) {
                     return@runWhenRecyclerIdle
                 }
                 applyReplacedVideosNow(videos)
@@ -369,6 +381,7 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
             AppLog.i("STARTUP", "T8 applyReplacedVideosNow first_screen count=${videos.size} elapsed=${SystemClock.elapsedRealtime() - t0}ms")
             return
         }
+        recyclerView?.let { FirstScreenRenderer.cancel(it, javaClass.simpleName, "replace") }
         setAdapterData(
             videos,
             preserveScrollOffset = shouldPreserveScroll,
@@ -403,6 +416,7 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
             showLoading(false)
             dispatchContentReadyAfterContentShownIfNeeded("replace")
         } else {
+            if (dispatchHomeContentReady) StartupSample.current?.mark(Step.FAILED)
             showEmpty()
         }
         pendingScrollToTopAfterRefresh = false
@@ -462,20 +476,19 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
     private fun dispatchContentReadyIfNeeded() {
         if (dispatchHomeContentReady && !contentReadyDispatched) {
             contentReadyDispatched = true
+            StartupSample.current?.let { sample ->
+                sample.mark(Step.FEED)
+                if (resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                    recyclerView?.let(sample::cardsOnPreDraw)
+                }
+            }
             mainNavigationViewModel.dispatch(MainNavigationViewModel.Event.HomeContentReady)
         }
     }
 
     private fun dispatchContentReadyAfterContentShownIfNeeded(reason: String) {
-        if (!dispatchHomeContentReady || contentReadyDispatched || contentReadyDispatchScheduled) return
-        val className = this::class.java.simpleName
-        val scheduledAtMs = SystemClock.elapsedRealtime()
-        contentReadyDispatchScheduled = true
-        contentReadyDispatchScheduled = false
-        AppLog.i(
-            "STARTUP",
-            "$className.contentReady contentShown reason=$reason wait=${SystemClock.elapsedRealtime() - scheduledAtMs}ms"
-        )
+        if (!dispatchHomeContentReady || contentReadyDispatched) return
+        AppLog.i("STARTUP", "${javaClass.simpleName}.contentReady contentShown reason=$reason")
         dispatchContentReadyIfNeeded()
     }
 
@@ -515,12 +528,12 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
     }
 
     protected fun isCurrentHomePage(): Boolean {
-        return (parentFragment as? HomeFragment)?.isCurrentPage(secondaryTabPosition) != false
+        val home = parentFragment as? HomeFragment ?: return true
+        return home.currentHomeLabel == homeLabel
     }
 
     private fun currentHomePageIndex(): Int {
-        val parent = parentFragment as? HomeFragment ?: return -1
-        return (0..3).firstOrNull { parent.isCurrentPage(it) } ?: -1
+        return (parentFragment as? HomeFragment)?.currentHomePosition ?: -1
     }
 
     private fun onVideoClick(video: VideoModel) {
@@ -556,13 +569,57 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
     }
 
     override fun onDestroyView() {
+        feedGeneration++
+        recyclerView?.let { FirstScreenRenderer.cancel(it, javaClass.simpleName, "destroy") }
         focusWarmupRunnable?.let { runnable ->
             view?.removeCallbacks(runnable)
             rootView?.removeCallbacks(runnable)
         }
         focusWarmupRunnable = null
-        initialLoadAfterFirstDrawArmed = false
-        contentReadyDispatchScheduled = false
+        firstDrawLoad?.cancel()
+        firstDrawLoad = null
         super.onDestroyView()
+    }
+}
+
+/** 首帧和超时只取先到的一次。页面销毁时连已排队、尚未执行的加载也要撤销。 */
+internal class InitialFeedLoad(private val root: View, private val load: (String) -> Unit) :
+    ViewTreeObserver.OnPreDrawListener {
+    private var waiting = true
+    private val fallback = Runnable { fire("fallback") }
+    private var pending: Runnable? = null
+
+    init {
+        root.viewTreeObserver.addOnPreDrawListener(this)
+        root.postDelayed(fallback, 700L)
+    }
+
+    override fun onPreDraw(): Boolean {
+        fire("first_pre_draw")
+        return true
+    }
+
+    private fun fire(reason: String) {
+        if (!waiting) return
+        stopWaiting()
+        val action = Runnable {
+            if (pending == null) return@Runnable
+            pending = null
+            load(reason)
+        }
+        pending = action
+        root.post(action)
+    }
+
+    private fun stopWaiting() {
+        waiting = false
+        root.removeCallbacks(fallback)
+        root.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+    }
+
+    fun cancel() {
+        if (waiting) stopWaiting()
+        pending?.let(root::removeCallbacks)
+        pending = null
     }
 }

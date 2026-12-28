@@ -89,7 +89,8 @@ class KidCatalogTest {
 
     @Test fun episodeMustMatchTvSeriesAndEpisodeAndArchive() {
         val web = EpisodesDetailModel(seasonId = 38407, episodes = listOf(
-            EpisodeModel(id = 397744, aid = 672333109, cid = 315438318),
+            EpisodeModel(id = 397744, aid = 672333109, cid = 315438318,
+                cover = "episode.jpg", duration = 1451000),
             EpisodeModel(id = 397745, aid = 123, cid = 456),
             EpisodeModel(id = 397746, aid = 789, cid = 789, sectionType = 1)
         ))
@@ -101,6 +102,9 @@ class KidCatalogTest {
         val episode = KidCatalog.episodes(38407, tv, web).single()
         assertEquals(397744L, episode.id)
         assertEquals(315438318L, episode.cid)
+        assertEquals(672333109L, episode.aid)
+        assertEquals("episode.jpg", episode.cover)
+        assertEquals(1451L, episode.seconds)
         assertTrue(runCatching { KidCatalog.episodes(1, tv, web) }.isFailure)
     }
 

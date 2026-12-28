@@ -8,7 +8,7 @@ import org.json.JSONObject
 import org.koin.mp.KoinPlatform
 
 /**
- * 播放控制条按钮自定义排序（issue#144 建议）：控制条 20 个按钮的显示顺序可调。
+ * 播放控制条按钮自定义排序（issue#144 建议）。
  * 存储为 appSettings 单键 JSON：{"v":1,"order":["play","next",...]}，只记录用户显式
  * 排过的相对顺序；未覆盖的按钮按默认顺序补尾，未知 id（版本演进删按钮）忽略，
  * 保证 [resolveOrder] 恒返回全量按钮且不重复。应用点在
@@ -34,7 +34,9 @@ enum class ControlBarButton(val key: String, val viewId: Int, val labelRes: Int)
     SC_SWITCH("sc_switch", R.id.button_sc_switch, R.string.sc_switch),
     MIRROR("mirror", R.id.button_mirror, R.string.screen_mirror),
     LIVE_SETTINGS("live_settings", R.id.button_live_settings, R.string.live_quality),
+    LIVE_LINE("live_line", R.id.button_line, R.string.live_line),
     CLOSE("close", R.id.button_close, R.string.close),
+    VIDEO_QUALITY("video_quality", R.id.button_video_quality, R.string.video_quality),
     ;
 
     companion object {
@@ -70,12 +72,8 @@ object ControlBarOrderStore {
     }
 
     /** 展示/应用顺序：用户排过的在前，其余按默认序补尾（保证全量按钮恒不重不漏）。 */
-    fun resolveOrder(): List<ControlBarButton> {
-        val stored = loadKeys().mapNotNull(ControlBarButton.Companion::fromKey)
-        if (stored.isEmpty()) return ControlBarButton.entries.toList()
-        val remaining = ControlBarButton.entries.filterNot { button -> stored.any { it.key == button.key } }
-        return stored + remaining
-    }
+    fun resolveOrder(tvVod: Boolean = false): List<ControlBarButton> =
+        resolveControlOrder(loadKeys(), tvVod)
 
     fun isCustomized(): Boolean = loadKeys().isNotEmpty()
 

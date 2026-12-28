@@ -117,6 +117,8 @@ class VideoPlayerEpisodeCatalogBuilder(
             // 兜底解析出的 playbackEpId 才是真实集 id（心跳/目录命中都依赖它）。
             epId = epid.takeIf { it > 0L } ?: playbackEpId,
             seasonId = sid.takeIf { it > 0L } ?: fallbackSeasonId,
+            // season/section 与正片列表返回毫秒，播放目录统一用秒。
+            duration = duration.coerceAtLeast(0L) / 1000L,
             source = VideoPlayerViewModel.EpisodeCatalogSource.PGC_EPISODES
         )
     }
@@ -180,6 +182,7 @@ class VideoPlayerEpisodeCatalogBuilder(
             cover = view.pic,
             aid = view.aid,
             bvid = view.bvid,
+            duration = duration,
             archiveTitle = view.title.takeIf { it.isNotBlank() } ?: partTitle,
             pageTitle = partTitle,
             pageNo = pageNo,
@@ -358,6 +361,7 @@ class VideoPlayerEpisodeCatalogBuilder(
             bvid = bvid,
             epId = id,
             seasonId = seasonId,
+            duration = duration.coerceAtLeast(0L) / 1000L,
             source = VideoPlayerViewModel.EpisodeCatalogSource.PGC_EPISODES
         )
     }

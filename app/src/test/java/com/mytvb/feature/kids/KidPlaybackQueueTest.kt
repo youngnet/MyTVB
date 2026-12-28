@@ -1,5 +1,6 @@
 package com.mytvb.feature.kids
 
+import com.mytvb.feature.player.SeasonArchiveGrouping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,6 +16,31 @@ class KidPlaybackQueueTest {
         assertEquals(1, queue.autoNext(0))
         assertNull(queue.autoNext(1))
         assertEquals(episodes, queue.items.map { it.episode })
+    }
+
+    @Test fun episodeTrayUsesVerifiedArtworkAndPreservesEpisodeOrder() {
+        val card = series.copy(cover = "season.jpg")
+        val list = listOf(episodes.first().copy(cover = "first.jpg", seconds = 240), episodes.last())
+        val queue = KidPlaybackQueue.forCard(card, listOf(card, clip), list)
+        val entries = queue.items.map { it.toPickerEntry() }
+        assertEquals(listOf("first.jpg", "season.jpg"), entries.map { it.cover })
+        assertEquals(listOf(240L, 0L), entries.map { it.duration })
+        assertEquals(listOf("第一集", "第二集"), entries.map { it.panelTitle })
+        assertEquals(listOf(11L, 12L), entries.map { it.epId })
+        assertTrue(entries.all { it.bvid.isEmpty() })
+        val groups = SeasonArchiveGrouping.build(entries)
+        assertEquals(listOf(0, 1), groups.map { it.pages.single().globalIndex })
+    }
+
+    @Test fun trayDoesNotExpandPinnedEpisodesOrIncludeHiddenClips() {
+        val first = series.copy(playlistEpisode = 11L)
+        val second = series.copy(playlistEpisode = 12L)
+        val queue = KidPlaybackQueue.forCard(second, listOf(first, second), emptyList())
+        val entries = queue.items.map { it.toPickerEntry() }
+        assertEquals(listOf(11L, 12L), entries.map { it.epId })
+        assertEquals(1, SeasonArchiveGrouping.groupIndexOf(SeasonArchiveGrouping.build(entries), queue.start))
+        assertNull(queue.autoNext(0))
+        assertEquals(60L, KidQueueItem(clip).toPickerEntry().duration)
     }
 
     @Test fun clipsAreManualAndStartAtTheSelectedItem() {

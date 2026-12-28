@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LiveGrid">
+        <item name="android:paddingStart">@dimen/px10</item>
+        <item name="android:paddingEnd">@dimen/px10</item>
+    </style>
+
+    <style name="LivePlaybackError">
+        <item name="android:background">@drawable/transparent_black_bg</item>
+        <item name="android:padding">@dimen/px24</item>
+    </style>
+
+    <style name="TvLiveClock">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/px76</item>
+        <item name="android:layout_gravity">end|top</item>
+        <item name="android:layout_marginTop">@dimen/px52</item>
+        <item name="android:layout_marginEnd">@dimen/px96</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:shadowColor">#AA000000</item>
+        <item name="android:shadowRadius">5</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textSize">@dimen/px32</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TvLiveControl" parent="TvCustomFocus">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/px80</item>
+        <item name="android:paddingStart">@dimen/px28</item>
+        <item name="android:paddingEnd">@dimen/px28</item>
+        <item name="android:paddingTop">@dimen/px14</item>
+        <item name="android:paddingBottom">@dimen/px14</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:background">@drawable/player_vod_round</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:nextFocusUp">@id/button_back</item>
+    </style>
+
+    <style name="TvLiveControlIcon">
+        <item name="android:layout_width">@dimen/px36</item>
+        <item name="android:layout_height">@dimen/px36</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="tint">@color/spotlight_control_tint</item>
+    </style>
+
+    <style name="TvLiveControlText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">@dimen/px12</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/spotlight_control_tint</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="TvLiveRow" parent="TvCustomFocus">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">@dimen/px6</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:minHeight">@dimen/px80</item>
+        <item name="android:paddingStart">@dimen/px20</item>
+        <item name="android:paddingEnd">@dimen/px20</item>
+        <item name="android:paddingTop">@dimen/px12</item>
+        <item name="android:paddingBottom">@dimen/px12</item>
+        <item name="android:background">@drawable/tv_live_row</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:descendantFocusability">blocksDescendants</item>
+    </style>
+
+    <style name="TvLiveRowTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/player_menu_text</item>
+        <item name="android:textSize">@dimen/px30</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="TvLiveColumn">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:descendantFocusability">afterDescendants</item>
+        <item name="android:focusable">true</item>
+        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:overScrollMode">never</item>
+        <item name="android:scrollbars">vertical</item>
+        <item name="android:scrollbarSize">@dimen/px3</item>
+        <item name="android:paddingStart">@dimen/px12</item>
+        <item name="android:paddingEnd">@dimen/px12</item>
+    </style>
+
+    <style name="TvLiveBadge">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/player_vod_round</item>
+        <item name="android:drawableStart">@drawable/tv_live_dot</item>
+        <item name="android:drawablePadding">@dimen/px14</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:maxWidth">@dimen/px560</item>
+        <item name="android:paddingStart">@dimen/px24</item>
+        <item name="android:paddingEnd">@dimen/px24</item>
+        <item name="android:paddingTop">@dimen/px12</item>
+        <item name="android:paddingBottom">@dimen/px12</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

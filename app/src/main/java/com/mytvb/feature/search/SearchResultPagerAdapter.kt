@@ -1,5 +1,6 @@
 package com.mytvb.feature.search
 
+import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -53,6 +54,9 @@ class SearchResultPagerAdapter(
             parent,
             false
         )
+        if (parent.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            binding.textEmpty.setBackgroundResource(R.drawable.tv_section_panel)
+        }
         return ViewHolder(binding)
     }
 

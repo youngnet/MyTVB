@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_profile_scan_hint">開啟嗶哩嗶哩 App 掃描 QR Code，再於手機上確認登入。</string>
+</resources>

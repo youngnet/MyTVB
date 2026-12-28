@@ -1,5 +1,6 @@
 package com.mytvb.ui.adapter
 
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -10,6 +11,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
+import com.mytvb.core.ui.focus.focusListRow
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.feature.marmot.CctvChannelLogo
 import com.mytvb.feature.marmot.domain.MarmotModels.Vod
@@ -74,6 +76,9 @@ class ChannelAdapter(
             ImageLoader.loadStationLogo(holder.channelLogo, logoUrl, transparentPlaceholder, transparentPlaceholder, trimTransparent = true, decodeMaxSide = 320)
         }
         val isPlaying = item.url == currentPlayingUrl
+        if (holder.itemView.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            holder.itemView.isSelected = isPlaying
+        }
         holder.playingMark.visibility = if (isPlaying) View.VISIBLE else View.GONE
         holder.favoriteIcon.visibility = if (item.favorite) View.VISIBLE else View.GONE
         holder.favoriteIcon.setImageResource(
@@ -121,18 +126,7 @@ class ChannelAdapter(
                 // 左键 → 焦点切到左排当前选中分组
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     val groupPos = groupAdapter?.currentSelected ?: 0
-                    if (event.action == KeyEvent.ACTION_DOWN) {
-                        groupRecyclerView?.post {
-                            val rv = groupRecyclerView ?: return@post
-                            val target = rv.layoutManager?.findViewByPosition(groupPos)
-                            if (target != null) {
-                                target.requestFocus()
-                            } else {
-                                rv.smoothScrollToPosition(groupPos)
-                                rv.post { rv.layoutManager?.findViewByPosition(groupPos)?.requestFocus() }
-                            }
-                        }
-                    }
+                    groupRecyclerView?.focusListRow(groupPos)
                     return@setOnKeyListener true
                 }
                 // 右键 → 切换收藏
@@ -166,13 +160,7 @@ class ChannelAdapter(
 
     private fun scrollToPositionAndFocus(itemView: View, pos: Int) {
         val rv = itemView.parent as? RecyclerView ?: return
-        // 环形跳转必须瞬间落位：smoothScrollToPosition 是异步长滚动，post 执行时目标 view
-        // 还没 layout（findViewByPosition=null）焦点落空，原焦点项随后被滚动带出屏幕回收，
-        // 系统 focusSearch 在滚动中途的可见项里乱搜，焦点漂到列表中间（issue#165）。
-        // scrollToPosition 单帧完成 layout，post 时目标 view 已就位，requestFocus 稳定命中
-        // （同 showChannelMenu 打开浮层定位当前频道的形态）。
-        rv.scrollToPosition(pos)
-        rv.post { rv.layoutManager?.findViewByPosition(pos)?.requestFocus() }
+        rv.focusListRow(pos)
     }
 
     companion object {

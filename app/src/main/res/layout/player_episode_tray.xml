@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/player_episode_shade"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:clickable="true"
+    android:focusable="false"
+    android:paddingTop="@dimen/px113"
+    android:paddingBottom="@dimen/px48">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/px85"
+        android:paddingEnd="@dimen/px85"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="@dimen/px64"
+            android:layout_height="@dimen/px64"
+            android:layout_marginEnd="@dimen/px16"
+            android:focusable="true"
+            android:padding="@dimen/px16"
+            android:background="@drawable/spotlight_player_button"
+            android:src="@drawable/ic_back"
+            app:tint="@color/spotlight_control_tint"
+            android:contentDescription="@string/back"
+            android:visibility="gone"/>
+
+        <TextView
+            android:id="@+id/heading"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/choose_episode"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/px44"
+            android:textStyle="bold"/>
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px26"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="#E0E6EF"
+            android:textSize="@dimen/px28"/>
+
+        <HorizontalScrollView
+            android:id="@+id/rangeScroll"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/px24"
+            android:scrollbars="none"
+            android:focusable="false"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/ranges"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"/>
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/cards"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/px80"
+        android:paddingEnd="@dimen/px80"
+        android:paddingTop="@dimen/px24"
+        android:paddingBottom="@dimen/px12"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:focusable="false"
+        android:descendantFocusability="afterDescendants"/>
+</LinearLayout>

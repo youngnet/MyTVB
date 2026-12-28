@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SettingManagerPanel">
+        <item name="android:background">@drawable/tv_setting_dialog_panel</item>
+    </style>
+    <style name="SettingManagerTitle" parent="TvSettingDialogTitle">
+        <item name="android:layout_marginStart">@dimen/px48</item>
+        <item name="android:layout_marginTop">@dimen/px32</item>
+        <item name="android:layout_marginEnd">@dimen/px48</item>
+    </style>
+    <style name="SettingManagerDivider">
+        <item name="android:layout_height">@dimen/px1</item>
+        <item name="android:layout_marginStart">@dimen/px40</item>
+        <item name="android:layout_marginEnd">@dimen/px40</item>
+        <item name="android:background">?attr/clockPillStroke</item>
+    </style>
+    <style name="SettingManagerAction" parent="TvSettingDialogAction"/>
+    <!-- 排序弹窗按 selected 标记遥控器光标，系统焦点可能仍停在其他行。 -->
+    <style name="SettingManagerAction.Confirm">
+        <item name="android:background">@drawable/tv_setting_order_button</item>
+        <item name="android:textColor">@color/tv_setting_order_text</item>
+    </style>
+    <style name="SettingManagerAction.Reset" parent="SettingManagerAction.Confirm"/>
+    <style name="HomeTabsHint">
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+    <style name="HomeTabOrderRow">
+        <item name="android:background">@drawable/tv_setting_order_row</item>
+    </style>
+    <style name="ControlOrderRow" parent="HomeTabOrderRow"/>
+    <style name="ShortcutEntryRow">
+        <item name="android:background">@drawable/tv_setting_dialog_row</item>
+    </style>
+    <style name="OrderEntryText">
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/tv_setting_order_text</item>
+    </style>
+    <style name="OrderEntryText.Mark"/>
+    <style name="ShortcutEntryText">
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/tv_setting_dialog_text</item>
+    </style>
+    <style name="ShortcutEntryText.Mark"/>
+</resources>

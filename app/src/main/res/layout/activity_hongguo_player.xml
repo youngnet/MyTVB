@@ -9,225 +9,145 @@
         android:id="@+id/player_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"/>
-    <!-- 顶栏：退出 + 清晰度 + 时钟（组件与观感对齐 B 站 my_player_control_view 顶栏） -->
     <LinearLayout
         android:id="@+id/panel_top"
+        style="@style/TvVodTop"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/hongguo_cover_bottom_shade"
-        android:clipToPadding="false"
-        android:paddingStart="@dimen/px30"
-        android:paddingEnd="@dimen/px30"
-        android:paddingTop="@dimen/px16"
-        android:paddingBottom="@dimen/px16"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:gravity="center_vertical">
+
         <com.mytvb.feature.player.view.PlayerControlButton
             android:id="@+id/button_exit"
-            android:background="@drawable/cell_background"
-            android:padding="@dimen/px18"
-            android:focusable="true"
-            android:clickable="true"
-            android:nextFocusDown="@id/time_bar"
-            android:layout_width="@dimen/px80"
-            android:layout_height="@dimen/px80"
-            android:src="@drawable/ic_back"
-            android:contentDescription="@string/back"/>
-        <View
+            style="@style/TvVodBack"
+            android:nextFocusDown="@id/time_bar" />
+
+        <Space
             android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="@dimen/px1"/>
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/text_quality"
-            android:textSize="@dimen/px22"
-            android:textColor="#FFB28F"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:paddingStart="@dimen/px12"
-            android:paddingEnd="@dimen/px12"
-            android:paddingTop="@dimen/px8"
-            android:paddingBottom="@dimen/px8"
-            android:layout_marginEnd="@dimen/px8"
+            style="@style/TvCustomFocus"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"/>
+            android:layout_height="@dimen/px64"
+            android:layout_marginEnd="@dimen/px20"
+            android:background="@drawable/player_vod_pill"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="@dimen/px20"
+            android:paddingEnd="@dimen/px20"
+            android:textColor="@color/spotlight_control_tint"
+            android:textSize="@dimen/px26"
+            android:textStyle="bold" />
+
         <TextClock
-            android:textSize="@dimen/clockPillTextSize"
-            android:textStyle="bold"
-            android:textColor="@color/white"
             android:id="@+id/text_clock"
-            android:layout_gravity="top"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/clock_pill_on_video"
-            android:paddingStart="@dimen/clockPillPaddingH"
-            android:paddingEnd="@dimen/clockPillPaddingH"
-            android:paddingTop="@dimen/clockPillPaddingV"
-            android:paddingBottom="@dimen/clockPillPaddingV"/>
+            style="@style/TvVodClock" />
     </LinearLayout>
-    <!-- 底栏：标题 + 进度条 + 播放/暂停/快退/快进 + 时间（对齐 B 站 exo_bottom_bar 结构） -->
+
     <LinearLayout
         android:id="@+id/panel_bottom"
-        android:orientation="vertical"
-        android:layout_gravity="bottom"
-        android:background="@drawable/focus_background"
-        android:paddingStart="@dimen/px30"
-        android:paddingEnd="@dimen/px30"
-        android:paddingTop="@dimen/px24"
-        android:paddingBottom="@dimen/px30"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        style="@style/TvVodShade">
+
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/text_title"
-            android:textSize="@dimen/px40"
-            android:textStyle="bold"
-            android:textColor="@color/white"
-            android:ellipsize="marquee"
+            style="@style/TvVodTitle"
             android:singleLine="true"
-            android:shadowColor="@color/black"
-            android:shadowDx="1.5"
-            android:shadowDy="1.3"
-            android:shadowRadius="1.6"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"/>
+            android:ellipsize="marquee" />
+
         <com.mytvb.feature.player.view.DefaultTimeBar
             android:id="@+id/time_bar"
-            android:nextFocusDown="@+id/button_play"
+            style="@style/SpotlightTimeBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/px5"
-            app:bar_height="@dimen/px6"
-            app:played_color="#E6FB7299"
-            app:unplayed_color="#40FFFFFF"
-            app:scrubber_drawable="@drawable/ic_progress_head"
-            app:scrubber_dragged_size="46dp"
-            app:scrubber_focus_peak_size="54dp"
-            app:scrubber_enabled_size="34dp"
-            app:touch_target_height="60dp"/>
+            android:layout_marginTop="@dimen/px20"
+            android:nextFocusUp="@id/button_exit"
+            android:nextFocusDown="@id/button_play"
+            app:touch_target_height="@dimen/px60" />
+
         <LinearLayout
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_position"
+                style="@style/TvVodTime" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_duration"
+                style="@style/TvVodTime" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tv_transport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/px18"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_play"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
-                android:nextFocusUp="@id/time_bar"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
-                android:src="@drawable/ic_play"
-                android:contentDescription="@string/play_pause">
-                <requestFocus/>
+                style="@style/TvVodPlay"
+                android:nextFocusUp="@id/time_bar">
+                <requestFocus />
             </com.mytvb.feature.player.view.PlayerControlButton>
-            <!-- 画质/选集/倍速：各开右侧竖版面板（HongguoRightPanelDialog） -->
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_quality"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
+                style="@style/TvVodButton"
                 android:nextFocusUp="@id/time_bar"
-                android:layout_marginStart="@dimen/px10"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
-                android:src="@drawable/ic_player_setting"
-                android:contentDescription="@string/video_quality"/>
+                android:contentDescription="@string/video_quality" />
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_episodes"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
+                style="@style/TvVodButton"
                 android:nextFocusUp="@id/time_bar"
-                android:layout_marginStart="@dimen/px10"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
-                android:src="@drawable/ic_list"
-                android:contentDescription="@string/choose_episode"/>
+                android:contentDescription="@string/choose_episode" />
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_speed"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
+                style="@style/TvVodButton"
                 android:nextFocusUp="@id/time_bar"
-                android:layout_marginStart="@dimen/px10"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
-                android:src="@drawable/exo_ic_speed"
-                android:contentDescription="@string/playSpeed"/>
-            <!-- 快退/快进按钮已按需求隐藏（遥控左右键与触摸滑动可完成快进快退） -->
+                android:contentDescription="@string/playSpeed" />
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_rewind"
-                android:visibility="gone"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
-                android:nextFocusUp="@id/time_bar"
-                android:layout_marginStart="@dimen/px10"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
+                style="@style/TvVodButton"
                 android:src="@drawable/ic_rewind"
-                android:contentDescription="@string/rewind"/>
+                android:visibility="gone"
+                android:nextFocusUp="@id/time_bar"
+                android:contentDescription="@string/rewind" />
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_fast_forward"
-                android:visibility="gone"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
-                android:nextFocusUp="@id/time_bar"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
+                style="@style/TvVodButton"
                 android:src="@drawable/ic_fast_forward"
-                android:contentDescription="@string/fast_forward"/>
-            <!-- 全屏切换:仅竖屏偏好用户由代码显示,横屏份默认隐藏(竖屏偏好用户横屏全屏态时显示 exit 图标) -->
+                android:visibility="gone"
+                android:nextFocusUp="@id/time_bar"
+                android:contentDescription="@string/fast_forward" />
+
             <com.mytvb.feature.player.view.PlayerControlButton
                 android:id="@+id/button_fullscreen"
-                android:visibility="gone"
-                android:background="@drawable/cell_background"
-                android:padding="@dimen/px32"
-                android:focusable="true"
-                android:clickable="true"
-                android:nextFocusUp="@id/time_bar"
-                android:layout_marginStart="@dimen/px10"
-                android:layout_width="@dimen/px113"
-                android:layout_height="@dimen/px113"
+                style="@style/TvVodButton"
                 android:src="@drawable/ic_fullscreen_enter"
-                android:contentDescription="@string/player_fullscreen_toggle"/>
-            <View
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="@dimen/px1"/>
-            <LinearLayout
-                android:orientation="horizontal"
-                android:paddingStart="@dimen/px10"
-                android:paddingEnd="@dimen/px10"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content">
-                <androidx.appcompat.widget.AppCompatTextView
-                    android:id="@+id/text_position"
-                    android:textSize="@dimen/px35"
-                    android:textColor="@color/exo_white"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"/>
-                <androidx.appcompat.widget.AppCompatTextView
-                    android:textSize="@dimen/px35"
-                    android:textColor="@color/exo_white_opacity_70"
-                    android:text="·"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"/>
-                <androidx.appcompat.widget.AppCompatTextView
-                    android:id="@+id/text_duration"
-                    android:textSize="@dimen/px35"
-                    android:textColor="@color/exo_white_opacity_70"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"/>
-            </LinearLayout>
+                android:visibility="gone"
+                android:nextFocusUp="@id/time_bar"
+                android:contentDescription="@string/player_fullscreen_toggle" />
         </LinearLayout>
     </LinearLayout>
+
     <!-- 切集提示：连播/滑动/选集切集时不弹控制栏，左下角短暂亮出「剧名 · 第N集」告知已换集 -->
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/text_episode_hint"
@@ -241,28 +161,17 @@
         android:shadowDy="1.3"
         android:shadowRadius="1.6"
         android:layout_gravity="bottom|start"
-        android:layout_marginStart="@dimen/px30"
-        android:layout_marginBottom="@dimen/px90"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginBottom="@dimen/px60"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:visibility="gone"/>
+        android:visibility="gone"
+        android:layout_marginEnd="@dimen/px96"/>
     <!-- 常驻时钟：「时间常驻显示」开关打开时，控制栏隐藏期间右上角显示（B站 setAlwaysOnClock 同款） -->
     <TextClock
         android:id="@+id/text_clock_always"
-        android:textSize="@dimen/clockPillTextSize"
-        android:textStyle="bold"
-        android:textColor="@color/white"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="@dimen/px16"
-        android:layout_marginEnd="@dimen/px30"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:background="@drawable/clock_pill_on_video"
-        android:paddingStart="@dimen/clockPillPaddingH"
-        android:paddingEnd="@dimen/clockPillPaddingH"
-        android:paddingTop="@dimen/clockPillPaddingV"
-        android:paddingBottom="@dimen/clockPillPaddingV"
-        android:visibility="gone"/>
+        style="@style/TvLiveClock"
+        android:visibility="gone" />
     <!-- 暂停大图标：暂停+控制栏隐藏时右下角定格提示（尺寸/边距/透明度全套对齐 B 站 image_pause_indicator） -->
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/image_pause_big"
@@ -286,7 +195,12 @@
         android:layout_gravity="center"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:visibility="gone"/>
+        android:visibility="gone"
+        android:background="@drawable/player_menu_surface"
+        android:paddingStart="@dimen/px32"
+        android:paddingEnd="@dimen/px32"
+        android:paddingTop="@dimen/px16"
+        android:paddingBottom="@dimen/px16"/>
     <!-- 缓冲圈：手绘矢量 B 站小电视加载动效（墙钟+VSync 自驱动，不受电视 ROM 动画缩放=0 影响） -->
     <com.mytvb.core.ui.view.BiliLoadingView
         android:id="@+id/progress_buffering"
@@ -302,14 +216,14 @@
         android:textSize="@dimen/px34"
         android:textColor="@color/white"
         android:gravity="center"
-        android:background="@drawable/bg_hongguo_speed_badge"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
+        android:background="@drawable/player_menu_surface"
+        android:paddingStart="@dimen/px24"
+        android:paddingEnd="@dimen/px24"
+        android:paddingTop="@dimen/px12"
+        android:paddingBottom="@dimen/px12"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginEnd="@dimen/px96"
+        android:layout_marginBottom="@dimen/px60"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:visibility="gone"

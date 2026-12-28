@@ -4,22 +4,17 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/backgroundColor">
+    style="@style/ProfilePage">
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/button_back"
-        android:layout_width="@dimen/px100"
-        android:layout_height="@dimen/px100"
-        android:layout_marginStart="@dimen/px20"
-        android:layout_marginTop="@dimen/px25"
-        android:background="@drawable/cell_background"
+        style="@style/ProfileBack"
+        android:contentDescription="@string/back"
         android:clickable="true"
         android:focusable="true"
-        android:padding="@dimen/px30"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@drawable/ic_back"
-        app:tint="?android:attr/textColorPrimary" />
+        app:srcCompat="@drawable/ic_back" />
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_title"
@@ -28,7 +23,7 @@
         android:layout_marginStart="@dimen/px24"
         android:layout_marginEnd="@dimen/px40"
         android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/px40"
+        style="@style/ProfileTitle"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="@id/button_back"
         app:layout_constraintEnd_toEndOf="parent"
@@ -37,6 +32,7 @@
         tools:text="我的关注" />
 
     <androidx.recyclerview.widget.RecyclerView
+        style="@style/ProfileGrid"
         android:id="@+id/recycler_view"
         android:focusable="false"
         android:descendantFocusability="afterDescendants"

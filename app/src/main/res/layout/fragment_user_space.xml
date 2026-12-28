@@ -3,9 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/backgroundColor">
+    style="@style/ProfilePage">
 
     <androidx.recyclerview.widget.RecyclerView
+        style="@style/ProfileGrid.Space"
         android:id="@+id/recyclerViewVideos"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -51,18 +52,13 @@
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/button_back"
-        android:layout_width="@dimen/px100"
-        android:layout_height="@dimen/px100"
-        android:layout_marginStart="@dimen/px20"
-        android:layout_marginTop="@dimen/px25"
-        android:background="@drawable/cell_background"
+        style="@style/ProfileBack.Space"
+        android:contentDescription="@string/back"
         android:clickable="true"
         android:elevation="@dimen/px10"
         android:focusable="true"
-        android:padding="@dimen/px30"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@drawable/ic_back"
-        app:tint="?android:attr/textColorPrimary" />
+        app:srcCompat="@drawable/ic_back" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

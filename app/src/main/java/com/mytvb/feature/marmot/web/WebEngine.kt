@@ -33,7 +33,8 @@ class WebEngine(
     private val onPageLoaded: (url: String) -> Unit,
     private val onShowCustomView: (android.view.View) -> Unit = {},
     private val onHideCustomView: () -> Unit = {},
-    private val onRenderProcessGone: (didCrash: Boolean) -> Boolean = { false }
+    private val onRenderProcessGone: (didCrash: Boolean) -> Boolean = { false },
+    private val onPageCertificateError: (WebEngine) -> Unit = {}
 ) {
     companion object {
         private const val TAG = "WebEngine"
@@ -66,7 +67,18 @@ class WebEngine(
 
     // ==================== 公共操作（系统/X5 共用） ====================
 
+    private var requestedPage: String? = null
+    private fun certificateError(page: String?, failed: String?, code: Int) {
+        val main = isCurrentPageError(requestedPage, page, failed)
+        Log.w(TAG, "ssl_cancel x5=$usingX5 main=$main code=$code")
+        if (main) {
+            requestedPage = null
+            onPageCertificateError(this)
+        }
+    }
+
     fun loadUrl(url: String) {
+        requestedPage = url
         if (usingX5) {
             (view as com.tencent.smtt.sdk.WebView).loadUrl(url)
         } else {
@@ -76,6 +88,7 @@ class WebEngine(
 
     /** 加载自构 HTML（CCTV createLivePlayer 方式用）。系统/X5 共用。 */
     fun loadDataWithBaseURL(baseUrl: String, html: String) {
+        requestedPage = baseUrl
         if (usingX5) {
             (view as com.tencent.smtt.sdk.WebView)
                 .loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
@@ -182,9 +195,9 @@ class WebEngine(
         wv.isHorizontalScrollBarEnabled = false
         android.webkit.CookieManager.getInstance().setAcceptCookie(true)
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
-        android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+        android.webkit.WebView.setWebContentsDebuggingEnabled(com.mytvb.BuildConfig.DEBUG)
         wv.addJavascriptInterface(jsBridge, jsBridge.bridgeName)
-        wv.webViewClient = MarmotSystemWebViewClient(context, onProgress, onPageLoaded, onRenderProcessGone)
+        wv.webViewClient = MarmotSystemWebViewClient(context, onProgress, onPageLoaded, onRenderProcessGone, ::certificateError)
         wv.webChromeClient = SystemChromeClient(onProgress, onPageLoaded)
         wv.requestFocus()
         return wv
@@ -198,9 +211,9 @@ class WebEngine(
         wv.isVerticalScrollBarEnabled = false
         wv.isHorizontalScrollBarEnabled = false
         com.tencent.smtt.sdk.CookieManager.getInstance().setAcceptCookie(true)
-        com.tencent.smtt.sdk.WebView.setWebContentsDebuggingEnabled(true)
+        com.tencent.smtt.sdk.WebView.setWebContentsDebuggingEnabled(com.mytvb.BuildConfig.DEBUG)
         wv.addJavascriptInterface(jsBridge, jsBridge.bridgeName)
-        wv.webViewClient = MarmotX5WebViewClient(context, onProgress, onPageLoaded, onRenderProcessGone)
+        wv.webViewClient = MarmotX5WebViewClient(context, onProgress, onPageLoaded, onRenderProcessGone, ::certificateError)
         wv.webChromeClient = X5ChromeClient(onProgress, onPageLoaded)
         // 对标参考 setWebChromeClientExtension：X5 视频全屏/播放必须设置此扩展，否则视频无法全屏
         runCatching { wv.setWebChromeClientExtension(createX5ChromeExtension()) }
@@ -371,4 +384,11 @@ class WebEngine(
             onHideCustomView.invoke()
         }
     }
+}
+
+/** SSL callbacks have no main-frame flag. Only a positive match can change the channel. */
+internal fun isCurrentPageError(requested: String?, page: String?, failed: String?): Boolean {
+    val target = requested?.substringBefore('#') ?: return false
+    return target.startsWith("https://") && target == page?.substringBefore('#') &&
+        target == failed?.substringBefore('#')
 }

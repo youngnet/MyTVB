@@ -1,6 +1,7 @@
 package com.mytvb.core.ui.video
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -44,6 +45,11 @@ internal val VIDEO_BADGE_COLOR_OFFICIAL = 0xFF8A2A4A.toInt()
 
 object VideoLightCardFactory {
 
+    // 所有视频列表共用同一封面裁剪器，实际半径按当前卡片取，兼容海报和弹窗。
+    internal fun coverRadius(view: View): Float =
+        (view.parent as? FlatVideoLightCardLayout)?.coverRadius
+            ?: view.resources.getDimension(R.dimen.px15)
+
     fun create(
         parent: ViewGroup,
         source: String = "VideoLightCard.flat",
@@ -64,7 +70,7 @@ object VideoLightCardFactory {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 defaultFocusHighlightEnabled = false
             }
-            setBackgroundResource(R.drawable.cell_background)
+            if (!tvStyle) setBackgroundResource(R.drawable.cell_background)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -79,7 +85,9 @@ object VideoLightCardFactory {
         root.addView(imageView)
         root.imageView = imageView
 
-        val coverMetaOverlay = VideoCoverMetaOverlayView(context, gradientHeightRatio = coverMetaGradientRatio)
+        val coverMetaOverlay = VideoCoverMetaOverlayView(
+            context, gradientHeightRatio = coverMetaGradientRatio, tvStyle = root.tvStyle
+        )
         root.addView(coverMetaOverlay)
         root.coverMetaOverlay = coverMetaOverlay
 
@@ -89,7 +97,7 @@ object VideoLightCardFactory {
         }
         root.progressBar = progressBar
 
-        val textLayer = VideoCardTextLayerView(context).apply {
+        val textLayer = VideoCardTextLayerView(context, tvStyle = root.tvStyle).apply {
             id = R.id.textView
         }
         root.addView(textLayer)
@@ -153,7 +161,8 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     /** 底部渐变带高度占封面高度比例；0=用 metrics 固定 px70（16:9 矮卡观感基准）。
      *  竖版 4:5 海报（红果）图高约 2 倍于 16:9，固定 px70 只罩一小条，传 ~0.22 罩住热度行。 */
-    private val gradientHeightRatio: Float = 0f
+    private val gradientHeightRatio: Float = 0f,
+    private val tvStyle: Boolean = false
 ) : View(context, attrs) {
 
     private var metrics = LightCardMetrics.get(context)
@@ -166,7 +175,10 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
         // 主题 textColorPrimary 在白/粉主题解析成近黑 #18191C，深色封面下不可见（issue#166）
         color = 0xFFFFFFFF.toInt()
         textSize = metrics.metaTextSize
+        if (tvStyle) typeface = Typeface.DEFAULT_BOLD
     }
+    private val coverRadius get() = if (tvStyle) metrics.tvCoverRadius else metrics.cardRadius.toFloat()
+    private val progressClearance get() = if (tvStyle && showProgress && progressValue > 0) metrics.px10 * 2 else 0
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
@@ -255,8 +267,8 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
         gradientClipPath.reset()
         gradientClipPath.addRoundRect(
             gradientClipRect,
-            metrics.cardRadius.toFloat(),
-            metrics.cardRadius.toFloat(),
+            coverRadius,
+            coverRadius,
             Path.Direction.CW
         )
     }
@@ -353,11 +365,31 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        drawCoverGradient(canvas)
-        drawMetaLine(canvas)
+        // 电视卡片默认只在时长后垫底，避免大片暗色渐变遮住画面。
+        if (!tvStyle || showPlayCount || showDanmakuCount || showProgress) drawCoverGradient(canvas)
+        if (showPlayCount || showDanmakuCount) drawMetaLine(canvas)
         drawDuration(canvas)
         drawBadges(canvas)
         drawProgress(canvas)
+        if (tvStyle) drawCoverEdge(canvas)
+    }
+
+    private fun drawCoverEdge(canvas: Canvas) {
+        val active = (parent as? View)?.let { it.isFocused || it.isPressed } == true
+        val stroke = if (active) metrics.tvFocusStroke else metrics.tvHairline
+        val inset = stroke / 2f
+        val radius = coverRadius - inset
+        badgePaint.style = Paint.Style.STROKE
+        if (active) {
+            // 浅色封面与白主题下给白圈留一道暗色内边，焦点仍清晰。
+            badgePaint.strokeWidth = stroke + metrics.tvHairline
+            badgePaint.color = 0x80000000.toInt()
+            canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, badgePaint)
+        }
+        badgePaint.strokeWidth = stroke
+        badgePaint.color = if (active) Color.WHITE else 0x26FFFFFF
+        canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, badgePaint)
+        badgePaint.style = Paint.Style.FILL
     }
 
     private fun drawCoverGradient(canvas: Canvas) {
@@ -412,7 +444,7 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
         }
         val iconSize = metrics.metaIconSize * badgeFitScale
         // 行中心线：底部边距上方半个行高（行高以图标计），图标/文字/时长统一居中到这条线
-        val centerY = height - metrics.coverMetaBottom - iconSize / 2f
+        val centerY = height - metrics.coverMetaBottom - iconSize / 2f - progressClearance
         val iconTop = centerY - iconSize / 2f
         var x = metrics.coverMetaStart.toFloat()
         if (showPlayCount && playCountText.isNotBlank()) {
@@ -448,10 +480,17 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
         val fm = metaPaint.fontMetrics
         val textWidth = metaPaint.measureText(text)
         val boxWidth = textWidth + metrics.px8 * 2 * badgeFitScale
-        val left = width - metrics.durationEnd - boxWidth
+        val left = width - (if (tvStyle) metrics.px10 else metrics.durationEnd) - boxWidth
         // 与左侧角标组共用同一行中心线（按图标半高定位），保证三组上下对齐
         val iconSize = metrics.metaIconSize * badgeFitScale
-        val centerY = height - metrics.coverMetaBottom - iconSize / 2f
+        val centerY = height - metrics.coverMetaBottom - iconSize / 2f - progressClearance
+        if (tvStyle) {
+            val halfHeight = iconSize * 0.56f
+            val radius = metrics.px8.toFloat()
+            badgePaint.color = 0xCC05070D.toInt()
+            canvas.drawRoundRect(left, centerY - halfHeight, left + boxWidth, centerY + halfHeight,
+                radius, radius, badgePaint)
+        }
         val baseline = centerY - (fm.top + fm.bottom) / 2f
         canvas.drawText(text, left + metrics.px8 * badgeFitScale, baseline, metaPaint)
         if (badgeFitScale != 1f) {
@@ -560,8 +599,9 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
         val badgeHeight = ceil((fm.bottom - fm.top).toDouble()).toFloat() + metrics.px3 * 2
         val left = right - badgeWidth
         badgeRect.set(left, top, right, top + badgeHeight)
-        badgePaint.color = color
-        canvas.drawRoundRect(badgeRect, metrics.badgeRadius.toFloat(), metrics.badgeRadius.toFloat(), badgePaint)
+        badgePaint.color = if (tvStyle && color == BADGE_COLOR_OFFICIAL) 0xD3232C3C.toInt() else color
+        val radius = if (tvStyle) metrics.px8 else metrics.badgeRadius
+        canvas.drawRoundRect(badgeRect, radius.toFloat(), radius.toFloat(), badgePaint)
         var textX = left + metrics.px8
         if (showFlash) {
             val savedColor = badgePaint.color
@@ -593,7 +633,20 @@ class VideoCoverMetaOverlayView @JvmOverloads constructor(
 
     private fun drawProgress(canvas: Canvas) {
         if (!showProgress || progressMax <= 0 || progressValue <= 0 || width <= 0 || height <= 0) return
-        val progressWidth = width * (progressValue / progressMax.toFloat())
+        val fraction = progressValue / progressMax.toFloat()
+        if (tvStyle) {
+            val inset = metrics.tvProgressInset
+            val top = height - metrics.tvCoverRadius
+            val bottom = top + metrics.tvFocusStroke
+            val right = (width - inset).coerceAtLeast(inset)
+            val radius = metrics.tvFocusStroke / 2f
+            badgePaint.color = 0x77FFFFFF
+            canvas.drawRoundRect(inset, top, right, bottom, radius, radius, badgePaint)
+            badgePaint.color = Color.WHITE
+            canvas.drawRoundRect(inset, top, inset + (right - inset) * fraction, bottom, radius, radius, badgePaint)
+            return
+        }
+        val progressWidth = width * fraction
         val saveCount = canvas.save()
         canvas.clipPath(gradientClipPath)
         badgePaint.color = PLAYER_PROGRESS_COLOR
@@ -694,7 +747,8 @@ internal fun isLightTheme(context: Context): Boolean {
 
 class VideoCardTextLayerView @JvmOverloads constructor(
     context: Context,
-    attrs: AttributeSet? = null
+    attrs: AttributeSet? = null,
+    internal val tvStyle: Boolean = false
 ) : View(context, attrs) {
 
     private var metrics = LightCardMetrics.get(context)
@@ -724,7 +778,7 @@ class VideoCardTextLayerView @JvmOverloads constructor(
     private var assetsTint = ownerTextColor
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = defaultTitleColor
-        textSize = metrics.titleTextSize
+        textSize = if (tvStyle) metrics.tvTitleTextSize else metrics.titleTextSize
         typeface = Typeface.DEFAULT_BOLD
     }
     private val ownerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -768,6 +822,7 @@ class VideoCardTextLayerView @JvmOverloads constructor(
     private var cachedFullWidth = -1
     private var cachedFullPlaying = false
     private var cachedFullDrawLines: List<String> = emptyList()
+    private var fixedTitle = false
     private var titleScrollRunning = false
     private var titleScrollOffset = 0f
     private var titleScrollCycleStartElapsedMs = 0L
@@ -819,14 +874,16 @@ class VideoCardTextLayerView @JvmOverloads constructor(
         text: CharSequence?,
         lines: Int,
         isPlaying: Boolean = false,
-        color: Int = defaultTitleColor
+        color: Int = defaultTitleColor,
+        fixedTvLines: Int? = null
     ) {
         val nextText = text?.toString().orEmpty()
-        val nextLines = lines.coerceIn(1, 2)
+        // 播放中推荐条显示固定两行，其它横屏卡片仍是单行获焦滚动。复用时按本次绑定更新。
+        val fixed = tvStyle && fixedTvLines != null
+        val nextLines = (if (tvStyle) fixedTvLines ?: 1 else lines).coerceIn(1, 2)
         val layoutMayChange = titleLines != nextLines || playing != isPlaying
-        if (titleText == nextText && titleLines == nextLines && playing == isPlaying && titleColor == color) {
-            return
-        }
+        if (titleText == nextText && !layoutMayChange && titleColor == color && fixedTitle == fixed) return
+        fixedTitle = fixed
         titleText = nextText
         titleLines = nextLines
         playing = isPlaying
@@ -871,7 +928,7 @@ class VideoCardTextLayerView @JvmOverloads constructor(
     internal fun applyMetrics(next: LightCardMetrics) {
         if (next === metrics) return
         metrics = next
-        titlePaint.textSize = next.titleTextSize
+        titlePaint.textSize = if (tvStyle) next.tvTitleTextSize else next.titleTextSize
         ownerPaint.textSize = next.ownerTextSize
         badgeTextPaint.textSize = next.badgeTextSize
         assets = TextLayerAssets.get(context, next, ownerTextColor)
@@ -889,19 +946,21 @@ class VideoCardTextLayerView @JvmOverloads constructor(
     ) {
         val nextOwner = ownerText?.toString().orEmpty()
         val nextBadge = badgeText?.toString().orEmpty()
-        val layoutMayChange = this.showOwnerAvatar != showAvatar ||
+        val avatar = showAvatar && !tvStyle
+        val layoutMayChange = this.showOwnerAvatar != avatar ||
+            this.ownerText.isBlank() != nextOwner.isBlank() ||
             this.ownerBadgeText.isBlank() != nextBadge.isBlank() ||
             this.showOwner != show
         if (this.ownerText == nextOwner &&
             this.ownerBadgeText == nextBadge &&
-            this.showOwnerAvatar == showAvatar &&
+            this.showOwnerAvatar == avatar &&
             this.showOwner == show
         ) {
             return
         }
         this.ownerText = nextOwner
         this.ownerBadgeText = nextBadge
-        this.showOwnerAvatar = showAvatar
+        this.showOwnerAvatar = avatar
         this.showOwner = show
         if (layoutMayChange) {
             requestLayout()
@@ -969,14 +1028,23 @@ class VideoCardTextLayerView @JvmOverloads constructor(
     private fun applyFocusTextColor(focused: Boolean = isCardFocused()) {
         // focused 由卡片根 View 的 onFocusChanged 直接通知（O(1)）；onDraw 无参兜底
         // 走 isCardFocused()，同样 O(1)，覆盖复用/时序导致的漏通知
-        val nextTitle = if (focused) focusedTextColor else titleColor
-        val nextOwner = if (focused) focusedTextColor else ownerTextColor
+        // 电视焦点只在封面上，文字下面没有高亮底，浅色主题也须保持可读。
+        val nextTitle = if (focused && (!tvStyle || !lightTheme && !playing)) focusedTextColor else titleColor
+        val nextOwner = if (focused && !tvStyle) focusedTextColor else ownerTextColor
         // UP行标签（推荐理由/已关注）仅聚焦底亮实色时切换：亮/粉底上橙字不可读（白主题实测、
         // 经典主题壁纸聚焦同款实色粉底同病，2026-12-04 用户反馈）→ 白字+暗胶囊底；
         // 深色主题聚焦底（半透明紫）上橙字本就可读（用户实测），保持原色不变（issue#161 追加）
         val badgeNeedsFocusSwap = focused && (lightTheme || highlightSolidLight)
-        val nextBadgeText = if (badgeNeedsFocusSwap) focusedTextColor else badgeAccentColor
-        val nextBadgeFill = if (badgeNeedsFocusSwap) badgeFillColorFocused else badgeFillColorNormal
+        val nextBadgeText = when {
+            tvStyle -> ownerTextColor
+            badgeNeedsFocusSwap -> focusedTextColor
+            else -> badgeAccentColor
+        }
+        val nextBadgeFill = when {
+            tvStyle -> (ownerTextColor and 0xFFFFFF) or 0x22000000
+            badgeNeedsFocusSwap -> badgeFillColorFocused
+            else -> badgeFillColorNormal
+        }
         // UP图标跟随UP主行文字色：白/粉等浅色主题聚焦时粉底上原深色图标不协调 → 聚焦恒白、
         // 未聚焦回主题色（用户反馈 2026-12-04）；get 按 tintColor 缓存，切换仅查缓存无位图重建
         val nextAssetsTint = nextOwner
@@ -1068,7 +1136,7 @@ class VideoCardTextLayerView @JvmOverloads constructor(
             right = left
         }
 
-        var x = metrics.avatarStart.toFloat()
+        var x = if (tvStyle) 0f else metrics.avatarStart.toFloat()
         if (ownerBadgeText.isNotBlank()) {
             x = drawLeadingBadge(canvas, x, centerY) + metrics.badgeOwnerGap
         } else if (showOwnerAvatar) {
@@ -1135,7 +1203,7 @@ class VideoCardTextLayerView @JvmOverloads constructor(
         ownerBadgeText.split("|").forEach { segment ->
             if (segment.isBlank()) return@forEach
             if (x > left) x += metrics.px4
-            x = if (segment == FOLLOWED_LABEL) {
+            x = if (!tvStyle && segment == FOLLOWED_LABEL) {
                 drawFollowedBadge(canvas, x, centerY)
             } else {
                 drawOutlinedBadge(canvas, segment, x, centerY)
@@ -1231,7 +1299,7 @@ class VideoCardTextLayerView @JvmOverloads constructor(
      * 仅焦点卡片一张在滚，帧驱动重绘本 View 自身。
      */
     private fun setTitleScrollEnabled(enabled: Boolean) {
-        if (enabled) {
+        if (enabled && !fixedTitle) {
             if (titleScrollRunning || !isAttachedToWindow) return
             if (fullTitleLines(width).size <= titleLines) return
             titleScrollRunning = true
@@ -1409,6 +1477,9 @@ private class FlatVideoLightCardLayout @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : ViewGroup(context, attrs) {
 
+    val tvStyle = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val coverRadius get() = if (tvStyle) metrics.tvCoverRadius else metrics.cardRadius.toFloat()
+
     lateinit var imageView: View
     lateinit var progressBar: View
     lateinit var coverMetaOverlay: VideoCoverMetaOverlayView
@@ -1418,6 +1489,33 @@ private class FlatVideoLightCardLayout @JvmOverloads constructor(
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         focusTextLayer?.onCardFocusChanged(gainFocus)
+        if (tvStyle && ::coverMetaOverlay.isInitialized) {
+            // 只放大图层，保留焦点导航所用的 itemView 边界。大号卡限制在自身留白内。
+            // 4:5 竖海报按长边限制放大幅度，底部仍留出标题间隙。
+            val maxZoom = metrics.horizontalMargin * 1.5f / maxOf(coverWidth, coverHeight, 1)
+            val scale = if (gainFocus) 1f + minOf(0.045f, maxZoom) else 1f
+            imageView.animate().scaleX(scale).scaleY(scale).setDuration(150L).start()
+            coverMetaOverlay.animate().scaleX(scale).scaleY(scale).setDuration(150L).start()
+        }
+    }
+
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        if (tvStyle && ::coverMetaOverlay.isInitialized) coverMetaOverlay.invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (tvStyle) {
+            imageView.resetCoverZoom()
+            coverMetaOverlay.resetCoverZoom()
+        }
+        super.onDetachedFromWindow()
+    }
+
+    private fun View.resetCoverZoom() {
+        animate().cancel()
+        scaleX = 1f
+        scaleY = 1f
     }
 
     private var coverLeft = 0
@@ -1452,6 +1550,7 @@ private class FlatVideoLightCardLayout @JvmOverloads constructor(
                     "titlePx ${metrics.titleTextSize}->${fresh.titleTextSize}"
             )
             metrics = fresh
+            imageView.invalidateOutline()
             coverMetaOverlay.applyMetrics(fresh)
             textLayer.applyMetrics(fresh)
             lastContentWidth = -1
@@ -1476,9 +1575,11 @@ private class FlatVideoLightCardLayout @JvmOverloads constructor(
 
         coverLeft = metrics.horizontalMargin
         coverTop = metrics.paddingTop
-        titleTop = coverTop + coverHeight + metrics.titleTopMargin
+        val titleGap = if (tvStyle) metrics.horizontalMargin else metrics.titleTopMargin
+        titleTop = coverTop + coverHeight + titleGap
 
-        val desiredHeight = titleTop + titleRowHeight + metrics.paddingBottom
+        val bottom = metrics.paddingBottom + (if (tvStyle) metrics.px10 else 0)
+        val desiredHeight = titleTop + titleRowHeight + bottom
         lastContentWidth = contentWidth
         lastDesiredHeight = desiredHeight
         setMeasuredDimension(
@@ -1541,6 +1642,10 @@ private class FlatVideoLightCardLayout @JvmOverloads constructor(
 
 internal class LightCardMetrics private constructor(context: Context) {
     val cardRadius = dimen(context, R.dimen.px15)
+    val tvCoverRadius = dimenF(context, R.dimen.px22)
+    val tvFocusStroke = dimenF(context, R.dimen.px6).coerceAtLeast(1f)
+    val tvHairline = dimenF(context, R.dimen.px2).coerceAtLeast(1f)
+    val tvProgressInset = dimenF(context, R.dimen.px18)
     val paddingTop = dimen(context, R.dimen.px20)
     val paddingBottom = dimen(context, R.dimen.px15)
     val horizontalMargin = dimen(context, R.dimen.px15)
@@ -1579,6 +1684,7 @@ internal class LightCardMetrics private constructor(context: Context) {
     val scaleSnapshot = UiTextScale.scale()
     val densitySnapshot = context.resources.displayMetrics.density
     val titleTextSize = dimenF(context, R.dimen.px31) * scaleSnapshot
+    val tvTitleTextSize = dimenF(context, R.dimen.px28) * scaleSnapshot
     val ownerTextSize = dimenF(context, R.dimen.px22) * UiTextScale.scale()
     val metaTextSize = dimenF(context, R.dimen.px22) * UiTextScale.scale()
     val badgeTextSize = dimenF(context, R.dimen.px20) * UiTextScale.scale()

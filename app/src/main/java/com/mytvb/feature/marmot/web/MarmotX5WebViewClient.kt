@@ -33,7 +33,8 @@ class MarmotX5WebViewClient(
     private val context: Context,
     private val onProgress: (Int) -> Unit,
     private val onPageLoaded: (url: String) -> Unit,
-    private val onRenderGone: (didCrash: Boolean) -> Boolean
+    private val onRenderGone: (didCrash: Boolean) -> Boolean,
+    private val onCertificateError: (String?, String?, Int) -> Unit = { _, _, _ -> }
 ) : WebViewClient() {
     companion object {
         private const val TAG = "MarmotX5WebViewClient"
@@ -93,8 +94,8 @@ class MarmotX5WebViewClient(
     }
 
     override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-        Log.w(TAG, "onReceivedSslError: ${error?.primaryError}")
-        handler?.proceed()
+        handler?.cancel()
+        onCertificateError(currentUrl, error?.url, error?.primaryError ?: -1)
     }
 
     /** 完整的请求拦截（对标系统版 [MarmotSystemWebViewClient.shouldInterceptRequest]，X5 包名）。 */

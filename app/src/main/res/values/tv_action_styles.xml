@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TvCustomFocus" />
+
+    <!-- 标题、摘要和图标都继承整行状态，包括异步返回的已收藏/已加入状态。 -->
+    <style name="TvCardMenuRow" parent="TvCustomFocus">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/px6</item>
+        <item name="android:minHeight">@dimen/px96</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">@dimen/px24</item>
+        <item name="android:paddingEnd">@dimen/px24</item>
+        <item name="android:paddingTop">@dimen/px10</item>
+        <item name="android:paddingBottom">@dimen/px10</item>
+        <item name="android:background">@drawable/tv_setting_dialog_row</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="TvCardMenuIcon">
+        <item name="android:layout_width">@dimen/px56</item>
+        <item name="android:layout_height">@dimen/px56</item>
+        <item name="android:padding">@dimen/px10</item>
+        <item name="android:background">@drawable/tv_action_icon</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="tint">@color/tv_setting_dialog_text</item>
+    </style>
+
+    <style name="TvCardMenuLabels">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">@dimen/px24</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:duplicateParentState">true</item>
+    </style>
+
+    <style name="TvCardMenuTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/tv_setting_dialog_text</item>
+        <item name="android:textSize">@dimen/px30</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="TvCardMenuSummary">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/px2</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/tv_setting_row_secondary</item>
+        <item name="android:textSize">@dimen/px23</item>
+    </style>
+
+    <style name="TvPlayerAction" parent="TvCustomFocus">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:background">@drawable/tv_player_action</item>
+        <item name="android:paddingTop">@dimen/px20</item>
+        <item name="android:paddingBottom">@dimen/px20</item>
+        <item name="android:paddingStart">@dimen/px12</item>
+        <item name="android:paddingEnd">@dimen/px12</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="TvPlayerActionIcon">
+        <item name="android:layout_width">@dimen/px60</item>
+        <item name="android:layout_height">@dimen/px60</item>
+        <item name="android:padding">@dimen/px5</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="tint">@color/tv_player_action_text</item>
+    </style>
+
+    <style name="TvPlayerActionText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/px14</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/tv_player_action_text</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

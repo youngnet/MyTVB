@@ -1,6 +1,9 @@
 package com.mytvb.feature.player
 
 import android.content.Context
+import android.text.SpannableStringBuilder
+import android.text.style.RelativeSizeSpan
+import android.text.Spanned
 import android.view.View
 import com.mytvb.R
 import com.mytvb.core.common.format.MediaFormatUtils
@@ -8,6 +11,7 @@ import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.common.time.TimeUtils
 import com.mytvb.event.AppEventHub
+import com.mytvb.feature.player.view.MyPlayerView
 import com.mytvb.model.video.detail.VideoDetailModel
 import com.mytvb.model.video.detail.VideoView
 import androidx.media3.common.C
@@ -100,31 +104,52 @@ internal object PlayerScreenLogic {
         return resolution.positionMs
     }
 
-    fun buildHeaderTitle(
+    fun renderHeader(player: MyPlayerView, video: VideoView, session: PlayerSessionCoordinator) {
+        val episode = session.getSelectedEpisode()
+        val suffix = episodeLabel(video.title, episode)
+        val title = when {
+            !player.tvVodControls -> if (suffix.isEmpty()) video.title else "$suffix ｜ ${video.title}"
+            else -> {
+                // 只有番剧正片有顺序集号；花絮、预告和多 P 保留其原始名称。
+                val index = session.getSelectedEpisodeIndex()
+                val number = if (episode?.source == VideoPlayerViewModel.EpisodeCatalogSource.PGC_EPISODES &&
+                    episode.panelTitle != episode.title && index >= 0
+                ) player.context.getString(R.string.player_vod_episode_index, index + 1) else ""
+                val details = listOf(number, suffix).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                SpannableStringBuilder(video.title).apply {
+                    if (details.isNotEmpty()) {
+                        val start = length
+                        if (start > 0) append("　")
+                        append(details)
+                        setSpan(RelativeSizeSpan(0.7f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            }
+        }
+        player.setTitle(title)
+        player.setSubTitle(buildHeaderMetaParts(player.context, video).joinToString(" · "))
+    }
+
+    internal fun episodeLabel(
         videoTitle: String,
         selectedEpisode: VideoPlayerViewModel.PlayableEpisode?
     ): String {
         val episodeTitle = selectedEpisode?.title?.trim().orEmpty()
         if (episodeTitle.isBlank() || episodeTitle == videoTitle) {
-            return videoTitle
+            return ""
         }
         // 合集内多P的 title 是「P号 · 分P名 · 稿件名」，控制栏又拼一次稿件名就成了
         // 「…主标题 ｜ 主标题」。截掉重复的稿件名与 P 号，只留「分P名 ｜ 主标题」
         // （issue#190 3-1；独立多P/PGC 的 title 不含稿件名，走原样拼接）。
-        if (episodeTitle.contains(videoTitle)) {
-            val compactTitle = episodeTitle
+        if (videoTitle.isNotBlank() && episodeTitle.contains(videoTitle)) {
+            return episodeTitle
                 .substringBefore(videoTitle)
                 .trim()
                 .trimEnd('·', '、', ' ', '｜')
                 .replaceFirst(Regex("^P-?\\d+\\s*[·、]\\s*"), "")
                 .trim()
-            return if (compactTitle.isBlank()) {
-                videoTitle
-            } else {
-                "$compactTitle ｜ $videoTitle"
-            }
         }
-        return "$episodeTitle ｜ $videoTitle"
+        return episodeTitle
     }
 
     fun buildHeaderMetaParts(context: Context, video: VideoView): List<String> {

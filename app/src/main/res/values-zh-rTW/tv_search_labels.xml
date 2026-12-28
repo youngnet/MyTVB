@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_search_history">搜尋記錄</string>
+    <string name="tv_search_suggestions">搜尋建議</string>
+    <string name="tv_search_trending">熱門搜尋</string>
+</resources>

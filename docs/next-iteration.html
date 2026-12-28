@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyTVB · 下一轮迭代方案</title>
+<style>
+:root{--ink:#152f39;--muted:#506772;--accent:#006959;--line:#d5e1e2;--light:#ebf6f1;--paper:#fff;--warm:#fff4e3;--caution:#864611}
+*{box-sizing:border-box}
+html{scroll-padding-top:24px}
+body{margin:0;font:16px/1.72 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f2f5f4;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #dc8126;outline-offset:4px}
+button,input{cursor:pointer;font:inherit}
+button{background:white;padding:8px 12px;border:1px solid #bdcfce;border-radius:7px;font-size:14px;color:var(--ink)}
+button:hover{background:var(--light)}
+code,pre,.mono,.chapter{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+code{font-size:.93em;background:#edf2f3;padding:1px 4px;border-radius:4px}
+pre{font-size:13px;white-space:pre-wrap;background:#163840;color:#effff9;padding:14px 18px;line-height:1.65;border-radius:8px}
+h1,h2,h3,p,ul,ol,pre{margin:0}
+h1,h2,h3{line-height:1.38;text-wrap:balance}
+h1{font-size:clamp(30px,4vw,42px);letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,31px);letter-spacing:-.02em}
+h3{font-size:19px;margin:25px 0 8px}
+p+p,p+ol,p+ul{margin-top:10px}
+ol,ul{padding-left:1.45em}
+li+li{margin-top:6px}
+li::marker{color:var(--accent);font-weight:700}
+.wrap{max-width:1240px;margin:auto;padding:34px 32px 48px;display:grid;grid-template-columns:216px minmax(0,1fr);gap:34px}
+aside{position:sticky;top:30px;align-self:start}
+.brand{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800;letter-spacing:-.04em}
+.brand svg{width:39px;height:39px}
+.kicker{font-size:12px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+nav{display:grid;gap:3px;margin:26px 0}
+nav a{display:flex;align-items:center;gap:12px;text-decoration:none;padding:10px 12px;border-radius:7px;color:var(--muted);font-size:15px}
+nav a:hover{background:#e5ece9}
+nav a[aria-current]{background:#103e41;color:#fff;font-weight:600}
+nav .mono{font-size:13px}
+.status{border-top:1px solid #c9d8d5;padding-top:18px}
+.status strong{font-weight:600;font-size:15px}
+.status output{float:right;font-size:15px;color:var(--accent);font-weight:700}
+progress{display:block;width:100%;appearance:none;border:0;height:6px;margin:10px 0;border-radius:12px;background:#d4e0df;overflow:hidden}
+progress::-webkit-progress-bar{background:#d4e0df}progress::-webkit-progress-value{background:#087865}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.controls button:first-child{background:#006959;color:white;border-color:#006959}
+.controls button:first-child:hover{background:#004d43}
+.small,.source{color:var(--muted);font-size:13px;line-height:1.65}
+main{min-width:0}
+section{margin:0 0 24px;background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:clamp(24px,4vw,44px)}
+section:last-child{margin-bottom:0}
+.chapter{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:700;font-size:13px;letter-spacing:.03em;color:var(--accent);margin-bottom:12px}
+.chapter span:last-child{font-weight:500;color:var(--muted)}
+.lead{color:#39535c;font-size:17px;line-height:1.8;margin:10px 0 19px}
+.banner{background:#123b40;color:white;border-radius:14px;padding:30px 32px;margin-bottom:24px;position:relative;isolation:isolate;overflow:hidden}
+.banner .chapter,.banner .chapter span:last-child{color:#95e4cd}
+.banner p{max-width:34em;color:#e8f6f4;font-size:17px;margin-top:13px}
+.banner svg{position:absolute;right:0;bottom:0;opacity:.15;width:165px;height:144px;z-index:-1}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:15px;line-height:1.65;margin:14px 0}
+caption{text-align:left;font-weight:700;font-size:17px;margin-bottom:9px}
+th,td{vertical-align:top;padding:11px 12px;border-bottom:1px solid var(--line)}
+th{font-size:14px;background:#eaf0f1;color:#36525c}
+td:first-child{font-weight:600;color:#19444a}
+table .num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.quiet{font-size:14px;color:var(--muted)}
+.note{background:var(--light);padding:14px 18px;border-left:3px solid #06836a;border-radius:0 8px 8px 0;margin:18px 0 0;font-size:15px}
+.note b{color:var(--accent)}
+.warn{background:var(--warm);border-color:#c5802a}
+.warn b{color:var(--caution)}
+.source{border-top:1px solid var(--line);padding-top:13px;margin-top:22px}
+.source a{display:inline-block;margin-right:11px}
+.checks{margin-top:9px;display:grid;gap:7px}
+.checks label{display:flex;gap:11px;font-size:15px;align-items:flex-start;cursor:pointer}
+.checks input{width:17px;height:17px;margin:5px 0 0;accent-color:var(--accent);flex-shrink:0}
+.checks label:has(input:checked){color:var(--accent)}
+.phase{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.phase b{font-size:15px;color:var(--accent)}
+.phase p{font-size:15px}
+@media(max-width:940px){
+ .wrap{display:block;padding:20px}
+ aside{position:relative;top:auto;margin-bottom:20px}
+ nav{display:flex;flex-wrap:wrap;margin:13px 0;gap:4px}
+ nav a{gap:7px;padding:6px 9px}
+ .status{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:center;padding-top:12px}
+ .status .controls{grid-column:2;grid-row:1/3;margin:0}
+ .status progress{margin:6px 0}
+}
+@media(max-width:660px){
+ .wrap{padding:13px 11px 22px}section{padding:20px 16px;margin-bottom:14px}
+ .banner{padding:21px 18px;margin-bottom:18px}.banner p,.lead{font-size:16px}.chapter{font-size:12px;gap:4px}
+ .status{display:block}.status .controls{margin-top:9px}nav{display:grid;grid-template-columns:repeat(2, minmax(0,1fr))}
+ nav a{font-size:14px}.phase{grid-template-columns:70px 1fr;gap:8px}
+ table,tbody,tr,td{display:block}thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ tr{border-bottom:1px solid var(--line);padding:10px 0}
+ td{border:0;padding:2px 0}td:first-child{font-size:16px}
+ td:not(:first-child)::before{content:attr(data-label) "　";color:var(--muted);font-size:13px;font-weight:600}
+ th,td{overflow-wrap:anywhere}table{margin:8px 0}.note{padding:12px}.source a{display:inline}.num{white-space:normal!important}
+}
+@page{size:A4;margin:15mm 16mm}
+@media print{
+ body{background:white;font-size:10.9pt;line-height:1.53}
+ .wrap{display:block;padding:0}aside{display:none}
+ section{border:0;margin:0;padding:0;break-before:page}
+ section:first-child{break-before:auto}.chapter{font-size:10pt;margin-bottom:7pt}
+ h1{font-size:24pt}h2{font-size:19pt}h3{font-size:13pt;margin:13pt 0 5pt}
+ h2,h3{break-after:avoid}.lead,.banner p{font-size:11pt;line-height:1.55;margin:6pt 0}
+ .banner{background:#fff;color:var(--ink);padding:0;margin:0 0 10pt}.banner p,.banner .chapter,.banner .chapter span:last-child{color:var(--ink)}.banner svg{display:none}
+ table{font-size:10pt;line-height:1.45;margin:8pt 0}th,td{padding:6pt}th{font-size:9.5pt}
+ tr,.note,label,.phase,.source{break-inside:avoid}
+ .phase{padding:5pt 0}.phase p,.phase b,.note,.checks label,.quiet{font-size:10.5pt}
+ .checks{gap:4pt}.checks input{width:11pt;height:11pt;margin:2.5pt 0 0}
+ .note{padding:8pt 10pt;margin-top:9pt}.source{padding-top:7pt;margin-top:10pt;font-size:9pt}
+ pre{background:#f3f6f5;color:var(--ink);font-size:9pt;padding:8pt}
+ a{color:inherit;text-decoration:none}li+li{margin-top:3pt}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#103e41"/><path d="M8 11h24v17H8zM15 32h10" fill="none" stroke="#9cebd1" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path fill="#fff" d="m17 14 8 5.5-8 5.5z"/></svg>MyTVB</div>
+  <nav aria-label="方案章节">
+    <a href="#plan" aria-current="location"><span class="mono">01</span>交付顺序</a>
+    <a href="#account"><span class="mono">02</span>登录与换机</a>
+    <a href="#network"><span class="mono">03</span>扫码与直播</a>
+    <a href="#update"><span class="mono">04</span>应用更新</a>
+    <a href="#performance"><span class="mono">05</span>写入与起播</a>
+    <a href="#experience"><span class="mono">06</span>客厅体验</a>
+    <a href="#checks"><span class="mono">07</span>验收与交付</a>
+  </nav>
+  <div class="status">
+    <div><output id="count" aria-live="polite"></output><strong>验收清单</strong><progress id="meter" aria-label="已勾选验收项" value="0" max="1"></progress></div>
+    <p class="small">由验收人填写。勾选仅在本页有效，可打印留存。</p>
+    <div class="controls"><button type="button" id="print">打印 / 保存 PDF</button><button type="button" id="reset">重置</button></div>
+  </div>
+</aside>
+<main>
+<section id="plan">
+  <div class="banner">
+    <div class="chapter"><span>MyTVB　/　工程计划　01</span><span>main · 24144388</span></div>
+    <h1>下一轮迭代方案</h1>
+    <p>先保证原电视升级后能继续看、换机后必须重新登录。再把线路统计移出播放线程，用同一片单验证。首个新增功能选睡眠定时。</p>
+    <svg aria-hidden="true" viewBox="0 0 180 160" fill="none" stroke="#a9ffe6" stroke-width="5"><path d="m52 34 96 57-96 57z"/><path d="m85 7 138 84-138 84z"/></svg>
+  </div>
+  <p>基于 2.1.41 之后的主分支。上一轮已完成令牌初步迁移、网络与图片线程池调整、直播生命周期改造和发布前离线测试。本轮沿用这些能力，优先验证存量用户升级。</p>
+  <h3>交付顺序</h3>
+  <table>
+   <thead><tr><th style="width:23%">批次</th><th style="width:36%">交付范围</th><th>进入下一步的条件</th><th class="num">开发人日</th></tr></thead>
+   <tbody>
+    <tr><td><a href="#account">A　账号与网络</a></td><td>凭据隔离、扫码服务、直播证书、写入来源采样</td><td>原机保留登录，换机隔离。扫码能正常配置，直播有安全回退</td><td class="num">4–6</td></tr>
+    <tr><td><a href="#update">B　应用更新</a></td><td>校验发布包、缓存包与 U 盘安装，旧版仍可更新</td><td>正确包可升级，错误包在提交安装前拦截</td><td class="num">2–3</td></tr>
+    <tr><td><a href="#performance">C　播放开销</a></td><td>先对照测量，再单独试验 CDN 合并保存</td><td>播放线程无画像写入，原有选线和起播表现无回退</td><td class="num">2–3</td></tr>
+    <tr><td><a href="#experience">D　客厅体验</a></td><td>先做睡眠定时，再独立交付今日节目单及数字换台</td><td>后台按时停止，换台后焦点、声音和节目单一致</td><td class="num">5–7</td></tr>
+   </tbody>
+  </table>
+  <p class="quiet">按一名熟悉项目的开发者估算，含定向单测。A、B 合计 6–9 人日，另预留 2–3 人日做设备验收。C 取决于采样结果，D 两项可单独排期。未计未知机型兼容问题和等待设备的时间。</p>
+  <h3>首周安排</h3>
+  <div class="phase"><b>第 1 天</b><p>补齐旧版数据样本和写入来源分类，保留只加采样的基准包。先确认能从旧版登录状态正常启动。</p></div>
+  <div class="phase"><b>第 2–3 天</b><p>实现账号迁移与登出保护。先跑迁移中断、换号、强停重启、历史备份恢复，再调整普通 Cookie 写入。</p></div>
+  <div class="phase"><b>第 4–5 天</b><p>分别验证两个扫码入口与两种 WebView。若账号迁移尚未通过，把剩余时间留给账号验证，顺延其余任务。</p></div>
+  <div class="note"><b>首周交付 A 批测试包。</b> 首个发布候选覆盖 A、B 和少儿安全回归。C 使用独立对照包，D 单独交付，方便定位回归来源。</div>
+  <p class="source"><a href="optimization-plan.html">上轮方案</a><a href="optimization-checks.md">已有验收记录</a><a href="../version.json">当前版本信息</a></p>
+</section>
+<section id="account">
+  <div class="chapter"><span>02　/　A · 账号</span><span>先验证迁移，再调整写入频率</span></div>
+  <h2>原机继续登录，换机只带偏好</h2>
+  <p class="lead">目前 Cookie 和 Gaia 验证凭据仍留在普通设置中。旧版和新版备份规则均未排除这份设置。先解决凭据随设置迁移的风险，再处理加密失败时的体验。</p>
+  <table>
+   <thead><tr><th style="width:22%">数据</th><th style="width:38%">建议存放位置</th><th>处理规则</th></tr></thead>
+   <tbody>
+    <tr><td>主站 Cookie</td><td>独立的 <code>bili_cookies.xml</code></td><td>身份字段加密。原会话副本只用于一次性迁移，迁移完成后停止双写</td></tr>
+    <tr><td>令牌与验证票据</td><td>沿用 <code>bili_tokens.xml</code>，增加 Gaia 票据与时间戳</td><td>播放器和设置页共用读写入口。换号、登出清除，过期票据失效</td></tr>
+    <tr><td>红果账号</td><td>沿用 <code>hongguo_session.xml</code></td><td>加密账号 Cookie 和 Token，退出时清账号，保留设备注册信息</td></tr>
+    <tr><td>普通设置</td><td>保留原 DataStore，另存允许备份的偏好</td><td>优先支持语言、主题、字幕和画质。排除账号、历史、设备标识和家长保护项</td></tr>
+   </tbody>
+  </table>
+  <h3>一次迁移的安全顺序</h3>
+  <ol>
+    <li><b>先限制备份范围。</b>旧版备份、云备份、设备直迁三处排除新增凭据文件及 <code>file/datastore/app_settings.preferences_pb</code>。只恢复已核准的偏好。若偏好副本延后，明确告知用户换机暂需重设，原机设置不受影响。</li>
+    <li><b>在主进程首次会话读取前迁移。</b>复用现有令牌迁移模式，使用独立的迁移标记。目标持久化成功且读回校验通过后才清旧键。中断时重试，目标已有新登录或退出标记时禁止旧值覆盖。网页进程不参与迁移。</li>
+    <li><b>区分原机升级和历史恢复。</b>验证旧备份恢复时系统实际行为。恢复来源不明、只剩明文且无可信本机证据时，保留普通偏好并要求重登。已上传的历史备份无法靠新增规则追溯删除。</li>
+    <li><b>处理失败和并发。</b>加密暂时失败时不新增明文、不覆盖已有密文，当前会话可暂存内存并限次重试。永久失效只要求受影响账号重新登录。退出先持久化失效状态，取消旧保存任务，清理主副本与旧键，迟到响应不能把旧账号写回来。</li>
+  </ol>
+  <div class="note warn"><b>撤回边界</b>　迁移失效时暂停放量，保留读取新格式和清理旧键的能力。不得把凭据重新写回普通设置。确实无法持久化登录时提示重登风险。</div>
+  <h3>验收清单</h3>
+  <div class="checks">
+    <label><input type="checkbox">原机覆盖升级、迁移中断再启动、临时密钥故障恢复后，已验证的有效会话仍可用。</label>
+    <label><input type="checkbox">A 切到 B 后收到 A 的迟到响应，仍显示 B。登出立即强停并重启，两个账号均不会恢复。</label>
+    <label><input type="checkbox">新旧系统云恢复、设备直迁、历史备份分别验证。新设备无旧登录，偏好恢复范围与界面说明一致。</label>
+  </div>
+  <p class="source"><a href="../app/src/main/java/com/mytvb/network/cookie/CookieManager.kt">CookieManager</a><a href="../app/src/main/java/com/mytvb/network/security/BiliTokens.kt">令牌迁移</a><a href="../app/src/main/java/com/mytvb/network/NetworkManager.kt">会话管理</a><a href="../app/src/main/java/com/mytvb/feature/hongguo/net/HongguoSession.kt">红果会话</a><a href="../app/src/main/res/xml/backup_rules.xml">旧备份</a><a href="../app/src/main/res/xml/data_extraction_rules.xml">云备份与直迁</a><a href="../app/src/test/java/com/mytvb/network/security/BackupRulesTest.kt">规则测试</a></p>
+</section>
+<section id="network">
+  <div class="chapter"><span>03　/　A · 网络</span><span>短时扫码授权　·　直播安全回退</span></div>
+  <h2>保留扫码便利，限制每次访问的范围</h2>
+  <p class="lead">日志页和空降助手配置页都只在电视端打开时提供服务。保留这项限制，两者继续分别授权。先共用请求解析和资源限制，暂不增加统一管理台。</p>
+  <h3>扫码服务的初始参数</h3>
+  <table>
+   <thead><tr><th style="width:22%">环节</th><th style="width:43%">建议实现</th><th>验证方式</th></tr></thead>
+   <tbody>
+    <tr><td>打开页面</td><td>每次用 SecureRandom 生成 128 位临时凭据。仅当前页面有效，日志权限与配置权限分开</td><td>重新打开后旧二维码失效，两套凭据不能互用</td></tr>
+    <tr><td>接收请求</td><td>最多 4 个工作连接、4 个排队连接。限制请求行 2 KiB、请求头总量 8 KiB、请求读取总时长 10 秒</td><td>边界输入可用，超限及时关闭，连接释放后手机可继续操作</td></tr>
+    <tr><td>读取配置</td><td>先确认路由、方法和授权，再读请求体。仅配置 POST 可携带正文，上限 16 KiB，按字节计量</td><td>缺失、重复、非法长度及截断请求均不修改配置。中文地址正常保存</td></tr>
+    <tr><td>保存或退出</td><td>验证地址格式，响应不缓存，日志不记完整地址或授权参数。退出时停止监听并关闭存量连接</td><td>失败保留上次有效配置。弹窗关闭后，进行中的旧请求无法提交更改</td></tr>
+   </tbody>
+  </table>
+  <p class="quiet">以上为建议初值，需用电视浏览器和常用手机扫码验证。日志下载的响应可以大于 16 KiB。局域网 HTTP 仍为明文传输，界面提示仅在可信网络使用。</p>
+  <h3>直播证书异常怎么处理</h3>
+  <ol>
+    <li>系统 WebView 与 X5 使用同一决策。证书错误默认取消，记录内核、错误类别、主页面或子资源和匿名播放编号。</li>
+    <li>仅当前频道的主播放请求失败才触发现有换线逻辑。子资源异常不直接打断已正常出画的频道。起播期间可尝试下一条可用线路，播放中沿用用户确认，限制重复换线。</li>
+    <li>全部失败时保留频道列表和返回操作，提供重试、换线及检查电视时间的提示。确认特定线路不兼容时优先修复源或停用该线路。</li>
+  </ol>
+  <div class="note warn"><b>撤回边界</b>　新扫码服务异常时可先关闭受影响入口。直播兼容问题单独处理，保留证书校验，避免重新开放全域例外。</div>
+  <h3>验收清单</h3>
+  <div class="checks">
+    <label><input type="checkbox">两个扫码入口均覆盖正确授权、错误授权、过期、断开、重新扫码和正常业务操作。</label>
+    <label><input type="checkbox">两种 WebView 覆盖正常直播、证书错误、换线、快速离页。旧页面回调不会拉起旧频道。</label>
+  </div>
+  <p class="source"><a href="../app/src/main/java/com/mytvb/core/common/log/LanLogServer.kt">日志服务</a><a href="../app/src/main/java/com/mytvb/feature/player/sponsor/SponsorConfigServer.kt">空降助手服务</a><a href="../app/src/main/java/com/mytvb/feature/marmot/web/MarmotWebViewClient.kt">系统 WebView</a><a href="../app/src/main/java/com/mytvb/feature/marmot/web/MarmotX5WebViewClient.kt">X5</a><a href="../app/src/main/java/com/mytvb/ui/activity/MarmotLiveActivity.kt">直播换线</a></p>
+</section>
+<section id="update">
+  <div class="chapter"><span>04　/　B · 应用更新</span><span>先发布校验信息，再启用客户端强校验</span></div>
+  <h2>从最终签名包到电视安装</h2>
+  <p class="lead">版本信息和 APK 可以由同一镜像返回。摘要用于识别下载损坏和缓存错包，安装身份由当前应用信任的签名证书决定。所有下载和复用路径使用同一套校验。</p>
+  <h3>保留现有发版流程</h3>
+  <p>仓库里的 <code>version.json</code> 在打包之前提交，最终摘要要在签名之后才能计算。建议保留原文件及 <code>apk_mirrors</code>，由发布任务新增同名 <code>.apk.sha256</code> 附件。这样无需为摘要再次修改发布提交。</p>
+  <div class="phase"><b>① 生成</b><p>CI 核对签名包的包名、版本、签名和文件名，计算最终字节的 SHA-256。首次发布与同提交补传均同时上传 APK、原版 version.json 和校验文件。</p></div>
+  <div class="phase"><b>② 验证</b><p>扩展线上验证脚本。发布任务从源站取回三份附件，完整下载并比对构建时摘要，确认正确版本成为 latest。现有 HEAD 检查继续用于快速初筛。</p></div>
+  <div class="phase"><b>③ 下载</b><p>先用原有三级来源发现版本。新客户端只接受预期命名的正式包，按固定版本标签取 APK 和摘要，避免检查期间 latest 变化。分片合并、单流、缓存复用都进入相同的验证函数。</p></div>
+  <div class="phase"><b>④ 安装</b><p>要求包名一致、目标版本匹配、versionCode 递增，校验 APK 签名及与已安装签名的关系。先验证支持的系统版本和合法轮换场景。U 盘复制到安装会话时对实际写入的字节复核摘要，通过后才提交。</p></div>
+  <h3>兼容与失败处理</h3>
+  <table>
+    <thead><tr><th style="width:32%">情况</th><th>预期行为</th></tr></thead>
+    <tbody>
+      <tr><td>旧客户端更新到过渡版</td><td>仍读取原版 version.json 和通用 APK。旧客户端不会获得新校验能力，发布端先验证过渡包。</td></tr>
+      <tr><td>新版缺摘要或摘要不一致</td><td>换源重试，丢弃本次无效临时包。所有来源失败则保留当前安装，提供稍后重试。禁止自动降级到无校验安装。</td></tr>
+      <tr><td>错误包名、版本或签名</td><td>阻止提交安装并隔离错误文件。验证失败只记录原因类别。合法签名轮换无法确认时暂停该版本推送。</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>信任边界</b>　镜像返回的摘要本身无法证明发布者身份。后续如需独立验证更新说明、镜像配置与版本新鲜度，再引入签名元数据和密钥轮换。</div>
+  <h3>验收清单</h3>
+  <div class="checks">
+    <label><input type="checkbox">旧版到过渡版、过渡版到下一测试版均能升级。对照内部存储、U 盘、缓存复用、分片和单流。</label>
+    <label><input type="checkbox">完整性或身份校验失败时未提交安装。校验附件缺失、源站返回旧文件时，发布检查失败。</label>
+  </div>
+  <p class="source"><a href="../.github/workflows/build-apk.yml">发布任务</a><a href="../scripts/verify_release_assets.sh">线上验证</a><a href="../scripts/test_release_assets.sh">发布样本</a><a href="../app/src/main/java/com/mytvb/core/common/update/ApkUpdater.kt">下载与安装</a><a href="../app/src/main/java/com/mytvb/ui/dialog/UpdateFlowDialog.kt">更新入口</a></p>
+</section>
+<section id="performance">
+  <div class="chapter"><span>05　/　C · 性能试验</span><span>基准包、候选包只差一个变量</span></div>
+  <h2>先回答 168 次写入来自哪里</h2>
+  <p class="lead">小米电视样本覆盖预热、20 轮预览和 10 轮全屏切换。后台字符串同步调用 168 次，中位数 12 ms，P90 为 20 ms，最大 45 ms。主线程观察到一次 11 ms 删除。缺少来源和逐帧关联，无法据此断定写盘造成卡顿。</p>
+  <h3>先按来源计数</h3>
+  <p>在独立采样包中新增固定分类，区分 CDN、普通设置、会话及历史清理。分别统计调用、跳过、实际提交、失败、线程和耗时。只用固定枚举，不记设置键值、完整网址、账号和凭据。保留现有 STRING 与 SET 区分，Cookie 集合单独统计。</p>
+  <table>
+    <thead><tr><th style="width:24%">来源</th><th style="width:42%">最小改动</th><th>量化验收</th></tr></thead>
+    <tbody>
+      <tr><td>历史弹幕设置</td><td>把旧键清理放到首次迁移，原始数据中确有旧键才删除。避免每次会话初始化都调用同步删除</td><td>旧版样本清除一次。再冷启动 10 次，主线程该项同步删除为 0</td></tr>
+      <tr><td>普通 Cookie</td><td>比较加密前的有效内容，包括域、路径、有效期及安全属性。变化才合并保存，关键登录和退出单独确认</td><td>重复相同响应 100 次无新增持久化。最后一次真实变更可恢复</td></tr>
+      <tr><td>CDN 画像</td><td>确认高频后，内存即时学习，单个后台任务合并保存。锁内只复制快照，锁外序列化并原子替换独立缓存文件</td><td>加载线程不再序列化或写盘。持续变化时常规保存每 30 秒最多 1 次，退后台补写单列</td></tr>
+      <tr><td>用户主动设置</td><td>沿用已确认保存语义。缓存可能包含默认值或未提交的值，暂不增加全局相等短路</td><td>连续修改、保存失败后重试、确认后立即强停，重启仍保留最后确认值</td></tr>
+    </tbody>
+  </table>
+  <h3>一次对照只改 CDN 保存方式</h3>
+  <p>首周采样用来判断投入方向。正式对照从同一份已完成安全改造的代码生成两包。保持候选排序、学习参数、画质、网络和缓存初态一致。用同一批事件回放，比较每一步的线路排序。写入期间产生的新样本留到下一轮，不能被旧快照清除。</p>
+  <div class="note warn"><b>保留或撤回</b>　同条件下写入减少且体验无回退，可以作为减少开销交付。首帧提速需另有证据。若出现旧快照覆盖、首播阻塞、选线异常或可复现的性能回退，撤回该项，保留观测点。</div>
+  <h3>验收清单</h3>
+  <div class="checks">
+    <label><input type="checkbox">同一设备、同一片单复跑，分别报出各来源调用数与成功提交数。无法解释的来源单独列出。</label>
+    <label><input type="checkbox">验证持续采样、并发更新、退后台、写入失败、强停和缓存损坏。缓存丢失后能直接播放并重新学习。</label>
+  </div>
+  <p class="source"><a href="optimization-checks.md">小米样本</a><a href="../app/src/main/java/com/mytvb/core/common/log/DeviceProfile.kt">采样格式</a><a href="../app/src/main/java/com/mytvb/feature/player/CdnProfile.kt">CDN 画像</a><a href="../app/src/main/java/com/mytvb/feature/player/VideoPlayerCdnFailoverDataSource.kt">播放加载</a><a href="../app/src/main/java/com/mytvb/core/common/settings/AppSettingsDataStore.kt">设置存储</a></p>
+</section>
+<section id="experience">
+  <div class="chapter"><span>06　/　D · 客厅体验</span><span>两次独立交付　·　建议先做睡眠定时</span></div>
+  <h2>晚上能按时停，白天能快速找台</h2>
+  <p class="lead">优先交付一个完整的使用场景。睡眠定时覆盖主站视频和广播，节目单复用已有频道数据。两项都可以在现有播放器上完成。</p>
+  <h3>第一项　睡眠定时 · 2–3 人日</h3>
+  <p>在视频播放菜单和广播播放页增加「睡眠定时」，默认关闭。提供 15、30、45、60、90、120 分钟。视频另提供「播完本集停止」。显示剩余时间和取消按钮，到点暂停并取消待执行连播，不关闭电视。</p>
+  <table>
+    <thead><tr><th style="width:27%">用户操作</th><th>预期行为</th></tr></thead>
+    <tbody>
+      <tr><td>暂停、切后台、熄屏</td><td>按真实经过时间计时，暂停也计时。用单调时钟计算截止时间，恢复和重连前先检查是否已到期。到期后保持暂停。</td></tr>
+      <tr><td>手动选集或自动连播</td><td>固定分钟数在同一播放队列内继续。「播完本集」绑定当前分集，手动换集时取消并提示，到片尾优先于连播和循环。</td></tr>
+      <tr><td>从视频转到广播、进入少儿模式或退出账号</td><td>结束原播放任务的定时，迟到回调不能停止新任务。定时只控制本应用当前播放，不改变家长规则或系统电源状态。</td></tr>
+      <tr><td>页面重建、进程退出</td><td>页面重建保留当前定时。进程结束后首版不恢复旧定时。定时状态归播放任务管理，广播到期同时停止自动重试。</td></tr>
+    </tbody>
+  </table>
+  <h3>第二项　今日节目单与数字换台 · 3–4 人日</h3>
+  <ol>
+    <li><b>节目单。</b>从频道列表向右进入今日节目单，默认定位正在播的节目。上下浏览，左键或返回回到原频道。节目跨午夜时按与当天重叠的时间段显示。缺数据时提示「暂无节目单」，仍能换台。首版仅浏览，不提供回看。</li>
+    <li><b>数字换台。</b>在全屏直播且无菜单时接收数字键。按可见列表展示的频道编号匹配，确认立即切换，停顿 1.5 秒后自动确认。返回取消，号码无效保留原台。输入期间频道表刷新时取消本次输入，避免跳错台。</li>
+  </ol>
+  <div class="note"><b>复用现有能力</b>　两个视频入口都在连播决策前检查定时。直播只增加节目查询和遥控器动作，继续复用既有选台与换线逻辑。新功能同步提供简中、繁中、英文，并检查格式占位符。</div>
+  <h3>验收清单</h3>
+  <div class="checks">
+    <label><input type="checkbox">两个视频入口和广播分别验证前台、后台、到期、取消、重设和断网恢复。旧计时任务不会误停新内容。</label>
+    <label><input type="checkbox">快速换台 20 次，末次频道的声音、画面、节目单和选中项一致。无节目、跨日、重复数字键、菜单输入及返回均可操作。</label>
+  </div>
+  <p class="source"><a href="../app/src/main/java/com/mytvb/ui/activity/PlayerActivity.kt">视频播放页</a><a href="../app/src/main/java/com/mytvb/feature/player/VideoPlayerFragment.kt">视频播放组件</a><a href="../app/src/main/java/com/mytvb/feature/radio/player/RadioPlayerController.kt">广播</a><a href="../app/src/main/java/com/mytvb/feature/marmot/EpgSource.kt">节目数据</a><a href="../app/src/main/java/com/mytvb/feature/marmot/LiveKeyRouter.kt">遥控器路由</a></p>
+</section>
+<section id="checks">
+  <div class="chapter"><span>07　/　交付检查</span><span>勾选代表人工核对，实测结果另行记录</span></div>
+  <h2>发布看证据，性能看同机对照</h2>
+  <p class="lead">本页是计划。既有小米电视样本只能说明指定少儿场景的表现。新候选包的验收从零开始，结果填写到<a href="optimization-checks.md">验收记录</a>，缺少设备或场景时明确标记待测。</p>
+  <h3>每批都要保留的记录</h3>
+  <div class="checks">
+    <label><input type="checkbox">记录基准与候选提交、构建类型、设备和系统版本、网络与画质、测试场景、成功与失败次数、脱敏记录编号和结论。不同批次分别归档。</label>
+    <label><input type="checkbox">对候选提交执行离线检查。记录通过、失败、跳过数，确认主分支、合并请求和手动发布的测试失败能拦住构建发布。</label>
+  </div>
+  <pre>MYTVB_NET_PROBE=false bash gradlew :app:testDebugUnitTest :app:assembleDebug
+python scripts/release_checks.py report
+python scripts/release_checks.py
+python -m unittest discover -s scripts
+bash scripts/test_release_assets.sh
+bash scripts/memprof/test_memprof.sh</pre>
+  <h3>设备验收按批次执行</h3>
+  <div class="checks">
+    <label><input type="checkbox">A、B 发布前复核少儿模式六组场景。覆盖后台播放和投屏互斥、退出验证、账号切换、预览与正片交接、休息重启、末集边界。新版设置输入弹窗单独试遥控器与触控。</label>
+    <label><input type="checkbox">C 在低配设备与 4K 设备上分别记录手动、连播、直播直连与网页首帧。每版每场景先取 10 次成功样本，重点场景累计至少 30 次，失败、取消、缺记录单列。</label>
+    <label><input type="checkbox">C 分开测试主站高密度弹幕和少儿预览各 20 轮。第 5、10、20 轮回到同页静置 60 秒，比较内存、线程和播放器释放。</label>
+    <label><input type="checkbox">D 对照原有四条遥控器轨迹，焦点自动切换开启和关闭各执行 10 次。检查零丢焦点、零跳错页、零返回错位。</label>
+  </div>
+  <div class="note warn"><b>停止条件</b>　串号、凭据进入备份、少儿内容越界、错误安装包获准安装、退出后仍出声或遥控器无法返回，均暂停对应候选发布。首帧 P90 上升超过 5% 时复测。只有最慢场景改善至少 15% 且失败、救援和降画质未增加，才按原目标认定起播优化达标。</div>
+  <h3>发布后与后续投入</h3>
+  <p>实际发布后当次运行 <code>bash scripts/verify_release_assets.sh</code>，失败则修复并重测至通过。B 批次已加入三份附件和完整包摘要检查，首次正式发布后仍需验证源站。</p>
+  <p>后续优先修复能复现的取消后重试、旧请求回写和焦点问题。协程审计先人工复核，再拦截新增缺陷。扫码导入直播源单独评审。统一播放器工厂、硬件位图、收窄 R8 规则与分架构包，待兼容测试和收益数据齐备后再排期。</p>
+  <p class="source"><a href="../.github/workflows/offline-tests.yml">离线检查</a><a href="../scripts/playback_profile.py">首帧统计</a><a href="../scripts/memprof/memprof.sh">内存采样</a><a href="optimization-checks.md">设备验收记录</a><a href="#plan">回到交付顺序 ↑</a></p>
+</section>
+</main>
+</div>
+<script>
+const checks = [...document.querySelectorAll('.checks input')];
+const meter = document.getElementById('meter');
+const count = document.getElementById('count');
+function recount() {
+  meter.max = checks.length;
+  meter.value = checks.filter(item => item.checked).length;
+  count.textContent = meter.value + ' / ' + meter.max;
+}
+for (const check of checks) check.addEventListener('change', recount);
+recount();
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('reset').addEventListener('click', () => {
+  if (!checks.some(item => item.checked) || !window.confirm('清除本页的验收勾选记录？')) return;
+  for (const check of checks) check.checked = false;
+  recount();
+});
+for (const table of document.querySelectorAll('table')) {
+  const headers = [...table.querySelectorAll('th')];
+  for (const row of table.tBodies[0].rows) {
+    for (const cell of row.cells) cell.dataset.label = headers[cell.cellIndex].textContent;
+  }
+}
+const sections = [...document.querySelectorAll('main section')];
+const links = [...document.querySelectorAll('nav a')];
+function markSection() {
+  let current = sections[0];
+  for (const section of sections) if (section.getBoundingClientRect().top <= 95) current = section;
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) current = sections[sections.length - 1];
+  for (const link of links) {
+    if (link.hash === '#' + current.id) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('scroll', markSection, {passive:true});
+window.addEventListener('resize', markSection);
+window.addEventListener('pageshow', () => { markSection(); recount(); });
+markSection();
+</script>
+</body>
+</html>

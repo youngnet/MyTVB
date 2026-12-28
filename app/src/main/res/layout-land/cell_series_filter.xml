@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:id="@+id/click_view"
+    android:background="@drawable/tv_media_chip"
+    android:paddingTop="@dimen/px12"
+    android:paddingBottom="@dimen/px12"
+    android:focusable="true"
+    android:clickable="true"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/px12"
+    android:paddingEnd="@dimen/px12"
+    style="@style/TvCustomFocus"
+    android:minHeight="@dimen/px68"
+    android:layout_marginTop="@dimen/px4"
+    android:layout_marginBottom="@dimen/px4">
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/image_icon"
+        android:layout_width="@dimen/px36"
+        android:layout_height="@dimen/px36"
+        app:srcCompat="@drawable/tab_recommend"
+        app:tint="@color/tv_media_chip_text"
+        android:duplicateParentState="true"/>
+    <androidx.appcompat.widget.AppCompatTextView
+        android:textSize="@dimen/px26"
+        android:textColor="@color/tv_media_chip_text"
+        android:id="@+id/text_filter"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:text="@string/filter_type"
+        android:layout_weight="1"
+        android:layout_marginStart="@dimen/px12"
+        android:duplicateParentState="true"
+        android:textStyle="bold"
+        android:gravity="center_vertical"
+        android:maxLines="2"
+        android:ellipsize="end"/>
+</androidx.appcompat.widget.LinearLayoutCompat>

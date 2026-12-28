@@ -11,7 +11,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 
 internal class PlayerSettingListAdapter(
-    private val onClick: (PlayerSettingRow.Item) -> Unit
+    private val onClick: (PlayerSettingRow.Item) -> Unit,
+    private val pinnedTitle: TextView? = null
 ) : ListAdapter<PlayerSettingRow, RecyclerView.ViewHolder>(DiffCallback) {
 
     companion object {
@@ -22,9 +23,19 @@ internal class PlayerSettingListAdapter(
     var currentMenuKey: Int = 0
         private set
 
+    // 菜单模型始终含首行标题。横屏浮动菜单把标题固定到列表外，焦点记忆仍用模型位置。
+    private val titleOffset = if (pinnedTitle == null) 0 else 1
+    fun adapterPosition(menuPosition: Int): Int = menuPosition - titleOffset
+    fun menuPosition(adapterPosition: Int): Int = adapterPosition + titleOffset
+
     fun submitRows(menuKey: Int, newRows: List<PlayerSettingRow>, onCommitted: Runnable? = null) {
         currentMenuKey = menuKey
-        submitList(newRows, onCommitted)
+        if (pinnedTitle != null) {
+            pinnedTitle.text = (newRows.first() as PlayerSettingRow.Header).title
+            submitList(newRows.drop(1), onCommitted)
+        } else {
+            submitList(newRows, onCommitted)
+        }
     }
 
     override fun getItemViewType(position: Int): Int {
@@ -40,9 +51,10 @@ internal class PlayerSettingListAdapter(
                 .inflate(R.layout.cell_player_setting_head, parent, false)
             HeaderViewHolder(view)
         } else {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.cell_player_setting, parent, false)
-            ItemViewHolder(view, onClick)
+            val floating = pinnedTitle != null
+            val layout = if (floating) R.layout.player_menu_item else R.layout.cell_player_setting
+            val view = LayoutInflater.from(parent.context).inflate(layout, parent, false)
+            ItemViewHolder(view, onClick, floating)
         }
     }
 
@@ -67,7 +79,8 @@ internal class PlayerSettingListAdapter(
 
     private class ItemViewHolder(
         view: View,
-        private val onClick: (PlayerSettingRow.Item) -> Unit
+        private val onClick: (PlayerSettingRow.Item) -> Unit,
+        private val floating: Boolean
     ) : RecyclerView.ViewHolder(view) {
         private val iconView: ImageView = view.findViewById(R.id.imageView)
         private val titleView: TextView = view.findViewById(R.id.text_view_primary)
@@ -100,9 +113,17 @@ internal class PlayerSettingListAdapter(
                 iconView.visibility = View.VISIBLE
                 iconView.setImageResource(iconRes)
             } else {
-                iconView.visibility = View.INVISIBLE
+                iconView.visibility = if (floating) View.GONE else View.INVISIBLE
             }
 
+            if (floating) {
+                // 选中标记不参与焦点背景，焦点移开后依然能看到当前生效的选项。
+                itemView.isSelected = item.checked
+                val params = itemView.layoutParams as RecyclerView.LayoutParams
+                params.topMargin = itemView.resources.getDimensionPixelSize(
+                    if (item.startsGroup) R.dimen.px18 else R.dimen.px2
+                )
+            }
             checkView.visibility = if (item.checked) View.VISIBLE else View.GONE
             arrowView.visibility = if (!item.checked && item.showArrow) View.VISIBLE else View.GONE
         }

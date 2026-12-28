@@ -22,6 +22,8 @@ import com.mytvb.network.WbiGenerator
 import com.mytvb.network.api.ApiService
 import com.mytvb.network.security.NetworkSecurityGateway
 import com.mytvb.network.session.NetworkSessionGateway
+import com.mytvb.network.session.RequestSessionScope
+import com.mytvb.repository.cache.WatchLaterStore
 import com.mytvb.network.response.BaseBaseResponse
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.model.video.VideoModel
@@ -41,7 +43,8 @@ import kotlinx.coroutines.sync.withPermit
 class UserRepository(
     private val apiService: ApiService,
     private val sessionGateway: NetworkSessionGateway,
-    private val securityGateway: NetworkSecurityGateway
+    private val securityGateway: NetworkSecurityGateway,
+    private val watchLater: WatchLaterStore = WatchLaterStore(apiService, sessionGateway)
 ) {
 
     private val detailCache = mutableMapOf<String, Any>()
@@ -121,15 +124,19 @@ class UserRepository(
         max: Long = 0,
         business: String = ""
     ): Result<BaseResponse<HistoryListResponse>> =
-        runCatching {
+        catchingRequest {
+            val owner = RequestSessionScope.capture()
             sessionGateway.executeWithRiskControlRetry(
                 key = "history",
                 source = "getHistory"
             ) {
+                RequestSessionScope.requireCurrent(owner)
                 sessionGateway.syncAuthState(
                     // 游标是 max+business+view_at 三元组（官方文档"类似链表 next 指针"）：
                     // 只传 view_at 时同一秒的相邻条目无法定位边界，跨页会丢/重条目。
-                    apiService.getHistory(viewAt, max, business, pageSize),
+                    apiService.getHistory(viewAt, max, business, pageSize).also {
+                        RequestSessionScope.requireCurrent(owner)
+                    },
                     source = "getHistory"
                 )
             }
@@ -141,18 +148,19 @@ class UserRepository(
      * 只保留有 bvid 且有进度（看过一部分）的条目；解析不出则返回 null，调用方隐藏入口。
      */
     suspend fun getHistoryContinuation(): List<HistoryVideoModel>? =
-        runCatching {
+        catchingRequest {
+            val session = RequestSessionScope.capture()
             val response = sessionGateway.syncAuthState(
-                apiService.getHistoryContinuation(),
+                apiService.getHistoryContinuation().also { RequestSessionScope.requireCurrent(session) },
                 source = "getHistoryContinuation"
             )
-            if (!response.isSuccess) return@runCatching null
-            val data = response.data ?: return@runCatching null
+            if (!response.isSuccess) return@catchingRequest null
+            val data = response.data ?: return@catchingRequest null
             val array = data.entrySet()
                 .asSequence()
                 .mapNotNull { it.value.asJsonArrayOrNull() }
                 .firstOrNull { it.size() > 0 }
-                ?: return@runCatching null
+                ?: return@catchingRequest null
             val items = GsonHolder.DEFAULT.fromJson(
                 array,
                 TypeToken.getParameterized(List::class.java, HistoryVideoModel::class.java).type
@@ -163,25 +171,25 @@ class UserRepository(
     private fun com.google.gson.JsonElement.asJsonArrayOrNull(): com.google.gson.JsonArray? =
         if (isJsonArray) asJsonArray else null
 
-    /**
-     * 立刻返回稍后观看的主接口数据。番剧弹幕数补全异步进行，完成后通过
-     * [laterWatchEnriched] 推送同一份 list（其中 [VideoModel.stat.danmaku] 已被原地修改）。
-     */
-    suspend fun getLaterWatch(): Result<BaseResponse<LaterWatchWrapper>> =
-        runCatching {
-            val response = sessionGateway.syncAuthState(
-                apiService.getLaterWatch(),
-                source = "getLaterWatch"
-            )
-            if (response.isSuccess && response.data != null) {
+    internal val laterWatchRevision: Long get() = watchLater.revision
+
+    internal fun invalidateLaterWatch() = watchLater.invalidate()
+
+    /** 预取仅复用列表。个人页实际展示时再异步补全番剧弹幕数。 */
+    suspend fun getLaterWatch(reuseRecent: Boolean = false): Result<BaseResponse<LaterWatchWrapper>> =
+        catchingRequest {
+            val response = watchLater.load(reuseRecent)
+            if (!reuseRecent && response.isSuccess && response.data != null) {
                 scheduleEnrichLaterWatch(response.data.list)
             }
             response
         }
 
-    private fun scheduleEnrichLaterWatch(originalList: List<VideoModel>) {
+    internal fun scheduleEnrichLaterWatch(originalList: List<VideoModel>) {
         if (originalList.isEmpty()) return
+        val owner = RequestSessionScope.capture()
         repoScope.launch {
+            if (!RequestSessionScope.isCurrent(owner)) return@launch
             // 给每个 VideoModel 准备一份 stat 副本：enrich 改副本，原 list 完全不变。
             // 这样 UI 端 DiffUtil 比较 oldList vs enrichedList 时能感知到 stat.danmaku
             // 实际变化（否则两边指向同一个 stat 对象，contents 永远相等，UI 不刷新）。
@@ -190,6 +198,7 @@ class UserRepository(
                 if (s != null) v.copy(stat = s.copy()) else v
             }
             enrichPgcDanmakuCount(refreshed)
+            if (!RequestSessionScope.isCurrent(owner)) return@launch
             _laterWatchEnriched.tryEmit(
                 LaterWatchEnrichment(sourceList = originalList, enrichedList = refreshed)
             )
@@ -387,12 +396,9 @@ class UserRepository(
             val pageSeasons = data.seasons
             val pageSeries = data.series
             if (pageSeasons.isEmpty() && pageSeries.isEmpty()) break
-            val before = seasons.size + series.size
-            pageSeasons.forEach { item -> if (item.seasonId > 0) seasons.putIfAbsent(item.seasonId, item) }
-            pageSeries.forEach { item -> if (item.seriesId > 0) series.putIfAbsent(item.seriesId, item) }
+            val added = mergeSeasonsAndSeries(data, seasons, series)
             fetchedPages++
-            val after = seasons.size + series.size
-            if (after == before && !mergePageAfterSamePageRetry(mid, pageNum, fetchPage, seasons, series)) {
+            if (!added && !mergePageAfterSamePageRetry(pageNum, fetchPage, seasons, series)) {
                 break // 重取仍无新增：服务端不认 page_num（同页回显），继续翻只会打空炮
             }
             if (total > 0 && seasons.size + series.size >= total) break
@@ -416,10 +422,7 @@ class UserRepository(
                 "seasons_series legacy unavailable, fallback new api code=${fallback.code} " +
                     "seasons=${fallback.data?.seasons?.size ?: 0} series=${fallback.data?.series?.size ?: 0}"
             )
-            fallback.data?.let { data ->
-                data.seasons.forEach { item -> if (item.seasonId > 0) seasons.putIfAbsent(item.seasonId, item) }
-                data.series.forEach { item -> if (item.seriesId > 0) series.putIfAbsent(item.seriesId, item) }
-            }
+            fallback.data?.let { mergeSeasonsAndSeries(it, seasons, series) }
         }
         AppLog.i(
             "UserRepository",
@@ -434,7 +437,6 @@ class UserRepository(
      * 重取一次本页再合并，返回是否拿到了新条目。只补救一次，避免同页打空炮循环。
      */
     private suspend fun mergePageAfterSamePageRetry(
-        mid: Long,
         pageNum: Int,
         fetchPage: suspend (Int) -> BaseResponse<SeasonsSeriesListResponse>?,
         seasons: LinkedHashMap<Long, SeasonsSeriesItem>,
@@ -442,15 +444,22 @@ class UserRepository(
     ): Boolean {
         val response = fetchPage(pageNum) ?: return false
         if (response.code != 0) return false
-        val data = response.data ?: return false
-        var added = 0
+        return mergeSeasonsAndSeries(response.data ?: return false, seasons, series)
+    }
+
+    private fun mergeSeasonsAndSeries(
+        data: SeasonsSeriesListResponse,
+        seasons: MutableMap<Long, SeasonsSeriesItem>,
+        series: MutableMap<Long, SeasonsSeriesItem>
+    ): Boolean {
+        val before = seasons.size + series.size
         data.seasons.forEach { item ->
-            if (item.seasonId > 0 && seasons.putIfAbsent(item.seasonId, item) == null) added++
+            if (item.seasonId > 0) seasons.getOrPut(item.seasonId) { item }
         }
         data.series.forEach { item ->
-            if (item.seriesId > 0 && series.putIfAbsent(item.seriesId, item) == null) added++
+            if (item.seriesId > 0) series.getOrPut(item.seriesId) { item }
         }
-        return added > 0
+        return seasons.size + series.size > before
     }
 
     /**

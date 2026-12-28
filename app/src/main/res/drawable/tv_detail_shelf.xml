@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 头图底部渐隐到主题底色，列表下半部再逐渐加入蓝色。 -->
+    <item>
+        <shape><solid android:color="?attr/backgroundColor" /></shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:angle="270"
+                android:startColor="#00122D63"
+                android:centerColor="#00122D63"
+                android:endColor="#341C3B80" />
+        </shape>
+    </item>
+</layer-list>

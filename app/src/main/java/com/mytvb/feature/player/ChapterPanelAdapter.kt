@@ -1,17 +1,61 @@
 package com.mytvb.feature.player
 
-import com.mytvb.core.ui.video.resolveThemedTextColor
-
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.common.format.NumberUtils
 import com.mytvb.core.ui.image.ImageLoader
+import com.mytvb.core.ui.video.resolveThemedTextColor
 import com.mytvb.databinding.CellChapterListBinding
+import com.mytvb.databinding.PlayerEpisodeCardBinding
 import com.mytvb.model.player.ViewPoint
+
+/** 横屏章节复用选集封面卡片，播放标记与遥控器焦点分别展示。 */
+internal class ChapterTrayAdapter(
+    private val points: List<ViewPoint>,
+    private val current: Int,
+    private val positionMs: Long,
+    private val onClick: (ViewPoint) -> Unit
+) : RecyclerView.Adapter<ChapterTrayAdapter.Holder>() {
+    override fun getItemCount() = points.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        Holder(PlayerEpisodeCardBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val point = points[position]
+        val start = NumberUtils.formatTimeMs(point.fromMs)
+        val endMs = point.toMs.takeIf { it > point.fromMs }
+            ?: points.getOrNull(position + 1)?.fromMs ?: point.fromMs
+        with(holder.card) {
+            title.text = point.content.ifBlank { start }
+            title.isSelected = root.hasFocus()
+            playing.isVisible = position == current
+            duration.text = if (endMs > point.fromMs) "$start – ${NumberUtils.formatTimeMs(endMs)}" else start
+            showProgress(if (position == current) positionMs - point.fromMs else 0L, endMs - point.fromMs)
+            ImageLoader.loadVideoCover(cover, point.img, priority = ImageLoader.Priority.NORMAL)
+            root.setOnClickListener { onClick(point) }
+        }
+    }
+
+    class Holder(val card: PlayerEpisodeCardBinding) : RecyclerView.ViewHolder(card.root) {
+        init {
+            itemView.setOnFocusChangeListener { _, focused -> card.title.isSelected = focused }
+            // 长视频双端时间都带小时。大字号下只收缩时间角标，避免换行盖住播放标记。
+            val minPx = itemView.resources.getDimensionPixelSize(R.dimen.px16)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                card.duration, minPx, card.duration.textSize.toInt().coerceAtLeast(minPx + 1),
+                1, TypedValue.COMPLEX_UNIT_PX
+            )
+        }
+    }
+}
 
 /**
  * 章节面板列表（view_points）：缩略图 + 标题 + 时间范围，

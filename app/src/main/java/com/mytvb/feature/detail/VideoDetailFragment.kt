@@ -13,6 +13,7 @@ import androidx.activity.OnBackPressedCallback
 import com.mytvb.core.ui.base.AppToast
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -24,6 +25,7 @@ import com.mytvb.core.common.settings.AppSettingsDataStore
 import com.mytvb.core.common.settings.EpisodeOrderPrefs
 import com.mytvb.core.common.time.TimeUtils
 import com.mytvb.core.navigation.VideoRouteNavigator
+import com.mytvb.core.ui.focus.requestEntryFocus
 import com.mytvb.core.ui.navigation.navigateBackFromUi
 import com.mytvb.databinding.FragmentSeriesDetailBinding
 import com.mytvb.event.AppEventHub
@@ -49,7 +51,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import java.util.Locale
-import com.mytvb.core.ui.base.DialogWindowFit
 import com.mytvb.feature.player.comment.CommentImageViewerDialog
 import com.mytvb.feature.player.comment.CommentNoteImageRepository
 import com.mytvb.feature.player.comment.CommentPanelDialog
@@ -71,6 +72,8 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
         private const val ARG_AID = "aid"
         private const val ARG_BVID = "bvid"
         private const val ARG_PLAY_QUEUE_TOKEN = "play_queue_token"
+        private const val ARG_HISTORY_CID = "history_cid"
+        private const val ARG_HISTORY_SECONDS = "history_seconds"
         /** 评论触底加载阈值：距最后一条评论 N 条时预取下一页。 */
         private const val COMMENT_LOAD_MORE_THRESHOLD = 4
 
@@ -81,8 +84,23 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
                     ARG_AID to video.aid.takeIf { it > 0L },
                     ARG_BVID to video.bvid.takeIf { it.isNotBlank() },
                     ARG_PLAY_QUEUE_TOKEN to queueToken
-                )
+                ).apply {
+                    if (video.hasHistoryPage) {
+                        putLong(ARG_HISTORY_CID, video.cid)
+                        putLong(ARG_HISTORY_SECONDS, video.historyProgress)
+                    }
+                }
             }
+        }
+
+        internal fun applyEntryHistory(
+            video: VideoModel,
+            cid: Long,
+            progressSeconds: Long,
+            pages: List<VideoPvModel>?
+        ): VideoModel {
+            if (cid <= 0L || (!pages.isNullOrEmpty() && pages.none { it.cid == cid })) return video
+            return video.copy(cid = cid, historyProgress = progressSeconds, isHistoryEntry = true)
         }
 
         fun newInstance(aid: Long): VideoDetailFragment {
@@ -133,6 +151,7 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
     private var ugcReverseOrder = false
 
     private var pendingFocusAid: Long = 0
+    private var pendingPlayFocus = false
 
     private enum class PlaybackSource { NONE, PLAY_BUTTON, UGC_CARD, RELATED_CARD }
     private var lastPlaybackSource = PlaybackSource.NONE
@@ -194,7 +213,10 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
     override fun onResume() {
         super.onResume()
         val source = lastPlaybackSource
-        if (source == PlaybackSource.NONE) return
+        if (source == PlaybackSource.NONE) {
+            requestInitialPlayFocus()
+            return
+        }
         lastPlaybackSource = PlaybackSource.NONE
 
         val recyclerView = _binding?.recyclerView ?: return
@@ -212,10 +234,23 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
         }, 150)
     }
 
-    private fun focusPlayButton() {
-        val binding = _binding ?: return
-        val header = binding.recyclerView.findViewHolderForAdapterPosition(0)?.itemView ?: return
-        header.findViewById<View>(R.id.button_play)?.requestFocus()
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) requestInitialPlayFocus()
+    }
+
+    private fun requestInitialPlayFocus() {
+        if (!pendingPlayFocus) return
+        val list = _binding?.recyclerView ?: return
+        list.doOnPreDraw {
+            if (!pendingPlayFocus || !isVisible || _binding?.recyclerView !== list) return@doOnPreDraw
+            if (focusPlayButton()) pendingPlayFocus = false
+        }
+    }
+
+    private fun focusPlayButton(): Boolean {
+        val header = _binding?.recyclerView?.findViewHolderForAdapterPosition(0)?.itemView ?: return false
+        return header.findViewById<View>(R.id.button_play)?.requestEntryFocus() == true
     }
 
     private fun focusUgcCardByAid(aid: Long) {
@@ -288,6 +323,7 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
         }
 
         contentAdapter = VideoDetailContentAdapter(
+            onHeaderBound = ::requestInitialPlayFocus,
             onPlayClick = {
                 lastPlaybackSource = PlaybackSource.PLAY_BUTTON
                 playVideo()
@@ -393,7 +429,7 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
                     }
                     videoModel = currentVideo.copy(
                         cid = event.cid,
-                        historyProgress = event.progressMs.coerceAtLeast(0L)
+                        historyProgress = event.progressMs.coerceAtLeast(0L) / 1000L
                     )
                     videoView = videoView?.copy(cid = event.cid)
                 }
@@ -491,17 +527,11 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
         // 每次详情数据落地按当前 aid 重读记忆（切视频/刷新都会走这里，与 toggleUgcOrder 的落盘值天然一致）
         ugcReverseOrder = EpisodeOrderPrefs.loadManualChoice(EpisodeOrderPrefs.keyForUgcSeason(view.aid)) ?: false
 
+        pendingPlayFocus = pendingFocusAid == 0L
         if (pendingFocusAid > 0) {
             updateUIForEpisodeSwitch(detail)
         } else {
-            val rows = buildRows(detail)
-            contentAdapter.submitList(rows) {
-                val recyclerView = _binding?.recyclerView ?: return@submitList
-                recyclerView.postDelayed({
-                    if (!canTouchView()) return@postDelayed
-                    focusPlayButton()
-                }, 150)
-            }
+            contentAdapter.submitList(buildRows(detail))
         }
 
         refreshActionState()
@@ -756,8 +786,21 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
         }
     }
 
+    // 入口历史只用于首次播放。手动选 P、切稿件或播放返回后均应尊重新的观看记录。
+    private fun clearEntryHistory() {
+        arguments?.remove(ARG_HISTORY_CID)
+        arguments?.remove(ARG_HISTORY_SECONDS)
+    }
+
     private fun playVideo() {
-        val targetVideo = videoView?.toPlaybackVideoModel() ?: videoModel ?: return
+        val video = videoView?.toPlaybackVideoModel() ?: videoModel ?: return
+        val targetVideo = applyEntryHistory(
+            video,
+            arguments?.getLong(ARG_HISTORY_CID) ?: 0L,
+            arguments?.getLong(ARG_HISTORY_SECONDS) ?: 0L,
+            videoView?.pages
+        )
+        clearEntryHistory()
         VideoRouteNavigator.openVideo(
             context = requireContext(),
             video = targetVideo,
@@ -768,6 +811,7 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
 
     private fun onPageVideoClicked(model: VideoModel) {
         val pages = videoView?.pages ?: return
+        clearEntryHistory()
         VideoRouteNavigator.openVideo(
             context = requireContext(),
             video = model,
@@ -798,6 +842,7 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
             playVideo()
             return
         }
+        clearEntryHistory()
         launchPlayQueue = emptyList()
         pendingFocusAid = model.aid
         lastPlaybackSource = PlaybackSource.NONE
@@ -1272,41 +1317,6 @@ class VideoDetailFragment : androidx.fragment.app.Fragment() {
             show()
         }
     }
-
-    private fun showDescriptionDialog(description: CharSequence) {
-        val dialogBinding = com.mytvb.databinding.DialogDescriptionBinding
-            .inflate(LayoutInflater.from(requireContext()))
-        dialogBinding.textDescription.text = description
-        val dialog = androidx.appcompat.app.AppCompatDialog(requireContext(), R.style.DialogTheme)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.setOnCancelListener { /* back key or touch outside */ }
-        // 简介可能很长：固定高卡片自动钳 92% 屏高，由布局根 ScrollView 滚动展示。
-        // 滚动区自身不参与焦点（NonFocusableScrollView），遥控上下键由弹窗层驱动滚动
-        // （CctvVodBriefDialog 同款；依赖 ScrollView 自身 focusable 时按键滚不动，issue#180）
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            val step = resources.getDimensionPixelSize(R.dimen.px120)
-            when (keyCode) {
-                android.view.KeyEvent.KEYCODE_DPAD_UP -> {
-                    dialogBinding.scrollDescription.smoothScrollBy(0, -step)
-                    true
-                }
-                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    dialogBinding.scrollDescription.smoothScrollBy(0, step)
-                    true
-                }
-                else -> false
-            }
-        }
-        DialogWindowFit.overlay(
-            dialog, dialogBinding.root,
-            resources.getDimensionPixelSize(R.dimen.px1200),
-            heightPx = resources.getDimensionPixelSize(R.dimen.px800),
-            tag = "description"
-        )
-        dialog.show()
-    }
-
 
     private fun toggleLike() {
         if (!sessionGateway.isLoggedIn()) {

@@ -17,24 +17,14 @@ import com.mytvb.network.security.NetworkSecurityGateway
 import com.mytvb.network.session.NetworkSessionGateway
 import com.mytvb.network.response.ListDataModel
 import com.mytvb.core.common.log.AppLog
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.mytvb.repository.cache.WatchLaterStore
 
 class VideoRepository(
     private val apiService: ApiService,
     private val sessionGateway: NetworkSessionGateway,
-    private val securityGateway: NetworkSecurityGateway
+    private val securityGateway: NetworkSecurityGateway,
+    private val watchLater: WatchLaterStore = WatchLaterStore(apiService, sessionGateway)
 ) {
-
-    private val watchLaterMutex = Mutex()
-
-    private suspend fun getWatchLaterList(): List<VideoModel> = watchLaterMutex.withLock {
-        val response = sessionGateway.syncAuthState(
-            apiService.getLaterWatch(),
-            source = "video.getWatchLaterList"
-        )
-        return@withLock if (response.isSuccess) response.data?.list.orEmpty() else emptyList()
-    }
 
     companion object {
         private const val TAG = "VideoRepository"
@@ -224,18 +214,20 @@ class VideoRepository(
                 apiService.addWatchLater(aid, bvid, csrf),
                 source = "video.addWatchLater"
             )
+            if (result.isSuccess) watchLater.invalidate()
             result
         }
 
     suspend fun removeWatchLater(aid: Long?, bvid: String?, csrf: String): Result<BaseBaseResponse> =
         catchingRequest {
             securityGateway.ensureHealthyForPlay()
-            val resolvedAid = resolveWatchLaterAid(aid, bvid)
+            val resolvedAid = watchLater.resolveAid(aid, bvid)
                 ?: error("缺少稍后再看视频标识")
             val result = sessionGateway.syncAuthState(
                 apiService.removeWatchLater(resolvedAid, csrf),
                 source = "video.removeWatchLater"
             )
+            if (result.isSuccess) watchLater.invalidate()
             result
         }
 
@@ -249,35 +241,7 @@ class VideoRepository(
         }
 
     suspend fun checkWatchLater(aid: Long?, bvid: String?): Result<Boolean> =
-        catchingRequest {
-            val list = getWatchLaterList()
-            list.any { item ->
-                matchesWatchLaterItem(item, aid, bvid)
-            }
-        }
-
-    private suspend fun resolveWatchLaterAid(aid: Long?, bvid: String?): Long? {
-        if ((aid ?: 0L) > 0L) {
-            return aid
-        }
-        if (bvid.isNullOrBlank()) {
-            return null
-        }
-        val list = getWatchLaterList()
-        return list
-            .firstOrNull { matchesWatchLaterItem(it, aid, bvid) }
-            ?.aid
-            ?.takeIf { it > 0L }
-    }
-
-    private fun matchesWatchLaterItem(item: VideoModel, aid: Long?, bvid: String?): Boolean {
-        val targetAid = aid ?: 0L
-        return when {
-            targetAid > 0L && item.aid == targetAid -> true
-            !bvid.isNullOrBlank() && item.bvid.equals(bvid, ignoreCase = true) -> true
-            else -> false
-        }
-    }
+        catchingRequest { watchLater.contains(aid, bvid) }
 
     suspend fun dislikeFeed(video: VideoModel, reasonId: Int, csrf: String): Result<BaseBaseResponse> =
         catchingRequest {

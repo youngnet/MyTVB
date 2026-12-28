@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_episode">End of episode</string>
+    <string name="sleep_timer_remaining">%1$d min left</string>
+    <string name="sleep_timer_cancel">Cancel timer</string>
+    <string name="sleep_timer_changed">Video changed. End-of-episode timer canceled.</string>
+    <string name="sleep_timer_paused">Sleep timer ended. Playback paused.</string>
+</resources>

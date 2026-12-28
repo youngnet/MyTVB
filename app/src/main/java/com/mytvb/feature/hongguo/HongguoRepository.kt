@@ -999,7 +999,7 @@ class HongguoRepository private constructor(context: Context) {
      * 均过滤本集合，防止刚删条目被旧云端数据拉回；用户重新真实观看该剧（saveProgress pushCloud=true）时移除。
      */
     private val deletedHistoryIds: MutableSet<String> =
-        java.util.concurrent.ConcurrentHashMap.newKeySet()
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     // ---- 账号云同步（登录态才发；本地为准、云端尽力，失败静默不影响主流程） ----
 

@@ -305,14 +305,14 @@ internal object HongguoApplog {
                 header("X-Khronos", r.nowSec.toString())
                 header(
                     "X-Argus",
-                    java.util.Base64.getEncoder().encodeToString(
+                    HongguoCrypto.base64(
                         java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                             .putInt(r.nowSec.toInt()).array()
                     )
                 )
                 header(
                     "X-Ladon",
-                    java.util.Base64.getEncoder().encodeToString(
+                    HongguoCrypto.base64(
                         ByteArray(4).also { SecureRandom().nextBytes(it) }
                     )
                 )
@@ -356,11 +356,11 @@ internal object HongguoApplog {
                 header("X-XS-From-Web", "0")
                 header("Sdk-Version", "2")
                 header("x-khronos", (signed.headers["X-Khronos"] ?: ""))
-                header("x-argus", java.util.Base64.getEncoder().encodeToString(
+                header("x-argus", HongguoCrypto.base64(
                     java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                         .putInt(nowSec).array()
                 ))
-                header("x-ladon", java.util.Base64.getEncoder().encodeToString(
+                header("x-ladon", HongguoCrypto.base64(
                     ByteArray(4).also { SecureRandom().nextBytes(it) }
                 ))
                 header("x-gorgon", (signed.headers["X-Gorgon"] ?: ""))

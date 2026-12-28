@@ -1,5 +1,6 @@
 package com.mytvb.feature.settings
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -69,6 +70,7 @@ class CodecInfoFragment : BaseFragment<FragmentCodecInfoBinding>() {
 
     /** 顶部设备摘要：芯片字段直接暴露厂商申报口径，是排查解码问题的第一手信息。 */
     private fun buildDeviceSummaryView(): View {
+        val tv = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val chipParts = buildList {
             add(Build.HARDWARE)
             add(Build.BOARD)
@@ -90,7 +92,7 @@ class CodecInfoFragment : BaseFragment<FragmentCodecInfoBinding>() {
             setTextColor(resolveThemeColor(android.R.attr.textColorPrimary) ?: Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px26))
             setLineSpacing(resources.getDimension(R.dimen.px14), 1f)
-            setBackgroundResource(R.drawable.cell_background)
+            setBackgroundResource(if (tv) R.drawable.tv_setting_dialog_panel else R.drawable.cell_background)
             setPadding(
                 resources.getDimensionPixelSize(R.dimen.px24),
                 resources.getDimensionPixelSize(R.dimen.px20),
@@ -109,24 +111,27 @@ class CodecInfoFragment : BaseFragment<FragmentCodecInfoBinding>() {
     }
 
     private fun buildEntryView(entry: DecoderEntry): View {
+        val tv = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val context = requireContext()
         val nameRow = ScaledTextView(context).apply {
             val modeLabel = getString(
                 if (entry.isHardware) R.string.codec_decoder_hardware else R.string.codec_decoder_software
             )
-            text = "[$modeLabel] ${entry.name}"
+            text = context.getString(R.string.ui_decoder_name_format, modeLabel, entry.name)
+            if (tv) setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(resolveThemeColor(android.R.attr.textColorPrimary) ?: Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px28))
         }
         val detailRow = ScaledTextView(context).apply {
             text = entry.detail
+            if (tv) setLineSpacing(resources.getDimension(R.dimen.px6), 1f)
             setTextColor(resolveThemeColor(android.R.attr.textColorSecondary) ?: Color.GRAY)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px24))
         }
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.cell_background)
+            setBackgroundResource(if (tv) R.drawable.tv_setting_row_panel else R.drawable.cell_background)
             setPadding(
                 resources.getDimensionPixelSize(R.dimen.px24),
                 resources.getDimensionPixelSize(R.dimen.px16),

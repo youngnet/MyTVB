@@ -11,15 +11,7 @@
         android:layout_height="@dimen/px70"
         android:layout_marginStart="@dimen/px20"
         android:layout_marginTop="@dimen/px10"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicator="@drawable/underline"
-        app:tabIndicatorColor="?attr/colorAccent"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="@dimen/px8"
-        app:tabMode="scrollable"
-        app:tabRippleColor="@android:color/transparent"
-        app:tabSelectedTextColor="?android:attr/textColorPrimary"
-        app:tabTextAppearance="@style/TopPageTabText"/>
+        style="@style/TvSectionFilters"/>
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/view_pager"
         android:focusable="false"

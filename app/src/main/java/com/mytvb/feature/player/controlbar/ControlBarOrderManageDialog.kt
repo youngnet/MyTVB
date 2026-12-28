@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.ui.base.DialogWindowFit
+import com.mytvb.core.ui.base.ReorderList
 import com.mytvb.core.ui.decoration.LinearSpacingItemDecoration
 import com.mytvb.databinding.CellControlOrderEntryBinding
 import com.mytvb.feature.player.shortcut.showShortcutChoiceDialog
@@ -21,7 +22,7 @@ import java.util.Collections
  * 控制条按钮排序管理弹窗（issue#144 建议）。
  * 按键路由由本弹窗 dispatchKeyEvent 统一接管，**不走系统焦点链**（TV 上子 view
  * requestFocus 受窗口/touch mode 影响假失败，触摸后再按键焦点丢失）：
- * - 正常态：上下键移动选中高亮（-1=顶部「恢复默认排序」钮），OK 进入移动态，BACK 关弹窗；
+ * - 正常态：上下键移动选中高亮（-1=顶部「恢复默认排序」钮），长按 OK 进入移动态，BACK 关弹窗；
  * - 移动态：上下键直接换位（实时落盘），OK/BACK 结束移动并保持选中该行；
  * - 触摸：tap 行=选中；长按行拖动重排（[ItemTouchHelper]），拖完落盘。
  * 每次调整即时保存 [ControlBarOrderStore.save]；生效时机=重进播放页（控制条构造期读取）。
@@ -33,7 +34,7 @@ class ControlBarOrderManageDialog(
 
     private val rows = mutableListOf<ControlBarButton>()
     private val adapter = OrderAdapter()
-    private var recyclerView: RecyclerView? = null
+    private val order: ReorderList
     private var hintView: TextView? = null
     private var resetButton: View? = null
 
@@ -63,7 +64,9 @@ class ControlBarOrderManageDialog(
         }
         hintView = findViewById<TextView>(R.id.order_hint)
 
-        recyclerView = findViewById<RecyclerView>(R.id.recyclerView)?.also { view ->
+        val list = requireNotNull(findViewById<RecyclerView>(R.id.recyclerView))
+        order = ReorderList(list)
+        list.also { view ->
             view.layoutManager = LinearLayoutManager(context)
             view.adapter = adapter
             if (view.itemDecorationCount == 0) {
@@ -114,11 +117,11 @@ class ControlBarOrderManageDialog(
         // 短按动作必须落在 UP：DOWN 时就执行的话，长按会先误触发一次（恢复默认确认框）。
         // DOWN 仅登记，长按（repeat>0 / FLAG_LONG_PRESS）转移动态时作废。
         if (event.action == KeyEvent.ACTION_UP) {
-            if (isConfirmKey && pendingConfirmDownTime != -1L &&
-                event.downTime == pendingConfirmDownTime
-            ) {
+            if (isConfirmKey) {
+                // 放下行时 DOWN 已消费。它的 UP 不能再交给系统或触发一次短按。
+                if (pendingConfirmDownTime == -1L || event.downTime != pendingConfirmDownTime) return true
                 pendingConfirmDownTime = -1L
-                confirmSelection()
+                if (!event.isCanceled) confirmSelection()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -128,12 +131,12 @@ class ControlBarOrderManageDialog(
         // 事件驱动（View.onLongClick 不响应遥控器长按）。
         if (isConfirmKey) {
             if (event.repeatCount > 0 || event.isLongPress) {
+                if (event.repeatCount > 0 && pendingConfirmDownTime != event.downTime) return true
                 pendingConfirmDownTime = -1L
                 if (selectedPosition >= 0) {
                     enterMoving()
-                    return true
                 }
-                return false
+                return true
             }
             pendingConfirmDownTime = event.downTime
             return true
@@ -166,9 +169,10 @@ class ControlBarOrderManageDialog(
         }
         val next = (selectedPosition + delta).coerceIn(-1, rows.lastIndex)
         if (next == selectedPosition) return
+        val previous = selectedPosition
         selectedPosition = next
-        refreshVisual()
-        scrollToSelection()
+        refreshSelection(previous)
+        order.scrollTo(next)
     }
 
     /** OK 短按：「恢复默认排序」钮=确认重置；选中行不再进入移动（改为长按，见 dispatchKeyEvent）。 */
@@ -187,7 +191,7 @@ class ControlBarOrderManageDialog(
         if (movingPosition >= 0) return
         if (selectedPosition !in rows.indices) return
         movingPosition = selectedPosition
-        refreshVisual()
+        refreshSelection()
         updateHint()
     }
 
@@ -195,7 +199,7 @@ class ControlBarOrderManageDialog(
         if (movingPosition < 0) return
         selectedPosition = movingPosition
         movingPosition = -1
-        refreshVisual()
+        refreshSelection()
         updateHint()
     }
 
@@ -207,8 +211,8 @@ class ControlBarOrderManageDialog(
         ControlBarOrderStore.save(rows)
         movingPosition = target
         selectedPosition = target
-        refreshVisual()
-        scrollToSelection()
+        order.moved(position, target)
+        order.scrollTo(target)
         onChanged()
     }
 
@@ -237,24 +241,15 @@ class ControlBarOrderManageDialog(
 
     private fun refresh() {
         rows.clear()
-        rows.addAll(ControlBarOrderStore.resolveOrder())
-        refreshVisual()
-    }
-
-    private fun refreshVisual() {
+        rows.addAll(ControlBarOrderStore.resolveOrder(tvVod = !com.mytvb.core.ui.base.UiOrientation.isPortraitMode()))
+        order.cancelScroll()
         adapter.notifyDataSetChanged()
         resetButton?.isSelected = selectedPosition < 0
     }
 
-    private fun scrollToSelection() {
-        val view = recyclerView ?: return
-        view.post {
-            if (selectedPosition < 0) {
-                view.scrollToPosition(0)
-            } else {
-                view.scrollToPosition(selectedPosition)
-            }
-        }
+    private fun refreshSelection(previous: Int = selectedPosition) {
+        order.highlight(previous, selectedPosition)
+        resetButton?.isSelected = selectedPosition < 0
     }
 
     private fun updateHint() {
@@ -271,17 +266,32 @@ class ControlBarOrderManageDialog(
         override fun getItemCount(): Int = rows.size
 
         override fun onBindViewHolder(holder: OrderViewHolder, position: Int) {
-            holder.binding.tvIndex.text = "${position + 1}."
             holder.binding.tvName.text = context.getString(rows[position].labelRes)
+            bindHighlight(holder, position, number = true)
+            holder.binding.root.setOnClickListener {
+                val target = holder.bindingAdapterPosition
+                if (target !in rows.indices || movingPosition >= 0 || dragPosition >= 0) return@setOnClickListener
+                order.cancelScroll()
+                val previous = selectedPosition
+                selectedPosition = target
+                refreshSelection(previous)
+            }
+        }
+
+        override fun onBindViewHolder(holder: OrderViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isEmpty() || payloads.any { it !is ReorderList.Update }) {
+                onBindViewHolder(holder, position)
+            } else {
+                bindHighlight(holder, position, ReorderList.Update.NUMBER in payloads)
+            }
+        }
+
+        private fun bindHighlight(holder: OrderViewHolder, position: Int, number: Boolean) {
             val moving = position == movingPosition || position == dragPosition
+            if (number) holder.binding.tvIndex.text = context.getString(R.string.ui_list_ordinal, position + 1)
             holder.binding.root.isSelected = position == selectedPosition && !moving
             holder.binding.root.isActivated = moving
             holder.binding.tvArrow.visibility = if (moving) View.VISIBLE else View.GONE
-            holder.binding.root.setOnClickListener {
-                // 触摸 tap=选中（键盘高亮跟随），与拖动/按键共用同一选中态
-                selectedPosition = holder.bindingAdapterPosition
-                refreshVisual()
-            }
         }
     }
 
@@ -306,24 +316,30 @@ class ControlBarOrderManageDialog(
             val to = target.bindingAdapterPosition
             if (from !in rows.indices || to !in rows.indices) return false
             rows.add(to, rows.removeAt(from))
-            adapter.notifyItemMoved(from, to)
+            dragPosition = to
+            order.moved(from, to)
             return true
         }
 
         override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
             super.onSelectedChanged(viewHolder, actionState)
-            dragPosition = viewHolder?.bindingAdapterPosition ?: -1
-            viewHolder?.itemView?.isActivated = dragPosition >= 0
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                order.cancelScroll()
+                dragPosition = viewHolder.bindingAdapterPosition
+                viewHolder.itemView.isSelected = false
+                viewHolder.itemView.isActivated = true
+            }
         }
 
         override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
             super.clearView(recyclerView, viewHolder)
+            val previous = selectedPosition
+            selectedPosition = viewHolder.bindingAdapterPosition.takeIf { it in rows.indices }
+                ?: dragPosition.takeIf { it in rows.indices } ?: previous
             dragPosition = -1
-            selectedPosition = viewHolder.bindingAdapterPosition.coerceAtLeast(0)
             movingPosition = -1
             ControlBarOrderStore.save(rows)
-            // 全量刷新：拖动过程中的 notifyItemMoved 不重 bind，行首序号会停留旧位置
-            refreshVisual()
+            refreshSelection(previous)
             updateHint()
             onChanged()
         }

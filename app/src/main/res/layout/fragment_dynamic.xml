@@ -1,20 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+
+    <TextView
+        android:id="@+id/tv_section_title"
+        style="@style/TvSectionTitle"
+        android:text="@string/dynamic"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"/>
+
     <!-- 四向 padding(px12/px10,与竖屏版相同)+ clipToPadding=false:行放大 1.02/1.04 时画进 padding,不触列表裁剪边界 -->
     <com.mytvb.core.ui.focus.VerticalFocusLockRecyclerView
         android:id="@+id/recyclerViewLeft"
-        android:background="?attr/subBackgroundColor"
+        android:background="@drawable/tv_section_panel"
+        android:layout_marginTop="@dimen/px16"
+        android:layout_marginStart="@dimen/px96"
+        android:layout_marginBottom="@dimen/px45"
         android:layout_width="0dp"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
         android:paddingStart="@dimen/px12"
         android:paddingEnd="@dimen/px12"
         android:paddingTop="@dimen/px10"
         android:paddingBottom="@dimen/px10"
         android:clipToPadding="false"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/recyclerViewRight"
+        app:layout_constraintTop_toBottomOf="@id/tv_section_title"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintWidth_percent="0.18"/>
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerViewRight"
@@ -25,10 +38,13 @@
         android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:layout_width="0dp"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginStart="@dimen/px15"
+        android:layout_marginEnd="@dimen/px76"
         android:paddingStart="@dimen/px20"
         android:paddingEnd="@dimen/px20"
         app:layout_constraintStart_toEndOf="@+id/recyclerViewLeft"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintWidth_percent="0.82"/>
+        app:layout_constraintTop_toBottomOf="@id/tv_section_title"
+        app:layout_constraintBottom_toBottomOf="parent"/>
 </androidx.constraintlayout.widget.ConstraintLayout>

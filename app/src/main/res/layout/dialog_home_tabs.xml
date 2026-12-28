@@ -4,9 +4,9 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/dialog_root"
+    style="@style/SettingManagerPanel"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/dialog_background"
     android:clipToOutline="true"
     android:clickable="true"
     android:focusable="true"
@@ -14,28 +14,23 @@
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/top_title"
+        style="@style/SettingManagerTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/px40"
-        android:layout_marginTop="@dimen/px35"
-        android:layout_marginEnd="@dimen/px40"
         android:paddingBottom="@dimen/px12"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/px35"
-        android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/tv_hint"
+        style="@style/HomeTabsHint"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/px40"
         android:layout_marginEnd="@dimen/px40"
         android:paddingBottom="@dimen/px18"
         android:text="@string/home_tabs_dialog_hint"
-        android:textColor="@color/gray_600"
         android:textSize="@dimen/px24"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -43,11 +38,8 @@
 
     <View
         android:id="@+id/title_divider"
+        style="@style/SettingManagerDivider"
         android:layout_width="0dp"
-        android:layout_height="@dimen/px2"
-        android:layout_marginStart="@dimen/px18"
-        android:layout_marginEnd="@dimen/px18"
-        android:background="?attr/dividerColor"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tv_hint" />
@@ -83,9 +75,9 @@
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/button_confirm"
+            style="@style/SettingManagerAction.Confirm"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_home_tab_confirm"
             android:clickable="true"
             android:focusable="false"
             android:paddingStart="@dimen/px35"
@@ -93,8 +85,6 @@
             android:paddingEnd="@dimen/px35"
             android:paddingBottom="@dimen/px12"
             android:text="@string/confirm"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="@dimen/px28"
             android:textStyle="bold" />
     </LinearLayout>
 

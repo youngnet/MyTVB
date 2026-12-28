@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="player_vod_episode_index">Episode %1$d</string>
+    <string name="player_choice_countdown">%1$d s</string>
+    <string name="player_episodes_count">Episodes (%1$d)</string>
+    <string name="player_chapter_position">Video chapters (%1$d/%2$d)</string>
     <!-- Player: load/play errors -->
     <string name="player_load_failed">Load failed</string>
     <string name="player_error_all_routes_unavailable">All routes and codecs unavailable at this quality</string>
@@ -28,7 +32,7 @@
     <string name="player_charge_ended_hint">Preview ended. Charge to continue watching.</string>
 
     <!-- Player: recommendations / autoplay / episodes -->
-    <string name="player_loading_recommendations">Loading recommendations...</string>
+    <string name="player_loading_recommendations">Loading recommendations…</string>
     <string name="player_repeat_mode_one">Repeat one</string>
     <string name="player_repeat_mode_all">Play in order</string>
     <string name="player_no_episodes_toast">No episodes available</string>

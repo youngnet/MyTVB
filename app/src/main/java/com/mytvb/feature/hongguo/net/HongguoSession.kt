@@ -2,6 +2,7 @@ package com.mytvb.feature.hongguo.net
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.mytvb.network.security.EncryptedFields
 import org.json.JSONObject
 import java.util.zip.CRC32
 
@@ -9,10 +10,18 @@ import java.util.zip.CRC32
  * 红果会话存储：独立 SharedPreferences 文件（hongguo_session），与 B 站
  * NetworkSessionStore / CookieManager 零共享——红果身份失效只影响红果模块。
  */
-class HongguoSession(context: Context) : HongguoDeviceRegister.SessionView {
+class HongguoSession internal constructor(
+    private val prefs: SharedPreferences,
+    private val secrets: EncryptedFields = EncryptedFields(prefs)
+) : HongguoDeviceRegister.SessionView {
+    constructor(context: Context) : this(context.getSharedPreferences("hongguo_session", Context.MODE_PRIVATE))
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences("hongguo_session", Context.MODE_PRIVATE)
+    @Volatile internal var accountOwner = 0L
+        private set
+
+    init {
+        secrets.upgradeLegacy(K_ACCOUNT_COOKIES, K_ACCOUNT_TOKEN)
+    }
 
     override var deviceId: String
         get() = prefs.getString(K_DEVICE_ID, "") ?: ""
@@ -81,9 +90,9 @@ class HongguoSession(context: Context) : HongguoDeviceRegister.SessionView {
 
     // ---- 账号票据（登录态；退出仅清这些，设备身份保留） ----
 
-    var accountCookies: MutableMap<String, String>
+    val accountCookies: MutableMap<String, String>
         get() {
-            val raw = prefs.getString(K_ACCOUNT_COOKIES, null) ?: return mutableMapOf()
+            val raw = secrets.read(K_ACCOUNT_COOKIES) ?: return mutableMapOf()
             return try {
                 val obj = JSONObject(raw)
                 mutableMapOf<String, String>().apply {
@@ -93,11 +102,24 @@ class HongguoSession(context: Context) : HongguoDeviceRegister.SessionView {
                 mutableMapOf()
             }
         }
-        set(v) {
-            val obj = JSONObject()
-            for ((k, value) in v) obj.put(k, value)
-            prefs.edit().putString(K_ACCOUNT_COOKIES, obj.toString()).apply()
-        }
+
+    // Invalidate old retries and remove the old pair before switching identities. A failed
+    // encryption may leave a temporary session, but never a new profile with old credentials.
+    @Synchronized internal fun replaceAccount(cookies: Map<String, String>, token: String) {
+        accountOwner++
+        secrets.cancelPending()
+        prefs.edit().remove(K_ACCOUNT_COOKIES).remove(K_ACCOUNT_TOKEN).remove(K_PROFILE)
+            .remove(K_LAST_BEAT_AT).remove(K_ACCOUNT_EXPIRES).remove(K_LOGIN_METHOD)
+            .remove(K_ACCOUNT_SESSION_EXPIRED).commit()
+        if (cookies.isEmpty()) return
+        secrets.save(K_ACCOUNT_COOKIES, mapOf(
+            K_ACCOUNT_COOKIES to JSONObject(cookies).toString(), K_ACCOUNT_TOKEN to token
+        ))
+    }
+
+    internal data class Auth(val owner: Long, val cookies: Map<String, String>, val token: String)
+
+    @Synchronized internal fun auth() = Auth(accountOwner, accountCookies, accountToken)
 
     var profile: String?
         get() = prefs.getString(K_PROFILE, null)
@@ -109,8 +131,17 @@ class HongguoSession(context: Context) : HongguoDeviceRegister.SessionView {
 
     /** 登录票据第二因子 x-tt-token（每个登录态请求 header 随带+响应滚动续期，对照 HGTV H0/b.java）。 */
     var accountToken: String
-        get() = prefs.getString(K_ACCOUNT_TOKEN, "") ?: ""
-        set(v) = prefs.edit().putString(K_ACCOUNT_TOKEN, v).apply()
+        get() = secrets.read(K_ACCOUNT_TOKEN).orEmpty()
+        private set(v) {
+            if (v == accountToken) return
+            if (secrets.hasPending()) {
+                val current = accountCookies
+                if (current.isEmpty()) return
+                secrets.save(K_ACCOUNT_COOKIES, mapOf(
+                    K_ACCOUNT_COOKIES to JSONObject(current).toString(), K_ACCOUNT_TOKEN to v
+                ))
+            } else secrets.save(K_ACCOUNT_TOKEN, mapOf(K_ACCOUNT_TOKEN to v))
+        }
 
     /** 登录态绝对过期时间（秒，sid_guard 解析；临期 3 天触发 beat 校验，对照 HGTV j()）。 */
     var accountExpires: Long
@@ -131,7 +162,8 @@ class HongguoSession(context: Context) : HongguoDeviceRegister.SessionView {
         get() = !accountCookies["sessionid"].isNullOrEmpty() || !accountCookies["sessionid_ss"].isNullOrEmpty()
 
     /** x-tt-token 滚动续期（C0051b:68：X-Tt-Token 响应头 / Set-Cookie，>=99 字符直接收）。 */
-    fun rollTokenFrom(headers: okhttp3.Headers) {
+    @Synchronized internal fun rollTokenFrom(headers: okhttp3.Headers, owner: Long) {
+        if (owner != accountOwner || !loggedIn) return
         headers.values("X-Tt-Token").firstOrNull()?.takeIf { it.length >= 99 }?.let {
             accountToken = it
             return
@@ -145,8 +177,10 @@ class HongguoSession(context: Context) : HongguoDeviceRegister.SessionView {
     }
 
     /** 清除全部红果身份数据（设备身份+票据），设置页「清除红果数据」入口。 */
-    fun clearAll() {
-        prefs.edit().clear().apply()
+    @Synchronized fun clearAll() {
+        accountOwner++
+        secrets.cancelPending()
+        prefs.edit().clear().commit()
     }
 
     companion object {

@@ -188,8 +188,17 @@ data class VideoModel(
 
     /** 充电专属档位:charging_pay.level 为充电档位代码,> 0 即充电专属视频 */
     @SerializedName("charging_pay")
-    val chargingPay: ChargingPay? = null
+    val chargingPay: ChargingPay? = null,
+
+    // 历史接口可能没有 business。空间卡片的 historyProgress 又可能只是稿件级展示值，
+    // 单靠这两个字段都不能判断 cid 是否来自用户点击的历史记录。
+    @Transient val isHistoryEntry: Boolean = false
 ) {
+    /** 历史列表转换时有来源标记，从 JSON 恢复的历史卡片则带有历史元数据。 */
+    val hasHistoryPage: Boolean
+        get() = cid > 0L && (isHistoryEntry || historyViewAt > 0L ||
+            historyBusiness.isNotBlank() || historyRecordKid.isNotBlank())
+
     private val _cachedIsChargingExclusive: Boolean by lazy {
         isUpowerExclusive || privilegeType > 0 || isChargingArc
                 || elecArcType == 1 || elecArcBadge == "充电专属"

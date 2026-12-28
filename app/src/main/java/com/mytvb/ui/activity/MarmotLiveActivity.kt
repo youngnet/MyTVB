@@ -5,10 +5,13 @@ import com.mytvb.core.common.json.GsonHolder
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Canvas
+import com.mytvb.feature.player.view.PlayerChoiceDialog
 import com.mytvb.feature.marmot.LiveKeyRouter
 import com.mytvb.feature.marmot.LiveKeyRouter.Action as LiveAction
 import com.mytvb.feature.marmot.buildStallSwitchLineDialog
+import com.mytvb.core.ui.focus.focusListRow
 import com.mytvb.feature.player.PlaybackStartupTrace
 import com.mytvb.core.common.coroutine.catchingRequest
 import android.graphics.Color
@@ -30,6 +33,7 @@ import android.widget.LinearLayout
 
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatDialog
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.mytvb.feature.marmot.quality.CctvQualityProvider
 import com.mytvb.feature.marmot.quality.LiveQualityProvider
@@ -39,7 +43,6 @@ import com.mytvb.core.common.settings.ExitDoubleConfirm
 import com.mytvb.core.common.ext.toast
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.BaseActivity
-import com.mytvb.core.ui.base.ChoiceDialog
 import com.mytvb.core.ui.base.UiScale
 import com.mytvb.core.ui.system.ViewUtils
 import com.mytvb.databinding.ActivityMarmotLiveBinding
@@ -83,7 +86,7 @@ import kotlin.math.roundToInt
  * 核心能力：
  * 1. **播放**：系统 WebView 加载官网直播页（如 tv.cctv.com），[MarmotWebViewClient] 注入 tv.user.js 劫持播放。
  * 2. **频道列表**（左键/菜单键弹）：[showChannelMenu] 显示分组+频道，D-pad 左右切分组、上下选频道。
- * 3. **画质选择**（播放UI画质按钮弹）：[showQualityMenu] ChoiceDialog 纵向列表（与 CCTV 影视同款），数据按源路由（见 [LiveQualityProvider]）。
+ * 3. **画质选择**（播放UI画质按钮弹）：[showQualityMenu] 纵向单选菜单，数据按源路由（见 [LiveQualityProvider]）。
  * 4. **切台**：上下键触发 [goNext] 在当前选台列表内环形切台，延迟 1s 加载防抖。
  *
  * 按键映射（按需求）：
@@ -177,6 +180,9 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
     private var playContextFavorites = false
     /** 频道列表当前选中的分组索引（左排显示列表位置，「我的收藏」恒为 0）。 */
     private var currentProvinceIndex = 0
+    private val tvLayout: Boolean
+        get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     /** 频道列表是否显示。 */
     private var isChannelMenuShowing = false
     /**
@@ -342,6 +348,22 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
                 binding.fullscreenContainer.removeAllViews()
                 binding.fullscreenContainer.visibility = View.GONE
                 binding.webviewWrapper.visibility = View.VISIBLE
+            },
+            onPageCertificateError = { source ->
+                val attempt = webAttempt
+                mainHandler.post {
+                    if (isFinishing || isDestroyed || webEngine !== source || attempt != webAttempt ||
+                        !traceWeb || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+                    ) return@post
+                    AppLog.w(TAG, "web_certificate_cancel attempt=$attempt")
+                    if (binding.videoCover.visibility == View.VISIBLE && fallbackToNextLine("SSL")) return@post
+                    if (binding.videoCover.visibility == View.VISIBLE) {
+                        hideVideoCover()
+                        stopStallWatch()
+                    }
+                    if (stallSwitchTargetLine() != null) promptStallSwitchLine()
+                    else AppToast.show(this, R.string.marmot_certificate_error)
+                }
             },
             onRenderProcessGone = { didCrash ->
                 handleRenderProcessGone(didCrash)
@@ -756,6 +778,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
             // 原地 clear+addAll，直接引用会让 AsyncListDiffer 的 diff 基线被原地篡改
             // （diff 判定无变化不 notify，RecyclerView 与数据集位移错位 → IndexOutOfBounds，
             // 见 toggleFavorite 处根因注释）
+            updateEmptyFavorites(live)
             channelAdapter.submitList(live.vods.toList()) {
                 if (!focusInChannels) return@submitList
                 binding.channelList.post {
@@ -769,8 +792,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
                         }
                         else -> 0
                     }
-                    binding.channelList.scrollToPosition(idx)
-                    binding.channelList.layoutManager?.findViewByPosition(idx)?.requestFocus()
+                    binding.channelList.focusListRow(idx)
                 }
             }
         }
@@ -779,6 +801,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
     /** 播放当前频道，并记录 URL 以便下次恢复（对标参考 `HistoryDaoX.updateChannel`）。 */
     private var liveTraceId = ""
     private var liveTraceStart = 0L
+    private var webAttempt = 0L
     private var traceWeb = false
     private var tracePrepared = false
 
@@ -794,6 +817,7 @@ class MarmotLiveActivity : BaseActivity<ActivityMarmotLiveBinding>() {
         traceLive("startup_cancelled")
         liveTraceId = PlaybackStartupTrace.newTraceId()
         liveTraceStart = PlaybackStartupTrace.nowMs()
+        webAttempt++
         traceWeb = false
         tracePrepared = false
         traceLive("live_switch")
@@ -1868,6 +1892,13 @@ $scriptTags
         mainHandler.postDelayed(hideLiveNameRunnable, LIVE_NAME_CARD_VISIBLE_MS)
     }
 
+    // 只让出画面，加载、缓冲状态和播放后的三秒计时仍按原流程更新。
+    private fun updateCardOcclusion() {
+        if (tvLayout) {
+            binding.marmotInfoCard.alpha = if (isControllerShowing || isChannelMenuShowing) 0f else 1f
+        }
+    }
+
     /** 播放错误/放弃自动恢复时立即隐藏信息卡（后续重播成功由 [showLiveName] 重新拉起）。 */
     private fun hideLiveNameCardNow() {
         mainHandler.removeCallbacks(hideLiveNameRunnable)
@@ -1894,17 +1925,21 @@ $scriptTags
             if (root.isAttachedToWindow) root.post { applyCardMetrics() }
             return
         }
-        val k = root.width / 1280f
+        // 电视横屏留出与底部控制栏一致的安全边距；超宽屏以高度限制卡片比例。
+        val tv = tvLayout
+        val k = if (tv && root.height > 0) minOf(root.width / 1280f, root.height / 720f)
+            else root.width / 1280f
         fun px(design: Int): Int = max(1, (design * k).roundToInt())
         val card = binding.marmotInfoCard
         (card.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.width = (root.width * 0.52f).roundToInt().coerceAtLeast(1)
-            lp.bottomMargin = px(20)
+            lp.width = if (tv) px(666) else (root.width * 0.52f).roundToInt().coerceAtLeast(1)
+            if (tv) lp.marginStart = px(64)
+            lp.bottomMargin = px(if (tv) 40 else 20)
             card.layoutParams = lp
         }
         card.setPadding(px(32), px(28), px(32), px(28))
         // 圆角随比例（mutate 防共享缓存 drawable 被改）
-        (card.background?.mutate() as? GradientDrawable)?.cornerRadius = px(16).toFloat()
+        (card.background?.mutate() as? GradientDrawable)?.cornerRadius = px(if (tv) 27 else 16).toFloat()
 
         binding.cardChannelName.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(36).toFloat())
         binding.cardTechInfo.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(22).toFloat())
@@ -2032,16 +2067,18 @@ $scriptTags
         val nowNext = vod?.let { EpgSource.getNowNext(it.name) }
         val now = nowNext?.current
         if (now != null) {
-            binding.cardEpgNow.text =
-                epgClock(now.startEpoch) + "-" + epgClock(now.endEpoch) + " " + now.title
+            binding.cardEpgNow.text = getString(
+                R.string.player_epg_time_title, epgClock(now.startEpoch), epgClock(now.endEpoch), now.title
+            )
             binding.cardEpgNow.visibility = View.VISIBLE
         } else {
             binding.cardEpgNow.visibility = View.GONE
         }
         val next = nowNext?.next
         if (next != null) {
-            binding.cardEpgNext.text =
-                epgClock(next.startEpoch) + "-" + epgClock(next.endEpoch) + " " + next.title
+            binding.cardEpgNext.text = getString(
+                R.string.player_epg_time_title, epgClock(next.startEpoch), epgClock(next.endEpoch), next.title
+            )
             binding.cardEpgNext.visibility = View.VISIBLE
         } else {
             binding.cardEpgNext.visibility = View.GONE
@@ -2137,6 +2174,7 @@ $scriptTags
      * 视频就绪（[hideVideoCover] 由轮询检测到播放触发）或超时后自动移除。
      */
     private fun showVideoCover(pollWeb: Boolean = true, afterShown: (() -> Unit)? = null) {
+        val attempt = ++webAttempt
         traceWeb = pollWeb
         if (pollWeb) traceLive("live_webview")
         mainHandler.removeCallbacks(hideVideoCoverRunnable)
@@ -2155,7 +2193,7 @@ $scriptTags
         mainHandler.postDelayed(hideVideoCoverRunnable, videoCoverTimeoutMs)
         // 遮罩绘制上屏后再执行 afterShown（loadUrl），确保网页全程在遮罩背后渲染
         binding.videoCover.post {
-            if (binding.videoCover.visibility == View.VISIBLE) {
+            if (attempt == webAttempt && binding.videoCover.visibility == View.VISIBLE) {
                 afterShown?.invoke()
                 // 遮罩期间持续轮询，按 <video> 是否创建/播放判定"正在加载网页/正在加载视频/就绪移除"；
                 // 原生直拉路径（pollWeb=false）无网页可探，掀盖由 ExoPlayer 首帧回调主导
@@ -2375,12 +2413,17 @@ $scriptTags
     private fun selectChannelGroup(index: Int, live: Live, showEmptyFavoriteToast: Boolean) {
         currentProvinceIndex = index
         // 展开右排频道列表（不切焦点，焦点留在左排当前分组）
-        if (showEmptyFavoriteToast && live.tag == "favorite" && live.vods.isEmpty()) {
+        if (!tvLayout && showEmptyFavoriteToast && live.tag == "favorite" && live.vods.isEmpty()) {
             AppToast.show(this, R.string.marmot_favorite_empty)
         }
         channelAdapter.currentPlayingUrl = currentVod?.url
         // 快照副本：不能把 favoriteLive.vods 引用交给 ListAdapter（会被原地重建，见 toggleFavorite 根因注释）
+        updateEmptyFavorites(live)
         channelAdapter.submitList(live.vods.toList())
+    }
+
+    private fun updateEmptyFavorites(group: Live) {
+        binding.marmotFavoritesEmpty?.isVisible = group.tag == "favorite" && group.vods.isEmpty()
     }
 
     /** 初始化频道列表控件（双排：groupList + channelList）。 */
@@ -2398,6 +2441,7 @@ $scriptTags
         channelAdapter.onFavoriteToggle = { vod, pos -> toggleFavorite(vod, pos) }
         // 空白区点击关闭
         binding.menuBlankArea.setOnClickListener { hideChannelMenu() }
+        if (tvLayout) binding.menuContainer.setOnClickListener { hideChannelMenu() }
     }
 
     /** 左排显示列表：「我的收藏」置顶 + 各频道分组（四向切台仍走 provinces/tagIndex，不受影响）。 */
@@ -2463,11 +2507,13 @@ $scriptTags
         // 而 RecyclerView 还持着旧位置的 VH，下帧 layout 校验 position 失败即崩。
         // 副本使 diff 基线（旧快照）与新列表正确比出 remove，notify 与数据位移一致。
         if (isChannelMenuShowing && currentProvinceIndex == 0) {
+            updateEmptyFavorites(favoriteLive)
             channelAdapter.submitList(favoriteLive.vods.toList()) {
-                val rv = binding.channelList
-                rv.post {
-                    val target = pos.coerceIn(0, (channelAdapter.itemCount - 1).coerceAtLeast(0))
-                    rv.layoutManager?.findViewByPosition(target)?.requestFocus()
+                if (!isChannelMenuShowing || currentProvinceIndex != 0) return@submitList
+                if (channelAdapter.itemCount == 0) {
+                    binding.groupList.focusListRow(0)
+                } else {
+                    binding.channelList.focusListRow(pos.coerceAtMost(channelAdapter.itemCount - 1))
                 }
             }
         }
@@ -2480,6 +2526,7 @@ $scriptTags
             return
         }
         isChannelMenuShowing = true
+        updateCardOcclusion()
         binding.menuContainer.visibility = View.VISIBLE
         // 定位到当前播放上下文所在分组：
         // - 正在从「我的收藏」上下文播放且当前台仍在收藏内 → 定位左排 0（「我的收藏」）
@@ -2504,18 +2551,21 @@ $scriptTags
             val live = displayGroups[currentProvinceIndex]
             channelAdapter.currentPlayingUrl = cur?.url
             // 快照副本：不能把 favoriteLive.vods 引用交给 ListAdapter（会被原地重建，见 toggleFavorite 根因注释）
+            updateEmptyFavorites(live)
             channelAdapter.submitList(live.vods.toList()) {
                 binding.channelList.post {
-                    if (live.vods.isEmpty()) return@post
+                    if (!isChannelMenuShowing || displayGroups.getOrNull(currentProvinceIndex) !== live) return@post
+                    if (live.vods.isEmpty()) {
+                        binding.groupList.focusListRow(currentProvinceIndex)
+                        return@post
+                    }
                     val idx = when {
                         currentProvinceIndex == 0 && favIdx >= 0 -> favIdx.coerceAtMost(live.vods.lastIndex)
                         cur != null && cur.tagIndex + 1 == currentProvinceIndex ->
                             cur.detailIndex.coerceIn(0, live.vods.lastIndex)
                         else -> 0
                     }
-                    binding.channelList.scrollToPosition(idx)
-                    // 焦点给右排当前播放频道
-                    binding.channelList.layoutManager?.findViewByPosition(idx)?.requestFocus()
+                    binding.channelList.focusListRow(idx)
                 }
             }
         }
@@ -2524,10 +2574,11 @@ $scriptTags
     /** 隐藏频道列表浮层。 */
     private fun hideChannelMenu() {
         isChannelMenuShowing = false
+        updateCardOcclusion()
         binding.menuContainer.visibility = View.GONE
     }
 
-    // ==================== 线路切换弹窗（与画质菜单同款 ChoiceDialog） ====================
+    // ==================== 线路切换弹窗（与画质菜单共用） ====================
 
     /** 线路档 → 显示名（高清 / 网络 / 央视官方）。 */
     private fun lineLabel(line: String): String = when (line) {
@@ -2549,7 +2600,7 @@ $scriptTags
             return
         }
         AppLog.i(TAG, "showLineMenu: ${vod.name} 可选线路=$lines 当前=${vod.line}")
-        ChoiceDialog.show(
+        PlayerChoiceDialog.show(
             context = this,
             title = getString(R.string.live_line),
             options = lines.map { lineLabel(it) },
@@ -2565,7 +2616,7 @@ $scriptTags
         }
     }
 
-    // ==================== 画质选择弹窗（与 CCTV 影视同款 ChoiceDialog） ====================
+    // ==================== 画质选择弹窗 ====================
 
     /**
      * 显示画质选择弹窗。
@@ -2574,7 +2625,7 @@ $scriptTags
      * - CCTV（tv.cctv.com/live/）→ [CctvQualityProvider]（写死 4 档，createLivePlayer br 重建）
      * - 其它源 → 沿用 Marmot 方式（页面上报的 videoQualityData + hzChoose 脚本）
      *
-     * 弹窗 UI（ChoiceDialog 纵向列表 + 当前项「当前」标记 + 焦点定位）对所有源统一，
+     * 弹窗 UI（纵向列表 + 当前项标记 + 焦点定位）对所有源统一，
      * 只有「可用画质/当前项/切换动作」三件事按源不同。弹窗是独立 Dialog 窗口，
      * 按键/触摸由弹窗自己消费，不走本页 dispatchKeyEvent/dispatchTouchEvent。
      */
@@ -2586,7 +2637,7 @@ $scriptTags
             AppToast.show(this, R.string.activity_no_quality_options)
             return
         }
-        ChoiceDialog.show(
+        PlayerChoiceDialog.show(
             context = this,
             title = getString(R.string.video_quality),
             options = items.map { it.name.orEmpty().ifBlank { "-" } },
@@ -2683,6 +2734,7 @@ $scriptTags
 
     private fun showController() {
         isControllerShowing = true
+        updateCardOcclusion()
         updateControllerTitle()
         binding.topBar.visibility = View.VISIBLE
         binding.alwaysClock.visibility = View.GONE
@@ -2697,6 +2749,7 @@ $scriptTags
 
     private fun hideController() {
         isControllerShowing = false
+        updateCardOcclusion()
         mainHandler.removeCallbacks(hideControllerRunnable)
         binding.topBar.visibility = View.GONE
         binding.alwaysClock.visibility = if (alwaysOnClockEnabled) View.VISIBLE else View.GONE
@@ -2749,12 +2802,11 @@ $scriptTags
         }
         val text = buildString {
             nowNext.current?.let { c ->
-                append("正在播 ").append(c.title).append(" ")
-                    .append(epgClock(c.startEpoch)).append("-").append(epgClock(c.endEpoch))
+                append(getString(R.string.tv_guide_now, c.title, epgClock(c.startEpoch), epgClock(c.endEpoch)))
             }
             nowNext.next?.let { n ->
                 if (isNotEmpty()) append(" ｜ ")
-                append("下一期 ").append(n.title).append(" ").append(epgClock(n.startEpoch))
+                append(getString(R.string.tv_guide_next, n.title, epgClock(n.startEpoch)))
             }
         }
         if (text.isEmpty()) {

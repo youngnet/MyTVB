@@ -22,6 +22,26 @@ class VideoPlayerEpisodeCatalogBuilderTest {
     private val builder = VideoPlayerEpisodeCatalogBuilder(unusedApiService(), unusedContext())
 
     @Test
+    fun trayDurationsUseSecondsForPagesAndMillisecondsForPgcInput() = runBlocking {
+        val parts = builder.buildUgcEpisodes(
+            VideoDetailModel(view = VideoView(
+                pages = listOf(VideoPvModel(cid = 1, duration = 89), VideoPvModel(cid = 2))
+            ))
+        )
+        val episodes = builder.buildPgcEpisodes(
+            EpisodesDetailModel(
+                episodes = listOf(EpisodeModel(cid = 3, duration = 1_451_000)),
+                section = listOf(SectionModel(
+                    title = "花絮",
+                    episodes = listOf(VideoModel(cid = 4, duration = 91_500))
+                ))
+            )
+        )
+        assertEquals(listOf(89L, 0L), parts.map { it.duration })
+        assertEquals(listOf(1451L, 91L), episodes.map { it.duration })
+    }
+
+    @Test
     fun ugcSeasonMergesAndSortsSplitPagesFromSameArchive() = runBlocking {
         val detail = VideoDetailModel(
             view = VideoView(

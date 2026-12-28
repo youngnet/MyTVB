@@ -1,7 +1,25 @@
 package com.mytvb.core.ui.focus
 
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
+
+/** 电视可能仍处于鼠标触摸模式。仅在电视上退出该模式，按实际焦点判断是否成功。 */
+internal fun View.requestEntryFocus(): Boolean {
+    if (!isAttachedToWindow || !isShown || !isEnabled || !isFocusable) return false
+    if (isFocused) return true
+    if (isInTouchMode) {
+        val mode = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+        if (mode != Configuration.UI_MODE_TYPE_TELEVISION &&
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        ) return false
+        requestFocusFromTouch()
+    } else {
+        requestFocus()
+    }
+    return isFocused
+}
 
 /**
  * 视图子树判断的共享实现。

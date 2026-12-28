@@ -1,10 +1,16 @@
 package com.mytvb.feature.home
 
+import android.content.res.Configuration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.mytvb.event.AppEventHub
+import androidx.recyclerview.widget.RecyclerView
+import com.mytvb.R
 import com.mytvb.core.ui.base.RecyclerViewPoolPrewarmer
+import com.mytvb.event.AppEventHub
+import com.mytvb.model.video.VideoModel
+import com.mytvb.network.session.NetworkSessionGateway
+import com.mytvb.ui.adapter.VideoAdapter
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -19,11 +25,12 @@ class RecommendListFragment : VideoFeedFragment() {
     }
 
     private val appEventHub: AppEventHub by inject()
+    private val session: NetworkSessionGateway by inject()
     private val viewModel: RecommendViewModel by viewModel()
 
     override val feedViewModel: VideoFeedViewModel
         get() = viewModel
-    override val secondaryTabPosition: Int = 0
+    override val homeLabel = R.string.recommend
     override val dispatchHomeContentReady: Boolean = true
     override val enableTvListFocusController: Boolean = true
     override val deferInitialLoadUntilFirstDraw: Boolean = true
@@ -45,22 +52,71 @@ class RecommendListFragment : VideoFeedFragment() {
             stopWhenAdapterHasItems = true
         )
 
+    // 合并一轮差量更新，读取含长按移除在内、实际已提交给网格的推荐数据。
+    private val publishSpotlight = Runnable {
+        val source = adapter ?: return@Runnable
+        val items = (0 until minOf(source.contentCount(), 24)).mapNotNull(source::getItem)
+        val home = parentFragment as? HomeFragment
+        home?.onRecommendationsChanged(items)
+        // 没有可展示的主图时直接使用原列表，不能留下空白封面。
+        if (home?.showingSpotlight != true) showGridCovers()
+    }
+    private val spotlightObserver = object : RecyclerView.AdapterDataObserver() {
+        override fun onChanged() {
+            // 列表可能在 post 执行前就布局并触发图片请求。先暂缓，等首页决定展示哪一层。
+            if ((parentFragment as? HomeFragment)?.prefersSpotlight == true) {
+                (adapter as? VideoAdapter)?.deferCovers()
+            }
+            recyclerView?.removeCallbacks(publishSpotlight)
+            recyclerView?.post(publishSpotlight)
+        }
+        override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = onChanged()
+        override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = onChanged()
+        override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = onChanged()
+        override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = onChanged()
+    }
+    private var observingSpotlight = false
+
+    override fun initView() {
+        super.initView()
+        observingSpotlight = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (observingSpotlight) adapter?.registerAdapterDataObserver(spotlightObserver)
+    }
+
+    internal fun showGridCovers() {
+        (adapter as? VideoAdapter)?.resumeCovers()
+    }
+
+    internal fun removeSpotlightItem(video: VideoModel) {
+        (adapter as? VideoAdapter)?.dispatchDislikeItem(video)
+    }
+
+    internal fun removeSpotlightAuthor(name: String) {
+        (adapter as? VideoAdapter)?.dispatchDislikeUp(name)
+    }
+
+    override fun onDestroyView() {
+        if (observingSpotlight) adapter?.unregisterAdapterDataObserver(spotlightObserver)
+        recyclerView?.removeCallbacks(publishSpotlight)
+        super.onDestroyView()
+    }
+
     override fun initObserver() {
         super.initObserver()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // 登录页弹出前就要接住账号变化，回到 STARTED 时也补查一次。
+                launch { session.sessionState.collect { syncAccount() } }
                 appEventHub.events.collectLatest { event ->
-                    // 不检查 isResumed：登录事件必然先于登录页 pop 到达（dispatch 在 cookie
-                    // 保存链上，pop 要等 activateAfterLogin 完成后的 finally），此刻本页
-                    // 被登录页盖着 isResumed=false，检查会把刷新挡掉且事件无重放——
-                    // 登录后推荐页永远停在访客流（用户表现"登录成功首页一直转圈/不更新"）。
-                    // repeatOnLifecycle(STARTED) 活跃期 view 必在，refresh() 只启动
-                    // viewModelScope 协程，后台执行安全，pop 回来直接渲染新数据。
-                    if (event == AppEventHub.Event.UserSessionChanged && !isLoading) {
-                        refresh()
-                    }
+                    if (event == AppEventHub.Event.UserSessionChanged) syncAccount()
                 }
             }
         }
+    }
+
+    private fun syncAccount() {
+        if (!viewModel.resetIfAccountChanged()) return
+        (parentFragment as? HomeFragment)?.onRecommendationsChanged(emptyList())
+        resetAccountFeed()
     }
 }

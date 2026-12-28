@@ -1,4 +1,5 @@
 """本地和 CI 共用的发布检查。只向工作流输出经过校验的版本信息。"""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,31 @@ def metadata(root):
     return version[1], apk
 
 
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(128 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_checksum(apk, name):
+    if apk.name != name:
+        raise ValueError("APK filename mismatch")
+    # Git Bash defaults to a binary-mode star. Always produce the exact Android sidecar format.
+    apk.with_name(name + ".sha256").write_bytes(f"{sha256(apk)}  {name}\n".encode("ascii"))
+
+
+def verify_download(folder, name, local=None):
+    apk = folder / name
+    if not 1048576 <= apk.stat().st_size <= 1073741824:
+        raise ValueError("APK length invalid")
+    expected = (folder / (name + ".sha256")).read_text("ascii").rstrip("\r\n")
+    digest = sha256(apk)
+    if expected != f"{digest}  {name}" or (local and sha256(local) != digest):
+        raise ValueError("APK checksum mismatch")
+
+
 def report():
     suites = [ElementTree.parse(p).getroot() for p in Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml")]
     def total(key):
@@ -34,7 +60,13 @@ def report():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["report"]:
+    if sys.argv[1:2] == ["checksum"]:
+        _, name = metadata(Path.cwd())
+        write_checksum(Path(sys.argv[2]), name)
+    elif sys.argv[1:2] == ["verify-download"]:
+        _, name = metadata(Path.cwd())
+        verify_download(Path(sys.argv[2]), name, Path(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else None)
+    elif sys.argv[1:] == ["report"]:
         report()
     else:
         version, apk = metadata(Path.cwd())

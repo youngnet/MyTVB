@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotlight_play">立即播放</string>
+    <string name="spotlight_for_you">為你推薦</string>
+    <string name="spotlight_remaining">還剩 %1$d 分鐘</string>
+    <string name="spotlight_views">%1$s 次播放</string>
+    <string name="spotlight_browse">瀏覽全部推薦</string>
+    <string name="spotlight_added">已加入</string>
+</resources>

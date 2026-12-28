@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SpotlightPlayerButton" parent="TvCustomFocus">
+        <item name="android:background">@drawable/spotlight_player_button</item>
+        <item name="tint">@color/spotlight_control_tint</item>
+    </style>
+    <style name="SpotlightTimeBar">
+        <item name="scrubber_dragged_size">@dimen/px34</item>
+        <item name="scrubber_focus_peak_size">@dimen/px40</item>
+        <item name="scrubber_enabled_size">@dimen/px22</item>
+        <item name="bar_height">@dimen/px8</item>
+        <item name="played_color">#FFFFFFFF</item>
+        <item name="scrubber_color">#FFFFFFFF</item>
+        <item name="buffered_color">#80FFFFFF</item>
+        <item name="unplayed_color">#38FFFFFF</item>
+    </style>
+    <style name="SpotlightPlayerPanel">
+        <item name="android:background">@drawable/spotlight_player_shade</item>
+        <item name="android:paddingTop">@dimen/px60</item>
+    </style>
+</resources>

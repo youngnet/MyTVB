@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_search_history">搜索历史</string>
+    <string name="tv_search_suggestions">搜索建议</string>
+    <string name="tv_search_trending">热搜榜</string>
+</resources>

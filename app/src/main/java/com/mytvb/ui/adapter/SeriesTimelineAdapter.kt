@@ -69,6 +69,7 @@ class SeriesTimelineAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SeriesTimelineViewHolder {
         val binding = CellMovieBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.styleLanePoster()
         return SeriesTimelineViewHolder(
             binding = binding,
             onItemClick = onItemClick,

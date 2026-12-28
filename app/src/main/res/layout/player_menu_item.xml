@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/click_view"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/px2"
+    android:layout_marginBottom="@dimen/px2"
+    android:background="@drawable/player_menu_row"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/px80"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/px20"
+    android:paddingEnd="@dimen/px20"
+    android:paddingTop="@dimen/px12"
+    android:paddingBottom="@dimen/px12">
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/imageView"
+        android:layout_width="@dimen/px36"
+        android:layout_height="@dimen/px36"
+        android:layout_marginEnd="@dimen/px16"
+        android:duplicateParentState="true"
+        app:tint="@color/player_menu_text" />
+
+    <TextView
+        android:id="@+id/text_view_primary"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:duplicateParentState="true"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:textColor="@color/player_menu_text"
+        android:textSize="@dimen/px30" />
+
+    <TextView
+        android:id="@+id/text_view_sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/px12"
+        android:duplicateParentState="true"
+        android:gravity="end"
+        android:includeFontPadding="false"
+        android:maxWidth="@dimen/px225"
+        android:textColor="@color/player_menu_value"
+        android:textSize="@dimen/px26" />
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/icon_more"
+        android:layout_width="@dimen/px34"
+        android:layout_height="@dimen/px34"
+        android:layout_marginStart="@dimen/px6"
+        android:duplicateParentState="true"
+        app:srcCompat="@drawable/ic_arrow_right"
+        app:tint="@color/player_menu_value" />
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/icon_check"
+        android:layout_width="@dimen/px32"
+        android:layout_height="@dimen/px32"
+        android:layout_marginStart="@dimen/px12"
+        android:duplicateParentState="true"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_check"
+        app:tint="@color/player_menu_text" />
+</LinearLayout>

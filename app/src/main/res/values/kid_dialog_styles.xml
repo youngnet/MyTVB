@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 保留 AppCompat 弹窗及列表的焦点、滚动和多选行为。沉浸式深底固定使用浅色前景。 -->
+    <style name="KidDialogTheme" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/kid_dialog_panel</item>
+        <item name="windowFixedWidthMajor">54%</item>
+        <item name="windowFixedWidthMinor">90%</item>
+        <item name="android:windowMinWidthMajor">54%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:windowTitleStyle">@style/KidDialogTitle</item>
+        <item name="android:textColorPrimary">@android:color/white</item>
+        <item name="android:textColorSecondary">#D8E2EF</item>
+        <item name="dialogPreferredPadding">@dimen/px24</item>
+        <item name="buttonBarButtonStyle">@style/KidDialogAction</item>
+        <item name="clockPillBackground">#21FFFFFF</item>
+        <item name="clockPillStroke">#36FFFFFF</item>
+        <item name="alertDialogStyle">@style/KidDialogList</item>
+        <item name="listChoiceBackgroundIndicator">@android:color/transparent</item>
+    </style>
+
+    <style name="KidDialogTitle" parent="TextAppearance.AppCompat.Title">
+        <item name="android:textSize">@dimen/px36</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="KidDialogAction" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:background">@drawable/tv_setting_dialog_button</item>
+        <item name="android:textColor">@color/tv_setting_dialog_text</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
+        <item name="android:paddingStart">@dimen/px24</item>
+        <item name="android:paddingEnd">@dimen/px24</item>
+        <item name="android:layout_margin">@dimen/px6</item>
+        <item name="android:minHeight">@dimen/px68</item>
+        <item name="android:minWidth">@dimen/px135</item>
+    </style>
+
+    <style name="KidDialogList" parent="AlertDialog.AppCompat">
+        <item name="multiChoiceItemLayout">@layout/kid_dialog_choice</item>
+    </style>
+</resources>

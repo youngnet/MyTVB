@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TvMediaChip" parent="TvCustomFocus">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/px64</item>
+        <item name="android:background">@drawable/tv_media_chip</item>
+        <item name="android:textColor">@color/tv_media_chip_text</item>
+        <item name="android:textSize">@dimen/px26</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/px24</item>
+        <item name="android:paddingEnd">@dimen/px24</item>
+        <item name="android:paddingTop">@dimen/px10</item>
+        <item name="android:paddingBottom">@dimen/px10</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="TvMediaRow" parent="TvCustomFocus">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/px76</item>
+        <item name="android:layout_marginBottom">@dimen/px6</item>
+        <item name="android:background">@drawable/tv_setting_dialog_row</item>
+        <item name="android:paddingStart">@dimen/px22</item>
+        <item name="android:paddingEnd">@dimen/px22</item>
+        <item name="android:paddingTop">@dimen/px10</item>
+        <item name="android:paddingBottom">@dimen/px10</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="TvMediaHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">@dimen/px34</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="TvMediaHint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+        <item name="android:textSize">@dimen/px26</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TvMediaBack" parent="TvCustomFocus">
+        <item name="android:layout_width">@dimen/px76</item>
+        <item name="android:layout_height">@dimen/px76</item>
+        <item name="android:background">@drawable/tv_setting_dialog_button</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:padding">@dimen/px20</item>
+        <item name="tint">@color/tv_setting_dialog_text</item>
+    </style>
+
+    <style name="TvMediaField">
+        <item name="android:background">@drawable/tv_setting_dialog_input</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColorHint">?android:attr/textColorSecondary</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:minHeight">@dimen/px76</item>
+        <item name="android:paddingStart">@dimen/px24</item>
+        <item name="android:paddingEnd">@dimen/px24</item>
+        <item name="android:paddingTop">@dimen/px12</item>
+        <item name="android:paddingBottom">@dimen/px12</item>
+    </style>
+
+    <style name="TvMediaPanel">
+        <item name="android:background">@drawable/tv_setting_dialog_panel</item>
+        <item name="android:padding">@dimen/px36</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">false</item>
+    </style>
+
+    <style name="TvMediaMeta">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+        <item name="android:textSize">@dimen/px24</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="TvMediaLabel" parent="TvMediaMeta">
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TvVodShade">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">bottom</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/player_vod_shade</item>
+        <item name="android:paddingStart">@dimen/px96</item>
+        <item name="android:paddingEnd">@dimen/px96</item>
+        <item name="android:paddingTop">@dimen/px140</item>
+        <item name="android:paddingBottom">@dimen/px60</item>
+    </style>
+
+    <style name="TvVodTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textSize">@dimen/px50</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:shadowColor">#AA000000</item>
+        <item name="android:shadowRadius">5</item>
+    </style>
+
+    <style name="TvVodTime">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">@dimen/px28</item>
+        <item name="android:textColor">#E6FFFFFF</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="TvVodButton" parent="SpotlightPlayerButton">
+        <item name="android:layout_width">@dimen/px80</item>
+        <item name="android:layout_height">@dimen/px80</item>
+        <item name="android:layout_marginStart">@dimen/px16</item>
+        <item name="android:padding">@dimen/px18</item>
+        <item name="android:background">@drawable/player_vod_pill</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <style name="TvVodPlay" parent="TvVodButton">
+        <item name="android:layout_width">@dimen/px96</item>
+        <item name="android:layout_height">@dimen/px96</item>
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:padding">@dimen/px28</item>
+        <item name="android:background">@drawable/player_vod_round</item>
+        <item name="android:src">@drawable/ic_play</item>
+        <item name="android:contentDescription">@string/play_pause</item>
+    </style>
+
+    <style name="TvVodBack" parent="TvVodButton">
+        <item name="android:layout_width">@dimen/px76</item>
+        <item name="android:layout_height">@dimen/px76</item>
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:padding">@dimen/px20</item>
+        <item name="android:background">@drawable/player_vod_round</item>
+        <item name="android:src">@drawable/ic_back</item>
+        <item name="android:contentDescription">@string/back</item>
+    </style>
+
+    <style name="TvVodClock" parent="TvLiveClock">
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:layout_marginEnd">0dp</item>
+    </style>
+
+    <style name="TvVodTop">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">top</item>
+        <item name="android:background">@drawable/player_top_gradient</item>
+        <item name="android:paddingStart">@dimen/px96</item>
+        <item name="android:paddingEnd">@dimen/px96</item>
+        <item name="android:paddingTop">@dimen/px52</item>
+        <item name="android:paddingBottom">@dimen/px80</item>
+        <item name="android:clipToPadding">false</item>
+    </style>
+</resources>

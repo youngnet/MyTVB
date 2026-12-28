@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/player_menu_surface"
+    android:clickable="true"
+    android:focusable="false"
+    android:padding="@dimen/px48">
+
+    <FrameLayout
+        android:id="@+id/cover_frame"
+        android:layout_width="@dimen/px400"
+        android:layout_height="@dimen/px225"
+        android:background="@drawable/player_episode_cover"
+        android:clipToOutline="true"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/imageView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            app:srcCompat="@drawable/default_video" />
+    </FrameLayout>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/button_close"
+        style="@style/TvSettingDialogAction"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/player_vod_round"
+        android:text="@string/close"
+        android:textColor="@color/player_menu_text"
+        app:layout_constraintStart_toStartOf="@id/cover_frame"
+        app:layout_constraintEnd_toEndOf="@id/cover_frame"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="@dimen/px44"
+        android:focusable="false"
+        android:scrollbars="vertical"
+        android:paddingEnd="@dimen/px18"
+        app:layout_constraintStart_toEndOf="@id/cover_frame"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingMultiplier="1.08"
+                android:textColor="@android:color/white"
+                android:textSize="@dimen/px40"
+                android:textStyle="bold" />
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/text_description"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/px24"
+                android:lineSpacingMultiplier="1.3"
+                android:textColor="#D8E1EF"
+                android:textSize="@dimen/px30" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.constraintlayout.widget.ConstraintLayout>

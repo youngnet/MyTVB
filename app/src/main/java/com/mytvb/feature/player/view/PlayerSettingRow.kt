@@ -13,6 +13,7 @@ internal sealed interface PlayerSettingRow {
         val value: String = "",
         val iconRes: Int? = null,
         val checked: Boolean = false,
-        val showArrow: Boolean = true
+        val showArrow: Boolean = true,
+        val startsGroup: Boolean = false
     ) : PlayerSettingRow
 }

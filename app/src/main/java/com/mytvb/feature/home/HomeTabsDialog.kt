@@ -3,6 +3,7 @@ package com.mytvb.feature.home
 import com.mytvb.core.ui.video.resolveThemedTextColor
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -16,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.mytvb.R
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.DialogWindowFit
+import com.mytvb.core.ui.base.ReorderList
 import com.mytvb.core.ui.decoration.LinearSpacingItemDecoration
 import com.mytvb.databinding.CellHomeTabEntryBinding
 import com.mytvb.databinding.DialogHomeTabsBinding
@@ -37,8 +39,8 @@ class HomeTabsDialog(
 ) : AppCompatDialog(context, R.style.DialogTheme) {
 
     private val entries = HomeTabPrefs.loadEntries().toMutableList()
-    private var adapter: TabsAdapter? = null
-    private var recyclerView: RecyclerView? = null
+    private val adapter = TabsAdapter()
+    private val order: ReorderList
     private var confirmButton: View? = null
     private var hintView: TextView? = null
 
@@ -71,9 +73,10 @@ class HomeTabsDialog(
         confirmButton = binding.buttonConfirm.also { button ->
             button.setOnClickListener { confirmAndDismiss() }
         }
-        recyclerView = binding.recyclerView.also { view ->
+        order = ReorderList(binding.recyclerView)
+        binding.recyclerView.also { view ->
             view.layoutManager = LinearLayoutManager(context)
-            view.adapter = TabsAdapter().also { adapter = it }
+            view.adapter = adapter
             if (view.itemDecorationCount == 0) {
                 view.addItemDecoration(
                     LinearSpacingItemDecoration(
@@ -88,13 +91,15 @@ class HomeTabsDialog(
         setOnShowListener {
             toastHost = window?.decorView as? ViewGroup
             AppToast.attachHost(toastHost)
-            refreshVisual()
+            updateHint()
         }
         setOnDismissListener {
+            order.cancelScroll()
+            pendingConfirmDownTime = -1L
             AppToast.detachHost(toastHost)
             toastHost = null
         }
-        refreshVisual()
+        updateHint()
     }
 
     override fun onBackPressed() {
@@ -140,11 +145,11 @@ class HomeTabsDialog(
         // 短按动作必须落在 UP：DOWN 时就切换的话，长按会先误触发一次切换/确认。
         // DOWN 仅登记，长按（repeat>0 / FLAG_LONG_PRESS）转移动态时作废。
         if (event.action == KeyEvent.ACTION_UP) {
-            if (isConfirmKey && pendingConfirmDownTime != -1L &&
-                event.downTime == pendingConfirmDownTime
-            ) {
+            if (isConfirmKey) {
+                // 放下行时 DOWN 已消费。它的 UP 不能再交给系统或触发一次短按。
+                if (pendingConfirmDownTime == -1L || event.downTime != pendingConfirmDownTime) return true
                 pendingConfirmDownTime = -1L
-                onConfirmKey()
+                if (!event.isCanceled) onConfirmKey()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -152,12 +157,12 @@ class HomeTabsDialog(
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         if (isConfirmKey) {
             if (event.repeatCount > 0 || event.isLongPress) {
+                if (event.repeatCount > 0 && pendingConfirmDownTime != event.downTime) return true
                 pendingConfirmDownTime = -1L
                 if (selectedPosition in entries.indices) {
                     enterMoving()
-                    return true
                 }
-                return false
+                return true
             }
             pendingConfirmDownTime = event.downTime
             return true
@@ -180,9 +185,10 @@ class HomeTabsDialog(
         if (entries.isEmpty()) return
         val next = (selectedPosition + delta).coerceIn(0, entries.size)
         if (next == selectedPosition) return
+        val previous = selectedPosition
         selectedPosition = next
-        refreshVisual()
-        scrollToSelection()
+        refreshSelection(previous)
+        order.scrollTo(next)
     }
 
     /** OK 短按：选中「确认」= 保存；选中行 = 切换显示/隐藏。 */
@@ -200,14 +206,16 @@ class HomeTabsDialog(
     private fun enterMoving() {
         if (movingPosition >= 0 || selectedPosition !in entries.indices) return
         movingPosition = selectedPosition
-        refreshVisual()
+        refreshSelection()
+        updateHint()
     }
 
     private fun exitMoving() {
         if (movingPosition < 0) return
         selectedPosition = movingPosition
         movingPosition = -1
-        refreshVisual()
+        refreshSelection()
+        updateHint()
     }
 
     private fun moveRow(from: Int, to: Int) {
@@ -215,8 +223,8 @@ class HomeTabsDialog(
         entries.add(to, entries.removeAt(from))
         movingPosition = to
         selectedPosition = to
-        adapter?.notifyItemMoved(from, to)
-        scrollToSelection()
+        order.moved(from, to)
+        order.scrollTo(to)
     }
 
     private fun toggleAt(position: Int) {
@@ -227,9 +235,11 @@ class HomeTabsDialog(
             AppToast.show(context, context.getString(R.string.home_tabs_keep_one))
             return
         }
+        val previous = selectedPosition
         selectedPosition = position
         entries[position] = entry.copy(visible = !entry.visible)
-        refreshVisual()
+        if (previous != position) refreshSelection(previous)
+        adapter.notifyItemChanged(position)
     }
 
     private fun confirmAndDismiss() {
@@ -238,17 +248,9 @@ class HomeTabsDialog(
         onConfirmed()
     }
 
-    private fun refreshVisual() {
-        adapter?.notifyDataSetChanged()
+    private fun refreshSelection(previous: Int = selectedPosition) {
+        order.highlight(previous, selectedPosition)
         confirmButton?.isSelected = selectedPosition == entries.size && movingPosition < 0
-        updateHint()
-    }
-
-    private fun scrollToSelection() {
-        val view = recyclerView ?: return
-        val target = selectedPosition.coerceAtMost(entries.size - 1)
-        if (target < 0) return
-        view.post { view.scrollToPosition(target) }
     }
 
     private fun updateHint() {
@@ -271,6 +273,14 @@ class HomeTabsDialog(
             holder.bind(position)
         }
 
+        override fun onBindViewHolder(holder: TabViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isEmpty() || payloads.any { it !is ReorderList.Update }) {
+                holder.bind(position)
+            } else {
+                holder.bindHighlight(position, ReorderList.Update.NUMBER in payloads)
+            }
+        }
+
         inner class TabViewHolder(
             private val binding: CellHomeTabEntryBinding
         ) : RecyclerView.ViewHolder(binding.root) {
@@ -280,7 +290,7 @@ class HomeTabsDialog(
                 binding.root.setOnClickListener {
                     val position = bindingAdapterPosition
                     if (position == RecyclerView.NO_POSITION) return@setOnClickListener
-                    selectedPosition = position
+                    order.cancelScroll()
                     toggleAt(position)
                 }
             }
@@ -288,31 +298,39 @@ class HomeTabsDialog(
             fun bind(position: Int) {
                 val context = binding.root.context
                 val entry = entries[position]
+                binding.tvName.text = context.getString(entry.titleRes)
+                binding.tvState.text = if (entry.visible) "✓" else context.getString(R.string.home_tabs_state_hidden)
+                bindHighlight(position, number = true)
+            }
+
+            fun bindHighlight(position: Int, number: Boolean) {
+                val context = binding.root.context
+                val entry = entries[position]
                 val moving = position == movingPosition || position == dragPosition
                 binding.root.isSelected = position == selectedPosition && !moving
                 binding.root.isActivated = moving
-                binding.tvIndex.text = "${position + 1}."
-                binding.tvName.text = context.getString(entry.titleRes)
+                if (number) binding.tvIndex.text = context.getString(R.string.ui_list_ordinal, position + 1)
                 binding.tvArrow.visibility = if (moving) View.VISIBLE else View.INVISIBLE
 
                 val highlighted = binding.root.isSelected || moving
-                val hiddenColor = ContextCompat.getColor(context, R.color.gray_600)
-                // 选中/移动高亮块=粉色，块上文字恒主文字色（白主题黑字），激活标识走 ✓ 粉色
-                val normalColor = resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
-                val nameColor = when {
-                    highlighted -> normalColor
-                    entry.visible -> normalColor
-                    else -> hiddenColor
+                if (context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    // 文字随整行的 selected / activated 变色；隐藏项只在未选中时弱化。
+                    val alpha = if (entry.visible || highlighted) 1f else 0.66f
+                    binding.tvName.alpha = alpha
+                    binding.tvIndex.alpha = alpha
+                    binding.tvState.alpha = alpha
+                    return
                 }
+                val hiddenColor = ContextCompat.getColor(context, R.color.gray_600)
+                val normalColor = resolveThemedTextColor(context, android.R.attr.textColorPrimary, 0xFFEEEEEE.toInt())
+                val nameColor = if (entry.visible || highlighted) normalColor else hiddenColor
                 binding.tvName.setTextColor(nameColor)
-                binding.tvIndex.setTextColor(if (entry.visible || highlighted) normalColor else hiddenColor)
+                binding.tvIndex.setTextColor(nameColor)
 
                 if (entry.visible) {
-                    binding.tvState.text = "✓"
                     binding.tvState.setTextColor(resolveThemedTextColor(context, androidx.appcompat.R.attr.colorAccent, 0xFFBB86FC.toInt()))
                 } else {
-                    binding.tvState.text = context.getString(R.string.home_tabs_state_hidden)
-                    binding.tvState.setTextColor(if (highlighted) normalColor else hiddenColor)
+                    binding.tvState.setTextColor(nameColor)
                 }
             }
         }
@@ -339,13 +357,14 @@ class HomeTabsDialog(
             if (from !in entries.indices || to !in entries.indices) return false
             entries.add(to, entries.removeAt(from))
             dragPosition = to
-            adapter?.notifyItemMoved(from, to)
+            order.moved(from, to)
             return true
         }
 
         override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
             super.onSelectedChanged(viewHolder, actionState)
             if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                order.cancelScroll()
                 dragPosition = viewHolder.bindingAdapterPosition
                 viewHolder.itemView.isSelected = false
                 viewHolder.itemView.isActivated = true
@@ -355,10 +374,10 @@ class HomeTabsDialog(
 
         override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
             super.clearView(recyclerView, viewHolder)
+            val previous = dragPosition
             dragPosition = -1
-            selectedPosition = selectedPosition.coerceIn(0, entries.size)
-            // 拖动中的 notifyItemMoved 不重绑，行首序号会停留旧值：全量刷新
-            refreshVisual()
+            refreshSelection(previous)
+            updateHint()
         }
     }
 }

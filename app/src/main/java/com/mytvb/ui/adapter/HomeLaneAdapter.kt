@@ -2,11 +2,17 @@ package com.mytvb.ui.adapter
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.RadioGroup
+import android.widget.TextView
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -21,6 +27,34 @@ import com.mytvb.ui.activity.MainActivity
 import com.mytvb.core.ui.base.BaseAdapter
 import com.mytvb.core.ui.base.adaptiveSpanCount
 import java.util.concurrent.atomic.AtomicInteger
+
+// cell_lane_scrollable 也用于直播，横屏番剧、影视只在这里改变标题和更新表样式。
+private fun TextView.styleLaneTitle(dates: RadioGroup? = null) {
+    if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
+    val gutter = resources.getDimensionPixelSize(R.dimen.px15)
+    setBackgroundResource(R.drawable.tv_section_row)
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.px44))
+    setPaddingRelative(gutter, paddingTop, gutter, paddingBottom)
+    updateLayoutParams<ConstraintLayout.LayoutParams> {
+        topMargin = resources.getDimensionPixelSize(R.dimen.px10)
+    }
+    dates ?: return
+    dates.background = null
+    dates.updateLayoutParams<ConstraintLayout.LayoutParams> {
+        endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+        marginEnd = gutter
+        horizontalBias = 1f
+    }
+    val dateColors = context.getColorStateList(R.color.tv_lane_date)
+    val side = resources.getDimensionPixelSize(R.dimen.px24)
+    for (index in 0 until dates.childCount) {
+        val button = dates.getChildAt(index) as? TextView ?: continue
+        button.setBackgroundResource(R.drawable.tv_section_tab)
+        button.setTextColor(dateColors)
+        button.setPaddingRelative(side, button.paddingTop, side, button.paddingBottom)
+        button.minHeight = resources.getDimensionPixelSize(R.dimen.px64)
+    }
+}
 
 class HomeLaneAdapter(
     private val onSeriesClick: (LaneItemModel) -> Unit,
@@ -113,6 +147,7 @@ class HomeLaneAdapter(
                     parent,
                     false
                 )
+                binding.topTitle.styleLaneTitle(binding.radioGroup)
                 holder = TimelineViewHolder(
                     binding = binding,
                     onTimelineClick = onTimelineClick,
@@ -129,6 +164,7 @@ class HomeLaneAdapter(
                     parent,
                     false
                 )
+                binding.topTitle.styleLaneTitle()
                 holder = ScrollableViewHolder(
                     binding,
                     onSeriesClick,
@@ -400,6 +436,7 @@ class HomeLaneAdapter(
 
         private val adapter = LaneItemAdapter(
             onItemClick = onSeriesClick,
+            onEdgeTopUp = { bindingAdapterPosition == 0 && requestHeaderFocus() },
             onEdgeBottomDown = onBottomEdgeDown
         )
         private var moreSeasonType: Int? = null
@@ -537,6 +574,7 @@ class HomeLaneAdapter(
         private val adapter = SeriesTimelineAdapter(
             onItemClick = onTimelineClick,
             trackFocusedView = false,
+            onTopEdgeUp = { bindingAdapterPosition == 0 && requestSelectedFilterFocus() },
             onBottomEdgeDown = onBottomEdgeDown
         )
         private var item: HomeLaneSection? = null

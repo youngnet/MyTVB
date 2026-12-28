@@ -22,7 +22,7 @@ import com.mytvb.R
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.ui.base.AppToast
 import com.mytvb.core.ui.base.BaseActivity
-import com.mytvb.core.ui.base.ChoiceDialog
+import com.mytvb.feature.player.view.PlayerChoiceDialog
 import com.mytvb.core.ui.system.ViewUtils
 import com.mytvb.databinding.ActivityCctvVodPlayerBinding
 import com.mytvb.feature.cctv.CctvPlayerPrefs
@@ -55,16 +55,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 
-/**
- * 央视点播播放页：**WebView 载入央视自己的详情页负责解码播放，交互层由我们自己实现**。
- *
- * 为什么这样组合（2026-10-18 定稿）：
- * - 央视网页端的高码率转码源（720P）Android 解码器解不出来（硬解/软解/同步异步/Surface/Texture
- *   全部试过，一律花屏），只有官方播放器能正常播，所以解码必须交给 WebView；
- * - 但官方播放器的控件只认鼠标/触摸，遥控器按任何键都没反应（实测），TV 盒子没法用，
- *   所以播放控制与菜单（播放/暂停、快进快退、画质、选集）由我们自己的控制条承担，
- *   再通过 `evaluateJavascript` 驱动官方播放器。
- */
+/** 央视点播优先使用官方标准 HLS，保留手选清晰度和网页播放，统一使用电视遥控器操作。 */
 class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
 
     override fun shouldForceLandscape(): Boolean = true
@@ -176,7 +167,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
 
     // ---------------------------------------------------------------- 原生播放（影视极速模式）
 
-    /** 「影视极速模式」设置开关（默认开）：ExoPlayer 直连 h5e 流 + H5e 原生解密。 */
+    /** 「影视极速模式」设置开关（默认开）：优先使用央视标准播放地址，可手选画质。 */
     private var nativeVodEnabled = false
     /** 当前会话是否正在原生播放（true 时控制条/进度/画质全部走 ExoPlayer 分支）。 */
     private var nativeMode = false
@@ -185,9 +176,9 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
     private var nativePlayer: ExoPlayer? = null
     /** 当前集的取流结果（画质菜单档位来源）。 */
     private var currentPlayInfo: CctvPlayInfo? = null
-    /** 用户手动选定的分档地址（null=自动，播 h5e master 让 ExoPlayer 自适应）。 */
+    /** 用户手动选定的分档地址（null=自动，使用接口返回的 hls_url）。 */
     private var selectedQualityUrl: String? = null
-    /** 原生起播失败重试计数（一次重试后仍失败才回退 WebView）。 */
+    /** 每个地址先重试一次，再按手选、自动、官方网页的顺序回退。 */
     private var nativeRetryCount = 0
     /** 原生起播协程（切集/销毁时取消，防止旧集迟到结果覆盖新集）。 */
     private var nativeLoadJob: Job? = null
@@ -219,7 +210,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
             AppLog.w(TAG, "loadTimeout after ${LOAD_TIMEOUT_MS}ms")
             // 原生起播超时：回退 WebView 播同一集（pageUrl 仍在）
             if (nativeMode && !webFallbackLocked) {
-                fallbackToWebView(
+                handleNativeFailure(
                     CctvEpisode(currentEpisodeIndex, episodeTitle, "", "", pageUrl),
                     "loadTimeout"
                 )
@@ -233,14 +224,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             /** 双击：播放 / 暂停（视频播放器的通用交互）。 */
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (binding.controller.visibility == View.VISIBLE) {
-                    val rect = android.graphics.Rect()
-                    if (binding.controller.getGlobalVisibleRect(rect) &&
-                        rect.contains(e.x.toInt(), e.y.toInt())
-                    ) {
-                        return false
-                    }
-                }
+                if (isTouchInPlayerUi(e, skipGradient = binding.tvTransport != null)) return false
                 showController()
                 togglePlayPause()
                 return true
@@ -249,12 +233,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
             /** 单击：切换控制条显隐（双击不会走到这里，GestureDetector 已区分）。 */
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (binding.controller.visibility == View.VISIBLE) {
-                    val rect = android.graphics.Rect()
-                    if (binding.controller.getGlobalVisibleRect(rect) &&
-                        rect.contains(e.x.toInt(), e.y.toInt())
-                    ) {
-                        return false
-                    }
+                    if (isTouchInPlayerUi(e, skipGradient = binding.tvTransport != null)) return false
                     hideController()
                 } else {
                     showController()
@@ -285,7 +264,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         // 「时间常驻显示」：开关开时右上角常驻时钟（顶栏呼出时避让，顶栏本身带时钟）
         alwaysOnClockEnabled = PlayerSettingsStore.load(this).showAlwaysOnClock
         binding.alwaysClock.visibility = if (alwaysOnClockEnabled) View.VISIBLE else View.GONE
-        // 「影视极速模式」：开=ExoPlayer 直连 h5e 流（H5e 原生解密），失败回退 WebView。
+        // 「影视极速模式」：开=ExoPlayer 原生播放，失败回退 WebView。
         // 存储值"开/关"口径与设置页 toggle 一致；未设置=默认开（对齐 MarmotLiveActivity 直播开关）。
         nativeVodEnabled = appSettings.getCachedString(KEY_CCTV_NATIVE_VOD, null).let { it == null || it == "开" }
         setupButtons()
@@ -334,6 +313,10 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
     }
 
     private fun setupButtons() {
+        if (binding.tvTransport != null) {
+            binding.seekBar.tvSeekPreviewEnabled = true
+            binding.buttonEpisode.setTvLabel(getString(R.string.choose_episode))
+        }
         binding.buttonBack.touchPressFeedback = true
         binding.buttonBack.setOnClickListener { finish() }
         binding.buttonPlay.setOnClickListener { togglePlayPause() }
@@ -694,7 +677,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         repeat(INJECT_ATTEMPTS) { index ->
             handler.postDelayed({
                 if (session != playbackSession || isFinishing || isDestroyed) return@postDelayed
-                // 已经起播（拿到时长）就不再重复注入：X5 上每次注入都会走一遍页面样式检查，
+                // 已经出画就不再重复注入：X5 上每次注入都会走一遍页面样式检查，
                 // 低端设备上会抢占 JS 主线程造成画面卡顿，音频却还在继续。
                 if (playbackStarted) {
                     AppLog.i(TAG, "inject stop attempt=${index + 1} playback started")
@@ -1021,9 +1004,13 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         handler.postDelayed(hideControllerRunnable, CONTROLLER_HIDE_DELAY_MS)
     }
 
-    /** 画质按钮改成图标后不再显示当前档位文字，只更新无障碍描述（当前档位由菜单选中态体现）。 */
+    /** 横屏显示当前档位，过长的说明在菜单与无障碍描述中保留。 */
     private fun updateQualityButton(text: String) {
         binding.buttonQuality.contentDescription = text
+        if (binding.tvTransport != null) {
+            val label = text.takeIf { it.isNotBlank() && it.length <= 10 } ?: getString(R.string.video_quality)
+            binding.buttonQuality.setTvLabel(label)
+        }
     }
 
     // ---------------------------------------------------------------- 菜单
@@ -1040,7 +1027,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
             return
         }
         val options = QUALITY_LABELS
-        ChoiceDialog.show(
+        PlayerChoiceDialog.show(
             context = this,
             title = getString(R.string.video_quality),
             options = options,
@@ -1056,7 +1043,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         }
     }
 
-    /** 原生画质菜单：自动（h5e master 自适应）+ 取流拿到的实际档位（换 URL 重挂保进度）。 */
+    /** 原生画质菜单：自动（标准 HLS）+ 取流拿到的实际档位（换 URL 重挂保进度）。 */
     private fun showNativeQualityDialog() {
         val qualities = currentPlayInfo?.qualities.orEmpty()
         if (qualities.isEmpty()) {
@@ -1075,7 +1062,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         // 选中项：0=自动（master 自适应）；手动档位按 URL 反查（不在表内回落"自动"）
         val selected = if (selectedQualityUrl == null) 0
             else 1 + qualities.indexOfFirst { it.url == selectedQualityUrl }
-        ChoiceDialog.show(
+        PlayerChoiceDialog.show(
             context = this,
             title = getString(R.string.video_quality),
             options = options,
@@ -1136,9 +1123,10 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         }
         // 弹窗期间暂停控制条自动隐藏（见 showQualityDialog 内注释）
         handler.removeCallbacks(hideControllerRunnable)
-        ChoiceDialog.show(
+        PlayerChoiceDialog.show(
             context = this,
             title = getString(R.string.choose_episode),
+            wide = true,
             options = options,
             selectedIndex = selected,
             onDismiss = { scheduleControllerHide() }
@@ -1221,7 +1209,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
             val episode = episodes.firstOrNull { it.index == currentEpisodeIndex }
             if (episode == null || episode.guid.isBlank()) {
                 AppLog.w(TAG, "native first: no episode for idx=$currentEpisodeIndex, fallback web")
-                fallbackToWebView(
+                handleNativeFailure(
                     episode ?: CctvEpisode(
                         index = currentEpisodeIndex,
                         title = episodeTitle,
@@ -1237,10 +1225,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         }
     }
 
-    /**
-     * 原生播放一集：guid → fetchPlayInfo → ExoPlayer 直连 h5e 流
-     * （[CctvH5eDataSource] vod 模式解密），视图切到 [com.mytvb.databinding.ActivityCctvVodPlayerBinding.nativePlayerView]。
-     */
+    /** 每集独立解析播放信息，自动模式使用本集标准地址。 */
     private fun startNativeEpisode(episode: CctvEpisode) {
         nativeLoadJob?.cancel()
         com.mytvb.feature.cctv.h5e.CctvH5eDataSource.resetTrapFailures()
@@ -1284,15 +1269,15 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                 runCatching { api.fetchPlayInfo(episode.guid) }.getOrNull()
             }
             if (isFinishing || isDestroyed) return@launch
-            if (playInfo == null || playInfo.h5eUrl.isBlank()) {
-                fallbackToWebView(episode, "fetchPlayInfo-null")
+            if (playInfo == null || playInfo.hlsUrl.isBlank()) {
+                handleNativeFailure(episode, "fetchPlayInfo-null")
                 return@launch
             }
             currentPlayInfo = playInfo
             // 初始画质：记忆的手选档（跨集/跨会话）；无记忆或不匹配时最高档——「默认最高画质播放」
-            val initial = resolveInitialVodQuality(playInfo)
-            selectedQualityUrl = initial
-            prepareNativePlayer(initial ?: playInfo.h5eUrl, episode)
+            val preferred = CctvPlayerPrefs.getCctvVodQuality(this@CctvVodPlayerActivity)
+            selectedQualityUrl = playInfo.rememberedQualityUrl(preferred)
+            prepareNativePlayer(playInfo, episode)
         }
     }
 
@@ -1313,7 +1298,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
 
     /** 建（或复用）ExoPlayer 播放 h5e 地址；错误一次重试、两次回退 WebView。 */
     @OptIn(UnstableApi::class)
-    private fun prepareNativePlayer(url: String, episode: CctvEpisode) {
+    private fun prepareNativePlayer(playInfo: CctvPlayInfo, episode: CctvEpisode) {
         val player = nativePlayer ?: createNativePlayer().also { nativePlayer = it }
         attachPlaybackSession()
         val session = playbackSession
@@ -1323,6 +1308,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                 when (playbackState) {
                     Player.STATE_READY -> {
                         playbackStarted = true
+                        handler.removeCallbacks(loadTimeoutRunnable)
                         showLoading(false)
                         binding.textError.visibility = View.GONE
                         attachPlaybackSession()
@@ -1334,6 +1320,13 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                     }
                     Player.STATE_ENDED -> playNextEpisode()
                 }
+            }
+
+            override fun onRenderedFirstFrame() {
+                if (session != playbackSession) return
+                val size = player.videoSize
+                val elapsed = android.os.SystemClock.elapsedRealtime() - loadStartAt
+                AppLog.i(TAG, "nativeFirstFrame idx=${episode.index} ${elapsed}ms video=${size.width}x${size.height}")
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1348,52 +1341,43 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                 if (nativeRetryCount < 1) {
                     nativeRetryCount++
                     AppLog.w(TAG, "nativeRetry #$nativeRetryCount idx=${episode.index}")
-                    player.setMediaItem(MediaItem.fromUri(selectedQualityUrl ?: url))
-                    player.prepare()
-                    // 重挂流后回到出错前的位置，不恢复=重试从 0 播（表现为
-                    // "播放一下缓冲又回到开始"，issue#130）
-                    if (positionMs > 0) player.seekTo(positionMs)
-                    player.play()
+                    setNativeSource(player, playInfo, positionMs.coerceAtLeast(0L))
                 } else {
-                    fallbackToWebView(episode, "playerError-${error.errorCodeName}")
+                    handleNativeFailure(episode, "playerError-${error.errorCodeName}")
                 }
             }
         })
-        player.setMediaItem(MediaItem.fromUri(url))
-        player.prepare()
+        setNativeSource(player, playInfo)
         player.play()
         binding.nativePlayerView.player = player
     }
 
-    /**
-     * 初始画质 URL：记忆的手选档（存储值 "auto"=master 自适应；数字=媒体清单文件名档位
-     * 如 450/850/1200/2000）；无记忆或档位不在当前剧集（老剧只有低档）时取最高档
-     * （bandwidth 最大）——首次播放默认最高画质。
-     */
-    private fun resolveInitialVodQuality(playInfo: CctvPlayInfo): String? {
-        val qualities = playInfo.qualities
-        if (qualities.isEmpty()) return null
-        val saved = CctvPlayerPrefs.getCctvVodQuality(this)
-        if (saved == VOD_QUALITY_AUTO) return null
-        if (saved != null) {
-            qualities.firstOrNull { vodQualityKey(it.url) == saved }?.let { return it.url }
+    /** 自动播放直接使用接口返回的标准 HLS，手选档位仍交给原有清晰度播放器。 */
+    @OptIn(UnstableApi::class)
+    private fun setNativeSource(player: ExoPlayer, playInfo: CctvPlayInfo, startMs: Long = 0L) {
+        val manual = selectedQualityUrl
+        if (manual == null) {
+            val source = androidx.media3.exoplayer.hls.HlsMediaSource.Factory(vodHttpFactory())
+                .createMediaSource(MediaItem.fromUri(playInfo.hlsUrl))
+            player.setMediaSource(source, startMs)
+        } else {
+            player.setMediaItem(MediaItem.fromUri(manual), startMs)
         }
-        return qualities.maxByOrNull { it.bandwidth }?.url
+        AppLog.i(TAG, "nativeSource auto=${manual == null} idx=$currentEpisodeIndex startMs=$startMs")
+        player.prepare()
     }
 
-    /** 档位标识：媒体清单 URL 文件名数字（450/850/1200/2000），跨剧集稳定。 */
-    private fun vodQualityKey(url: String): String? =
-        url.substringAfterLast('/').substringBefore(".m3u8").takeIf { it.toIntOrNull() != null }
+    @OptIn(UnstableApi::class)
+    private fun vodHttpFactory() = DefaultHttpDataSource.Factory()
+        .setUserAgent(CctvVodApi.USER_AGENT)
+        .setDefaultRequestProperties(mapOf("Referer" to "https://tv.cctv.com/"))
+        .setConnectTimeoutMs(8_000)
+        .setReadTimeoutMs(8_000)
+        .setAllowCrossProtocolRedirects(true)
 
-    /** 解密 DataSource 链：HTTP（Referer tv.cctv.com）→ H5e vod 解密 → ExoPlayer。 */
     @OptIn(UnstableApi::class)
     private fun createNativePlayer(): ExoPlayer {
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(CctvVodApi.USER_AGENT)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://tv.cctv.com/"))
-            .setConnectTimeoutMs(8_000)
-            .setReadTimeoutMs(8_000)
-            .setAllowCrossProtocolRedirects(true)
+        val http = vodHttpFactory()
         val dataSourceFactory = CctvH5eDataSource.Factory(http, vodMode = true, context = applicationContext).apply {
             // 同段解密三次失败=确定性解不出（wasm trap）：绕过 media3 错误传播链
             // （其内部恢复/重试要拖几十秒），直接切 WebView 续播同一集。
@@ -1402,7 +1386,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                     val episode = episodes.firstOrNull { it.index == currentEpisodeIndex } ?: return@post
                     if (!webFallbackLocked && nativeMode) {
                         AppLog.w(TAG, "decryptFailedFast uri=$key -> web")
-                        fallbackToWebView(
+                        handleNativeFailure(
                             episode.copy(pageUrl = pageUrl, title = episodeTitle),
                             "decrypt-failed"
                         )
@@ -1443,14 +1427,22 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
             .also(PlayerPlaybackPolicy::apply)
     }
 
-    /** 原生失败回退：锁原生 + 走 WebView 播同一集（pageUrl 仍在）。 */
-    private fun fallbackToWebView(episode: CctvEpisode, reason: String) {
+    /** 手选画质失败时先回到自动，标准地址也失败才进入官方网页。 */
+    private fun handleNativeFailure(episode: CctvEpisode, reason: String) {
+        val info = currentPlayInfo
+        if (nativeMode && nativePlayer != null && info != null && selectedQualityUrl != null &&
+            selectedQualityUrl != info.hlsUrl && episode.index == currentEpisodeIndex
+        ) {
+            AppLog.w(TAG, "nativeFallback reason=$reason idx=${episode.index} -> auto")
+            setNativeQuality(null)
+            updateQualityButton(getString(R.string.cctv_quality_auto))
+            return
+        }
         AppLog.w(TAG, "nativeFallback reason=$reason idx=${episode.index} -> web")
         webFallbackLocked = true
         startWebEpisode(episode)
     }
 
-    /** 释放原生播放资源（切集/回退/销毁共用；wasm 线程上下文随 Loader 线程结束）。 */
     private fun releaseNativePlayback() {
         nativeLoadJob?.cancel()
         nativeLoadJob = null
@@ -1459,17 +1451,18 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         binding.nativePlayerView.player = null
     }
 
-    /** 原生模式画质切换：换分档地址重挂（保留当前进度）；null=回到 master 自适应。 */
+    /** 切换清晰度保留位置和暂停状态。每次手选都重新计时，避免停在加载界面。 */
     private fun setNativeQuality(url: String?) {
         val player = nativePlayer ?: return
+        val info = currentPlayInfo ?: return
+        val position = player.currentPosition.coerceAtLeast(0L)
         selectedQualityUrl = url
-        val position = player.currentPosition
-        val wasPlaying = player.playWhenReady
-        val target = url ?: currentPlayInfo?.h5eUrl ?: return
-        player.setMediaItem(MediaItem.fromUri(target))
-        player.prepare()
-        player.seekTo(position)
-        player.playWhenReady = wasPlaying
+        nativeRetryCount = 0
+        playbackStarted = false
+        handler.removeCallbacks(loadTimeoutRunnable)
+        handler.postDelayed(loadTimeoutRunnable, LOAD_TIMEOUT_MS)
+        resetLoadStage()
+        setNativeSource(player, info, position)
     }
 
     /** 本集播完：有下一集就自动连播，没有（最后一集）就停在结束画面。 */
@@ -1533,16 +1526,16 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
 
     // ---------------------------------------------------------------- 状态回传
 
-    private inner class Bridge {
+    private inner class Bridge : CctvVodWebViewHost.VideoStateBridge {
         @JavascriptInterface
-        fun onVideoState(state: String) {
+        override fun onVideoState(state: String) {
             // 会话隔离：切集（switchEpisode）后旧页面的残留回调（ended、临尾位置等）
             // 可能晚于状态重置到达，不丢弃的话会被当成新集状态，触发错误的连播/
             // 连播误判，表现为"手动选了某集却被推到别的集"。回调归属按捕获时的
             // 会话号判定：捕获后发生过切集 ⇒ 这是旧页面的状态，整体丢弃。
             val session = playbackSession
             handler.post {
-                if (session != playbackSession) {
+                if (nativeMode || session != playbackSession) {
                     AppLog.i(TAG, "dropStaleState session=$session now=$playbackSession")
                     return@post
                 }
@@ -1566,13 +1559,16 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                     AppLog.i(TAG, "loadStage firstState ${nowMs - loadStartAt}ms ready=$ready")
                 }
                 if (dur > 0) {
+                    if (durationMs <= 0) AppLog.i(TAG, "loadStage metadata ${nowMs - loadStartAt}ms")
                     durationMs = (dur * 1000).toLong()
+                }
+                if (webVideoReady(ready, paused, userPaused)) {
                     if (!playbackStarted) {
                         playbackStarted = true
                         handler.removeCallbacks(loadTimeoutRunnable)
-                        binding.textError.visibility = View.GONE
-                        AppLog.i(TAG, "loadStage metadata ${nowMs - loadStartAt}ms")
                     }
+                    binding.textError.visibility = View.GONE
+                    showLoading(false)
                 }
                 // 提交过页面 seek 时屏蔽"旧位置"回传（跳转生效前 cur 仍在旧处，
                 // 覆盖会把进度条拽回去）；回传落到目标附近=已生效，恢复接受
@@ -1630,7 +1626,6 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
                     loadStageQualitySettled = true
                     AppLog.i(TAG, "loadStage qualitySettled ${nowMs - qualitySwitchAt}ms total=${nowMs - loadStartAt}ms")
                 }
-                if (ready >= 2 && !paused) showLoading(false)
 
                 // 元数据一到位就按本地记录续播（ready=1 时 duration 已有），
                 // 不必等到 ready>=2，少等一次缓冲。seek 是异步的：挂上 pending
@@ -1701,6 +1696,7 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         // 也已注入，收起后露出的是纯播放态而不是网页原文。
         binding.webCover.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {
+            binding.textError.visibility = View.GONE
             // 滑动切集飞出屏的画面层归位（webCover 即将盖住全屏，归零藏在盖层后无感；
             // 选集菜单/连播等非滑动路径位移本为 0，无副作用）
             resetPlayerSurfaceTranslation()
@@ -2000,13 +1996,13 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
         }
     }
 
-    /** 触摸是否落在播放UI可交互元素（底部控制栏）范围内：命中则本条序列不做滑动切集。 */
-    private fun isTouchInPlayerUi(ev: MotionEvent): Boolean {
+    /** 电视控制栏的透明渐变仍属于画面，单击、双击和切集手势共用交互范围。 */
+    private fun isTouchInPlayerUi(ev: MotionEvent, skipGradient: Boolean = true): Boolean {
         if (binding.controller.visibility != View.VISIBLE) return false
         val rect = android.graphics.Rect()
         if (!binding.controller.getGlobalVisibleRect(rect)) return false
         // controller 顶部是渐变羽化 padding（视觉上仍属视频区），滑动应照常生效
-        rect.top += binding.controller.paddingTop
+        if (skipGradient) rect.top += binding.controller.paddingTop
         return rect.contains(ev.rawX.toInt(), ev.rawY.toInt())
     }
 
@@ -2435,3 +2431,16 @@ class CctvVodPlayerActivity : BaseActivity<ActivityCctvVodPlayerBinding>() {
             .putExtra(EXTRA_EPISODE_INDEX, episode.index)
     }
 }
+
+/** 自动/首次播放或已记忆档位缺失时，使用服务端提供的标准清单。 */
+internal fun CctvPlayInfo.rememberedQualityUrl(saved: String?): String? {
+    if (saved == null || saved.toIntOrNull() == null) return null
+    return qualities.firstOrNull { vodQualityKey(it.url) == saved }?.url
+}
+
+private fun vodQualityKey(url: String): String? =
+    url.substringAfterLast('/').substringBefore(".m3u8").takeIf { it.toIntOrNull() != null }
+
+/** 部分电视只能读到网页视频时长，readyState 一直为 0。仅有时长不代表已出画。 */
+internal fun webVideoReady(ready: Int, paused: Boolean, userPaused: Boolean): Boolean =
+    ready >= 2 && (!paused || userPaused)

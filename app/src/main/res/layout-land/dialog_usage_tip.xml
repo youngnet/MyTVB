@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipToOutline="true"
+    android:paddingStart="@dimen/px44"
+    android:paddingEnd="@dimen/px44"
+    style="@style/TvMediaPanel">
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/text_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/usage_tip_title"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="@dimen/px40"
+        android:textStyle="bold" />
+
+    <com.mytvb.ui.widget.NonFocusableScrollView
+        android:id="@+id/text_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px24"
+        android:layout_weight="1"
+        android:scrollbars="vertical">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/text_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingMultiplier="1.24"
+            android:text=""
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="@dimen/px28"
+            android:paddingEnd="@dimen/px20"/>
+    </com.mytvb.ui.widget.NonFocusableScrollView>
+
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/button_confirm"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/px28"
+        android:paddingStart="@dimen/px36"
+        android:paddingEnd="@dimen/px36"
+        android:text="@string/confirm"
+        android:textSize="@dimen/px28"
+        android:textStyle="bold"
+        style="@style/TvMediaChip"
+        android:minHeight="@dimen/px76"
+        android:minWidth="@dimen/px225"
+        android:layout_gravity="end"/>
+
+</androidx.appcompat.widget.LinearLayoutCompat>

@@ -31,6 +31,7 @@ internal class PlayerControlFocusCoordinator(
     private val buttonClose: View,
     private val buttonBack: View,
     private val buttonPlaySpeed: View,
+    private val buttonVideoQuality: View,
     private val timeBar: View,
     private val bottomBar: ViewGroup
 ) {
@@ -57,7 +58,8 @@ internal class PlayerControlFocusCoordinator(
         CLOSE,
         BACK,
         TIME_BAR,
-        PLAY_SPEED
+        PLAY_SPEED,
+        VIDEO_QUALITY
     }
 
     private var focusRestoreTarget = FocusTarget.PLAY_PAUSE
@@ -201,9 +203,7 @@ internal class PlayerControlFocusCoordinator(
      */
     fun requestWakeFocus() {
         val target = wakeFocusViewProvider?.invoke()
-        if (target != null && target.visibility == View.VISIBLE) {
-            target.requestFocus()
-        } else {
+        if (target == null || !target.isShown || !target.isEnabled || !target.requestFocus()) {
             requestPlayPauseFocus()
         }
     }
@@ -251,6 +251,10 @@ internal class PlayerControlFocusCoordinator(
         focusRestoreTarget = FocusTarget.PLAY_SPEED
     }
 
+    fun rememberVideoQualityTarget() {
+        focusRestoreTarget = FocusTarget.VIDEO_QUALITY
+    }
+
     fun rememberCurrentFocusTarget() {
         focusRestoreTarget = when {
             timeBar.isFocused -> FocusTarget.TIME_BAR
@@ -274,6 +278,7 @@ internal class PlayerControlFocusCoordinator(
             buttonClose.isFocused -> FocusTarget.CLOSE
             buttonBack.isFocused -> FocusTarget.BACK
             buttonPlaySpeed.isFocused -> FocusTarget.PLAY_SPEED
+            buttonVideoQuality.isFocused -> FocusTarget.VIDEO_QUALITY
             else -> FocusTarget.PLAY_PAUSE
         }
     }
@@ -302,6 +307,7 @@ internal class PlayerControlFocusCoordinator(
             FocusTarget.BACK -> requestViewOrFallback(buttonBack)
             FocusTarget.TIME_BAR -> requestViewOrFallback(timeBar, requireEnabled = true)
             FocusTarget.PLAY_SPEED -> requestPlaySpeedButtonFocus()
+            FocusTarget.VIDEO_QUALITY -> requestFocusOrFallback(buttonVideoQuality)
         }
     }
 
@@ -326,13 +332,12 @@ internal class PlayerControlFocusCoordinator(
             buttonLine.isFocused ||
             buttonClose.isFocused ||
             buttonBack.isFocused ||
-            buttonPlaySpeed.isFocused
+            buttonPlaySpeed.isFocused ||
+            buttonVideoQuality.isFocused
     }
 
     private fun requestFocusOrFallback(target: View) {
-        if (target.visibility == View.VISIBLE) {
-            target.requestFocus()
-        } else {
+        if (!target.isShown || !target.isEnabled || !target.requestFocus()) {
             requestPlayPauseFocus()
         }
     }

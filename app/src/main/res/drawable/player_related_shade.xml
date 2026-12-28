@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 标题所在位置已有足够深的底色，浅色画面也能读清。 -->
+    <gradient
+        android:angle="270"
+        android:startColor="#00060A11"
+        android:centerY="0.28"
+        android:centerColor="#E0070D17"
+        android:endColor="#FF060A11"/>
+</shape>

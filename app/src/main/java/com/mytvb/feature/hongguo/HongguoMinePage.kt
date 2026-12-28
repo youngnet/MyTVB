@@ -210,7 +210,7 @@ class HongguoMinePage : Fragment(), HongguoPageFocus {
         if (profile != null) {
             binding.textNickname.text = profile.name.ifEmpty { getString(R.string.hongguo_default_nickname) }
             binding.textUid.text = getString(R.string.hongguo_uid_label, profile.uid)
-            binding.textStats.text = getString(R.string.hongguo_cloud_sync_on) + " · " + stats
+            binding.textStats.text = getString(R.string.ui_label_and_stats, getString(R.string.hongguo_cloud_sync_on), stats)
             binding.dotSync.isVisible = true
             binding.groupAccountActions.isVisible = true
             // 启动登录态校验+token 滚动（HGTV H0/g.c() scene=boot 同款）
@@ -313,7 +313,7 @@ class HongguoMinePage : Fragment(), HongguoPageFocus {
                 repository.favorites().size,
                 repository.history().size
             )
-            b.textStats.text = getString(R.string.hongguo_cloud_sync_on) + " · " + stats
+            b.textStats.text = getString(R.string.ui_label_and_stats, getString(R.string.hongguo_cloud_sync_on), stats)
         }
         lane.adapter.setDataDeduplicated(remaining) {
             if (_binding == null || !isAdded) return@setDataDeduplicated

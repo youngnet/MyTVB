@@ -886,8 +886,9 @@ class HongguoClient(
             "x-ss-stub" to (signed.headers["X-SS-STUB"] ?: "")
         ) else emptyList()
         // 登录态 Cookie/token 源：调用方可显式覆盖（如刚扫码拿到、还没落盘的新票据），缺省仍读 session
-        val cookies: Map<String, String> = accountCookies ?: session?.accountCookies ?: emptyMap()
-        val token: String = accountToken ?: session?.accountToken ?: ""
+        val saved = if (auth && accountCookies == null && accountToken == null) session?.auth() else null
+        val cookies: Map<String, String> = accountCookies ?: saved?.cookies.orEmpty()
+        val token: String = accountToken ?: saved?.token.orEmpty()
         val cookieHeader = if (auth) HongguoCookieStoreParser.COOKIE_ORDER.mapNotNull { name ->
             cookies[name]?.takeIf { it.isNotEmpty() }?.let { "$name=$it" }
         }.joinToString("; ") else ""
@@ -906,7 +907,7 @@ class HongguoClient(
             }
             .build()
         http.newCall(req).execute().use { resp ->
-            if (auth) session?.rollTokenFrom(resp.headers)
+            if (saved != null && saved.cookies.isNotEmpty()) session?.rollTokenFrom(resp.headers, saved.owner)
             val bytes = resp.body?.bytes() ?: ByteArray(0)
             android.util.Log.d(
                 "Hongguo", "$method $path vc=${version.code} http=${resp.code} len=${bytes.size} " +

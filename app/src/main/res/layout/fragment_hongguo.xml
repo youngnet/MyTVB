@@ -4,43 +4,38 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- tabMode=fixed：五个短页签远窄于栏宽；scrollable 选中右侧页签时会把选中项
-         滚到居中导致整栏左移（issue#131），TV 上又滚不回来 -->
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabLayout"
-        android:focusable="false"
-        android:layout_width="0dp"
-        android:layout_height="@dimen/px80"
-        android:layout_marginTop="@dimen/px25"
-        android:paddingStart="@dimen/px30"
-        android:paddingEnd="@dimen/px30"
-        android:clipToPadding="false"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicator="@drawable/underline"
-        app:tabIndicatorColor="?attr/colorAccent"
-        app:tabIndicatorFullWidth="false"
-        app:tabIndicatorHeight="@dimen/px10"
-        app:tabMode="fixed"
-        app:tabPaddingEnd="@dimen/px20"
-        app:tabPaddingStart="@dimen/px20"
-        app:tabRippleColor="@android:color/transparent"
-        app:tabSelectedTextColor="?android:attr/textColorPrimary"
-        app:tabTextAppearance="@style/TopPageTabText"
-        app:layout_constraintEnd_toStartOf="@+id/button_hongguo_search"
+    <TextView
+        android:id="@+id/tv_section_title"
+        style="@style/TvSectionTitle"
+        android:text="@string/hongguo"
+        android:maxWidth="@dimen/px450"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"/>
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabLayout"
+        style="@style/TvSectionTabs.Header"
+        android:layout_width="0dp"
+        android:layout_marginEnd="@dimen/px20"
+        app:layout_constraintWidth_max="@dimen/px1000"
+        app:tabMode="fixed"
+        app:layout_constrainedWidth="true"
+        app:layout_constraintHorizontal_bias="1"
+        app:layout_constraintStart_toEndOf="@id/tv_section_title"
+        app:layout_constraintEnd_toStartOf="@+id/button_hongguo_search"
+        app:layout_constraintTop_toTopOf="@id/tv_section_title"
+        app:layout_constraintBottom_toBottomOf="@id/tv_section_title"/>
 
     <LinearLayout
         android:id="@+id/button_hongguo_search"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="@drawable/bg_search_input"
-        android:addStatesFromChildren="true"
+        android:background="@drawable/tv_media_chip"
         android:focusable="true"
         android:clickable="true"
         android:paddingStart="@dimen/px20"
         android:paddingEnd="@dimen/px20"
-        android:layout_marginEnd="@dimen/px30"
+        android:layout_marginEnd="@dimen/px96"
         android:layout_width="wrap_content"
         android:layout_height="@dimen/px60"
         app:layout_constraintBottom_toBottomOf="@+id/tabLayout"
@@ -52,15 +47,18 @@
             android:layout_width="@dimen/px40"
             android:layout_height="@dimen/px40"
             app:srcCompat="@drawable/ic_search"
-            app:tint="?android:attr/textColorSecondary"/>
+            app:tint="@color/tv_media_chip_text"
+            android:duplicateParentState="true"/>
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/text_hongguo_search_hint"
             android:text="@string/search"
             android:textSize="@dimen/px24"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="@color/tv_media_chip_text"
             android:layout_marginStart="@dimen/px8"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"/>
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true"
+            android:textStyle="bold"/>
     </LinearLayout>
 
     <androidx.viewpager2.widget.ViewPager2
@@ -69,9 +67,9 @@
         android:descendantFocusability="afterDescendants"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="@dimen/px105"
+        android:layout_marginTop="@dimen/px12"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toTopOf="parent"/>
+        app:layout_constraintTop_toBottomOf="@id/tv_section_title"/>
 
     <!-- 搜索覆盖层：胶囊点击时叠在六页签之上，返回键收起 -->
     <FrameLayout

@@ -19,10 +19,15 @@ import java.io.ByteArrayInputStream
 class CctvVodWebViewHost(
     private val context: Context,
     private val bridgeName: String,
-    private val bridge: Any,
+    private val bridge: VideoStateBridge,
     private val userAgent: String,
     private val listener: Listener
 ) {
+
+    interface VideoStateBridge {
+        @android.webkit.JavascriptInterface
+        fun onVideoState(state: String)
+    }
 
     interface Listener {
         fun onPageStarted(url: String?)
@@ -284,6 +289,7 @@ class CctvVodWebViewHost(
             }
 
             // 返回 true 让 :web 进程在渲染进程崩溃/被杀后不被系统连坐杀掉
+            @androidx.annotation.RequiresApi(26)
             override fun onRenderProcessGone(
                 view: android.webkit.WebView,
                 detail: android.webkit.RenderProcessGoneDetail

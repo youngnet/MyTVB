@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.AppCompatTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tvGroupTitle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/px48"
+    android:paddingTop="@dimen/px20"
+    android:paddingEnd="@dimen/px48"
+    android:paddingBottom="@dimen/px12"
+    android:textColor="?android:attr/textColorSecondary"
+    android:textSize="@dimen/px28"
+    android:textStyle="bold" />

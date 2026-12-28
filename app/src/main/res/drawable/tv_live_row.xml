@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:drawable="@drawable/player_menu_row" />
+    <item android:state_pressed="true" android:drawable="@drawable/player_menu_row" />
+    <item android:state_selected="true">
+        <shape>
+            <corners android:radius="@dimen/px24" />
+            <solid android:color="#24DFE9FF" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

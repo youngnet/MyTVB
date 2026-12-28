@@ -111,7 +111,15 @@ class HomeLaneFragment : BaseListFragment<HomeLaneSection>(), HomeTabPage {
 
     override fun initView() {
         super.initView()
-        recyclerView?.setHasFixedSize(true)
+        recyclerView?.apply {
+            setHasFixedSize(true)
+            if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                // 海报左右各有 px15，扣掉这部分后让封面边缘与其他频道的 5% 留白对齐。
+                val inset = (resources.displayMetrics.widthPixels / 20 -
+                    resources.getDimensionPixelSize(R.dimen.px15)).coerceAtLeast(0)
+                setPadding(inset, paddingTop, inset, paddingBottom)
+            }
+        }
         adapter?.setShowLoadMore(false)
         installFocusDebugListeners()
     }
@@ -214,10 +222,8 @@ class HomeLaneFragment : BaseListFragment<HomeLaneSection>(), HomeTabPage {
 
                         is MainNavigationViewModel.Event.SecondaryTabReselected -> {
                             val shouldRefresh = event.host == MainNavigationViewModel.SecondaryTabHost.HOME &&
-                                (
-                                    (event.position == 2 && type == TYPE_ANIMATION) ||
-                                        (event.position == 3 && type == TYPE_CINEMA)
-                                    )
+                                event.position == (parentFragment as? HomeFragment)?.currentHomePosition &&
+                                isCurrentHomePage()
                             if (shouldRefresh && !isLoading) {
                                 refresh()
                             }
@@ -469,11 +475,8 @@ class HomeLaneFragment : BaseListFragment<HomeLaneSection>(), HomeTabPage {
         get() = isCurrentHomePage()
 
     private fun isCurrentHomePage(): Boolean {
-        return (parentFragment as? HomeFragment)?.isCurrentPage(homePageIndex()) != false
-    }
-
-    private fun homePageIndex(): Int {
-        return if (type == TYPE_ANIMATION) 2 else 3
+        val home = parentFragment as? HomeFragment ?: return true
+        return home.currentHomeLabel == if (type == TYPE_ANIMATION) R.string.animation else R.string.film_and_television
     }
 
 
