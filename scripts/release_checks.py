@@ -22,6 +22,17 @@ def metadata(root):
     return version[1], apk
 
 
+def signed_metadata(root):
+    version, _ = metadata(root)
+    data = json.loads((root / ".github/signed-apk.json").read_text(encoding="utf-8"))
+    if data.get("version") != version:
+        raise ValueError("本地签名包与当前版本不一致")
+    for key, length in (("source", 40), ("sha256", 64), ("certificate_sha256", 64)):
+        if not isinstance(data.get(key), str) or not re.fullmatch(r"[0-9a-f]{%d}" % length, data[key]):
+            raise ValueError(f"签名包清单字段无效 {key}")
+    return data["source"], data["sha256"], data["certificate_sha256"]
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -66,6 +77,8 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["verify-download"]:
         _, name = metadata(Path.cwd())
         verify_download(Path(sys.argv[2]), name, Path(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else None)
+    elif sys.argv[1:] == ["signed-metadata"]:
+        print(*signed_metadata(Path.cwd()))
     elif sys.argv[1:] == ["report"]:
         report()
     else:

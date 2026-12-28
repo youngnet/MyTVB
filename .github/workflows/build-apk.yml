@@ -42,7 +42,19 @@ jobs:
           OVERWRITE: ${{ inputs.overwrite }}
           BEFORE: ${{ github.event.before }}
         run: |
-          if [[ "$FORCE" != true ]]; then
+          set -euo pipefail
+          target="$GITHUB_SHA"
+          # 只在 main 明确提交新的签名清单时读取本地包。普通推送不重复发布旧版本。
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main &&
+                -f .github/signed-apk.json ]] &&
+             ! git diff --quiet "$BEFORE" HEAD -- .github/signed-apk.json; then
+            signed=$(python3 scripts/release_checks.py signed-metadata)
+            read -r target digest certificate <<< "$signed"
+            git merge-base --is-ancestor "$target" HEAD
+            git diff --exit-code --stat "$target" HEAD -- . ':!.github' ':!scripts' ':!docs'
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            echo "certificate=$certificate" >> "$GITHUB_OUTPUT"
+          elif [[ "$FORCE" != true ]]; then
             old=$(git show "${BEFORE:-HEAD^}:app/build.gradle.kts" | awk '/^ *versionCode *=/ {print $3}')
             new=$(awk '/^ *versionCode *=/ {print $3}' app/build.gradle.kts)
             [[ -n "$old" && -n "$new" ]]
@@ -52,7 +64,7 @@ jobs:
           read -r version apk <<< "$expected"
           tag="v$version"
           if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
-            if [[ "$(git rev-list -1 "refs/tags/$tag")" != "$GITHUB_SHA" ]]; then
+            if [[ "$(git rev-list -1 "refs/tags/$tag")" != "$target" ]]; then
               echo "::error::标签 $tag 指向其他提交，拒绝覆盖"
               exit 1
             fi
@@ -65,6 +77,7 @@ jobs:
             echo "replace=true" >> "$GITHUB_OUTPUT"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
           awk '/^## / {if (++n == 2) exit; next} n == 1' CHANGELOG.md > release_notes.txt
           grep -q '^- ' release_notes.txt
@@ -77,29 +90,69 @@ jobs:
       - uses: android-actions/setup-android@v4
         if: steps.release.outputs.tag
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.release.outputs.tag
-      - name: Build Release APK
-        if: steps.release.outputs.tag
+        if: steps.release.outputs.tag && !steps.release.outputs.digest
+      - name: Read locally signed release APK
+        if: steps.release.outputs.digest
         env:
+          TAG: ${{ steps.release.outputs.tag }}
+          DIGEST: ${{ steps.release.outputs.digest }}
           APK: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
+        run: |
+          set -euo pipefail
+          # 临时标签只能提供 APK 数据，不执行标签里的任何代码。
+          ref="refs/tags/release-apk/$TAG-$DIGEST"
+          [[ "$(git cat-file -t "$ref")" == blob ]]
+          mkdir -p "$(dirname "$APK")"
+          git cat-file blob "$ref" > "$APK"
+          printf '%s  %s\n' "$DIGEST" "$APK" | sha256sum --check --strict
+      - name: Build Release APK
+        if: steps.release.outputs.tag && !steps.release.outputs.digest
+        env:
           KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          for name in KEYSTORE_FILE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::未配置签名参数 $name，请检查仓库 Actions Secrets"
+              exit 1
+            fi
+          done
           chmod +x gradlew
+          umask 077
           store="$RUNNER_TEMP/keystore.jks"
           trap 'rm -f "$store"' EXIT
-          printf '%s' "$KEYSTORE_FILE" | base64 -d > "$store"
+          if ! printf '%s' "$KEYSTORE_FILE" | base64 -d > "$store" || [[ ! -s "$store" ]]; then
+            echo "::error::KEYSTORE_FILE 必须是完整签名文件的 Base64 编码"
+            exit 1
+          fi
+          if ! keytool -list -keystore "$store" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::无法读取签名条目，请核对密钥库格式、密码和 KEY_ALIAS"
+            exit 1
+          fi
           ./gradlew assembleReleaseRenamed \
             -Pandroid.injected.signing.store.file="$store" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
+      - name: Verify APK identity and checksum
+        if: steps.release.outputs.tag
+        env:
+          APK: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
+          CERTIFICATE: ${{ steps.release.outputs.certificate }}
+        run: |
+          set -euo pipefail
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$tools" verify --verbose "$APK"
+          certs=$("$tools" verify --verbose --print-certs "$APK")
+          if [[ -n "$CERTIFICATE" ]]; then
+            actual=$(awk '/certificate SHA-256 digest:/ {print $NF}' <<< "$certs")
+            [[ "$actual" == "$CERTIFICATE" ]] || { echo "::error::签名证书与清单不一致"; exit 1; }
+          fi
           badging=$("${tools%/*}/aapt" dump badging "$APK")
+          if grep -q "^application-debuggable" <<< "$badging"; then exit 1; fi
           version=$(python3 scripts/release_checks.py | cut -d' ' -f1)
           code=$(awk '/^ *versionCode *=/ {print $3; exit}' app/build.gradle.kts)
           grep -Fq "package: name='com.mytvb' versionCode='$code' versionName='$version'" <<< "$badging"
@@ -119,6 +172,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
+          TARGET: ${{ steps.release.outputs.target }}
           APK: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
           REPLACE: ${{ steps.release.outputs.replace }}
         run: |
@@ -126,7 +180,7 @@ jobs:
             gh release upload "$TAG" "$APK" "$APK.sha256" version.json --clobber
             gh release edit "$TAG" --notes-file release_notes.txt
           else
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
+            gh release create "$TAG" --target "$TARGET" --title "$TAG" \
               --notes-file release_notes.txt "$APK" "$APK.sha256" version.json
           fi
 

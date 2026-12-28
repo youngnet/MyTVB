@@ -20,6 +20,23 @@
 
 正式发布要同时提供 `version.json`、`MyTVB-vX.Y.Z-release.apk` 和同名 `.apk.sha256`。保持仓库版本文件的原有结构。发布任务在签名完成后验证包和版本，从仓库根目录执行 `python scripts/release_checks.py checksum "$APK"`，其中 `APK` 指向最终签名文件。手动补传也必须使用最终签名包。发布后运行 `bash scripts/verify_release_assets.sh`，CI 还会用 `MYTVB_BUILT_APK` 指向本地正式包做完整比对。无摘要的老版本不满足新检查。摘要用于校验文件完整性，安装身份还要通过系统包签名校验。
 
+#### 签名方式
+
+常规发版由 GitHub Actions 签名。仓库需配置 `KEYSTORE_FILE`（完整密钥库文件的 Base64 编码）、`KEYSTORE_PASSWORD`、`KEY_ALIAS` 和 `KEY_PASSWORD`。工作流会在编译前检查缺项、解码和别名。不要把密钥库、密码或私钥提交到仓库。
+
+若在本机签名，先从已提交的版本源码构建正式包。将签名后的公开 APK 作为临时 Git 对象推送到同一仓库，避免把二进制文件加入主分支历史。在 Git Bash 下将 `APK` 设为最终安装包路径，`VERSION` 设为不带 v 的版本号。
+
+```bash
+digest=$(sha256sum "$APK" | cut -c1-64)
+ref="refs/tags/release-apk/v$VERSION-$digest"
+oid=$(git hash-object -w -- "$APK")
+git push origin "$oid:$ref"
+```
+
+将版本、完整源码提交号、APK 摘要和已核对的发布证书 SHA-256 指纹写入 `.github/signed-apk.json`。在 main 单独提交并推送清单，沿用原测试和附件校验。工作流会核对源码、签名、包名、版号和摘要，正式标签指向清单中的源码提交。仅推送新清单会选用此方式，旧清单不会触发重复发布。
+
+下载验证通过后，用 `git push --force-with-lease="$ref:$oid" origin ":$ref"` 只移除本次暂存的 APK 引用，保留正式版本标签。
+
 ### C 批对照
 
 两包都使用独立包名 `com.mytvb.cdnprofile`、本机调试签名和 Release 优化。已用 Android SDK 确认版本 2.1.41（135）、APK v2 签名有效且证书相同。两包在测试设备上交替使用，不能同时安装。

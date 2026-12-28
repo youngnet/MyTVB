@@ -2,10 +2,30 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from release_checks import metadata, verify_download, sha256, write_checksum
+from release_checks import metadata, signed_metadata, verify_download, sha256, write_checksum
 
 
 class MetadataTest(unittest.TestCase):
+    def test_signed_apk_manifest_binds_version_source_and_both_digests(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app").mkdir()
+            (root / ".github").mkdir()
+            (root / "app/build.gradle.kts").write_text('versionName = "1.2.3"', encoding="utf-8")
+            (root / "CHANGELOG.md").write_text("## v1.2.3 (2026-01-01)", encoding="utf-8")
+            (root / "version.json").write_text(json.dumps({
+                "version": "1.2.3", "apk": "MyTVB-v1.2.3-release.apk"
+            }), encoding="utf-8")
+            path = root / ".github/signed-apk.json"
+            valid = {"version": "1.2.3", "source": "a" * 40, "sha256": "b" * 64, "certificate_sha256": "c" * 64}
+            path.write_text(json.dumps(valid), encoding="utf-8")
+            self.assertEqual(signed_metadata(root), ("a" * 40, "b" * 64, "c" * 64))
+            for key, value in (("version", "1.2.4"), ("source", "HEAD"), ("sha256", "b" * 63),
+                               ("certificate_sha256", None), ("sha256", "b" * 64 + "\nother=1")):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    path.write_text(json.dumps({**valid, key: value}), encoding="utf-8")
+                    signed_metadata(root)
+
     def test_sidecar_uses_exact_filename_bytes_and_two_spaces(self):
         with TemporaryDirectory() as tmp:
             apk = Path(tmp) / "sample.apk"
