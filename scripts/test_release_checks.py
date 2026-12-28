@@ -17,9 +17,12 @@ class MetadataTest(unittest.TestCase):
                 "version": "1.2.3", "apk": "MyTVB-v1.2.3-release.apk"
             }), encoding="utf-8")
             path = root / ".github/signed-apk.json"
-            valid = {"version": "1.2.3", "source": "a" * 40, "sha256": "b" * 64, "certificate_sha256": "c" * 64}
+            valid = {"repository": "example/app", "version": "1.2.3", "source": "a" * 40,
+                     "sha256": "b" * 64, "certificate_sha256": "c" * 64}
             path.write_text(json.dumps(valid), encoding="utf-8")
-            self.assertEqual(signed_metadata(root), ("a" * 40, "b" * 64, "c" * 64))
+            self.assertEqual(signed_metadata(root, "example/app"), ("a" * 40, "b" * 64, "c" * 64))
+            with self.assertRaises(ValueError):
+                signed_metadata(root, "other/app")
             for key, value in (("version", "1.2.4"), ("source", "HEAD"), ("sha256", "b" * 63),
                                ("certificate_sha256", None), ("sha256", "b" * 64 + "\nother=1")):
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):

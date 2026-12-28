@@ -1,6 +1,7 @@
 """本地和 CI 共用的发布检查。只向工作流输出经过校验的版本信息。"""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -22,9 +23,11 @@ def metadata(root):
     return version[1], apk
 
 
-def signed_metadata(root):
+def signed_metadata(root, repository=None):
     version, _ = metadata(root)
     data = json.loads((root / ".github/signed-apk.json").read_text(encoding="utf-8"))
+    if repository and data.get("repository") != repository:
+        raise ValueError("签名包清单与发布仓库不一致")
     if data.get("version") != version:
         raise ValueError("本地签名包与当前版本不一致")
     for key, length in (("source", 40), ("sha256", 64), ("certificate_sha256", 64)):
@@ -78,7 +81,7 @@ if __name__ == "__main__":
         _, name = metadata(Path.cwd())
         verify_download(Path(sys.argv[2]), name, Path(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else None)
     elif sys.argv[1:] == ["signed-metadata"]:
-        print(*signed_metadata(Path.cwd()))
+        print(*signed_metadata(Path.cwd(), os.getenv("GITHUB_REPOSITORY")))
     elif sys.argv[1:] == ["report"]:
         report()
     else:

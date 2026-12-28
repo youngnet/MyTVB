@@ -68,8 +68,9 @@ jobs:
               echo "::error::标签 $tag 指向其他提交，拒绝覆盖"
               exit 1
             fi
+            echo "existing_tag=true" >> "$GITHUB_OUTPUT"
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if [[ "$OVERWRITE" != true ]]; then
               echo "::error::$tag 已发布，默认禁止覆盖"
               exit 1
@@ -173,15 +174,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
           TARGET: ${{ steps.release.outputs.target }}
+          EXISTING_TAG: ${{ steps.release.outputs.existing_tag }}
           APK: app/build/outputs/renamed_apk/release/${{ steps.release.outputs.apk }}
           REPLACE: ${{ steps.release.outputs.replace }}
         run: |
+          set -euo pipefail
+          # 显式使用本次工作流所属的仓库，避免在派生仓库里依赖 gh 的目标推断。
+          publish() {
+            local operation="$1" message
+            shift
+            if ! message=$(gh release "$operation" "$TAG" --repo "$GITHUB_REPOSITORY" "$@" 2>&1); then
+              # 保留 GitHub 返回的错误原因，公开的任务摘要也能定位失败步骤。
+              message=${message//%/%25}
+              message=${message//$'\r'/%0D}
+              message=${message//$'\n'/%0A}
+              echo "::error title=Release $operation failed::$GITHUB_REPOSITORY $TAG ${message:0:1200}"
+              return 1
+            fi
+            printf '%s\n' "$message"
+          }
           if [[ "$REPLACE" == true ]]; then
-            gh release upload "$TAG" "$APK" "$APK.sha256" version.json --clobber
-            gh release edit "$TAG" --notes-file release_notes.txt
+            publish upload "$APK" "$APK.sha256" version.json --clobber
+            publish edit --notes-file release_notes.txt
           else
-            gh release create "$TAG" --target "$TARGET" --title "$TAG" \
-              --notes-file release_notes.txt "$APK" "$APK.sha256" version.json
+            args=(--target "$TARGET")
+            if [[ "$EXISTING_TAG" == true ]]; then args=(--verify-tag); fi
+            publish create "${args[@]}" --title "$TAG" --notes-file release_notes.txt \
+              "$APK" "$APK.sha256" version.json
           fi
 
       - name: Verify latest release assets
