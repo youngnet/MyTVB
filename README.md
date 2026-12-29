@@ -85,22 +85,17 @@
 
 ## 界面截图
 
-<details>
-<summary>早期版本截图（当前电视首页已改用顶部导航）</summary>
+**首页推荐**
 
-**首页**
-
-![早期版本首页](https://github.com/user-attachments/assets/b746a1dd-8243-4378-a1ea-c023460323b7)
+![电视首页的顶部频道导航、推荐大图和视频列表](screenshots/home.webp)
 
 **播放与弹幕**
 
-![早期版本播放与弹幕](https://github.com/user-attachments/assets/4a0199e0-64a0-4762-9d45-8ec2ff58524a)
+![视频播放时的弹幕、进度条和底部控制栏](screenshots/player.webp)
 
-**屏蔽设置**
+**弹幕过滤（设置 → 弹幕 → 过滤）**
 
-![早期版本屏蔽设置](https://github.com/user-attachments/assets/cae6be14-85cb-41e0-bfee-098214ffbb43)
-
-</details>
+![弹幕过滤选项，焦点位于「弹幕智能屏蔽等级」](screenshots/danmaku-filter.webp)
 
 ## 本地构建
 
