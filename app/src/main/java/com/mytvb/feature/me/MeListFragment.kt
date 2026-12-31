@@ -1014,8 +1014,13 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         pendingHistoryScrollToTop = type == TYPE_HISTORY
         pendingLaterScrollToTop = type == TYPE_LATER
         focusToFirstAfterScrollToTop = true
-        tvFocusController?.clearAnchorForUserRefresh()
         swipeRefreshLayout?.isRefreshing = true
+        clearListFocusForTop()
+        loadData(forceRefresh)
+    }
+
+    private fun clearListFocusForTop() {
+        tvFocusController?.clearAnchorForUserRefresh()
         pendingHistoryAnchorPosition = RecyclerView.NO_POSITION
         pendingHistoryAnchorOffset = 0
         if (type == TYPE_HISTORY) {
@@ -1023,7 +1028,6 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
             lastFocusedHistoryKey = null
             historyAdapter?.clearFocusMemory()
         }
-        loadData(forceRefresh)
     }
 
     override fun onTabSelected() {
@@ -1099,6 +1103,11 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
         if (!isAdded || view == null) {
             return
         }
+        if (binding.recyclerView.canScrollVertically(-1)) {
+            clearListFocusForTop()
+            scrollListToTop(immediate = true)
+            return
+        }
         currentOpenStartMs = PagePerfLogger.now()
         PagePerfLogger.markNow(pageTag(), "tab_reselected", "hasContent=${hasContentItems()}")
         refresh()
@@ -1107,7 +1116,7 @@ class MeListFragment : BaseFragment<FragmentMeTabListBinding>(), MeTabPage, com.
     override fun onHostEvent(event: MeTabPage.HostEvent): Boolean {
         when (event) {
             MeTabPage.HostEvent.SELECT_TAB4 -> onTabSelected()
-            MeTabPage.HostEvent.CLICK_TAB4 -> refresh()
+            MeTabPage.HostEvent.CLICK_TAB4 -> onTabReselected()
             MeTabPage.HostEvent.BACK_PRESSED -> Unit
             MeTabPage.HostEvent.KEY_MENU_PRESS -> refresh()
         }

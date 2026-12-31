@@ -52,7 +52,7 @@ internal class MyPlayerSettingMenuBuilder(
         val dmMergeDuplicate: Boolean = true,
         val dmSmartShield: Boolean = true,
         val screenMirrorEnabled: Boolean = false,
-        val afterPlayMode: AfterPlayMode = AfterPlayMode.NEXT_EPISODE,
+        val afterPlayMode: AfterPlayMode = AfterPlayMode.DEFAULT,
         val liveQualities: List<LiveQualityInfo> = emptyList(),
         val currentLiveQualityQn: Int? = null,
         val liveLines: List<LiveLineInfo> = emptyList(),
@@ -505,12 +505,9 @@ internal class MyPlayerSettingMenuBuilder(
     private fun Boolean.toOpenCloseLabel(): String =
         if (this) context.getString(R.string.on) else context.getString(R.string.off)
 
-    internal val AFTER_PLAY_OPTIONS = listOf(
-        AfterPlayMode.NOTHING to context.getString(R.string.setting_after_play_none),
-        AfterPlayMode.RECOMMEND to context.getString(R.string.setting_after_play_recommend),
-        AfterPlayMode.PLAY_QUEUE to context.getString(R.string.setting_after_play_next_in_list),
-        AfterPlayMode.NEXT_EPISODE to context.getString(R.string.setting_after_play_next_in_collection)
-    )
+    internal val AFTER_PLAY_OPTIONS = AfterPlayMode.entries.map { mode ->
+        mode to context.localizedSettingLabel(mode.settingValue)
+    }
 
     fun buildAfterPlayMenu(state: PanelState): List<PlayerSettingRow> {
         val rows = mutableListOf<PlayerSettingRow>(

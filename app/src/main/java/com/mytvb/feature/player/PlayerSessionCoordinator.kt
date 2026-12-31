@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.mytvb.core.common.log.AppLog
+import com.mytvb.feature.player.ContinuationPlaybackIntent.Kind
 import com.mytvb.feature.player.settings.AfterPlayMode
 import com.mytvb.model.video.VideoModel
 import com.mytvb.model.video.detail.VideoDetailModel
@@ -31,6 +32,7 @@ class PlayerSessionCoordinator {
     private val launchQueue = ArrayDeque<VideoModel>()
 
     private var episodes: List<VideoPlayerViewModel.PlayableEpisode> = emptyList()
+    private var hasUgcSeason = false
     private var selectedEpisodeIndex: Int = 0
     private var relatedVideos: List<VideoModel> = emptyList()
     private var isVideoAllowed: (VideoModel) -> Boolean = { true }
@@ -73,6 +75,7 @@ class PlayerSessionCoordinator {
 
     fun updateVideoInfo(info: VideoDetailModel?) {
         val detailView = info?.view
+        hasUgcSeason = detailView?.ugcSeason != null
         trimQueueAgainstCurrent(detailView?.toLaunchVideoModel())
         if (detailView != null) {
             currentVideo = mergeCurrentVideo(currentVideo ?: launchVideo, detailView)
@@ -166,9 +169,21 @@ class PlayerSessionCoordinator {
             }
         }
 
-        return when (afterPlayMode) {
-            AfterPlayMode.NOTHING -> finishPlan()
-            AfterPlayMode.RECOMMEND -> {
+        // 保留用户选的 mode 供倒计时复用，kind 只描述这次实际要播的目标。
+        val kind = when (afterPlayMode) {
+            AfterPlayMode.NOTHING -> return finishPlan()
+            AfterPlayMode.RECOMMEND -> Kind.RECOMMEND
+            AfterPlayMode.PLAY_QUEUE -> Kind.PLAY_QUEUE
+            AfterPlayMode.NEXT_EPISODE -> Kind.NEXT_EPISODE
+            // 有目录（含多 P、番剧）或详情已标明合集时，末集和受限集都按播完处理。
+            AfterPlayMode.COLLECTION_FIRST -> if (hasUgcSeason || episodes.isNotEmpty() || hasNextEpisode) {
+                Kind.NEXT_EPISODE
+            } else {
+                Kind.RECOMMEND
+            }
+        }
+        return when (kind) {
+            Kind.RECOMMEND -> {
                 val related = nextRelatedVideo()
                 AppLog.i(TAG, "continuation recommend pool=${relatedVideos.size} next=${related?.bvid ?: "none"}")
                 val target = related?.toPreloadTarget(PlaybackPreloadTarget.Source.AUTOPLAY_COUNTDOWN)
@@ -176,7 +191,7 @@ class PlayerSessionCoordinator {
                     ContinuationPlan.PlayIntent(
                         ContinuationPlaybackIntent(
                             mode = afterPlayMode,
-                            kind = ContinuationPlaybackIntent.Kind.RECOMMEND,
+                            kind = kind,
                             title = related.title,
                             coverUrl = related.coverUrl,
                             target = target,
@@ -187,7 +202,7 @@ class PlayerSessionCoordinator {
                     finishPlan()
                 }
             }
-            AfterPlayMode.PLAY_QUEUE -> {
+            Kind.PLAY_QUEUE -> {
                 trimQueueAgainstCurrent(getCurrentVideo())
                 val queuedVideo = pollNextAllowedQueuedVideo()
                 val target = queuedVideo?.toPreloadTarget(PlaybackPreloadTarget.Source.AUTOPLAY_COUNTDOWN)
@@ -195,7 +210,7 @@ class PlayerSessionCoordinator {
                     ContinuationPlan.PlayIntent(
                         ContinuationPlaybackIntent(
                             mode = afterPlayMode,
-                            kind = ContinuationPlaybackIntent.Kind.PLAY_QUEUE,
+                            kind = kind,
                             title = queuedVideo.title,
                             coverUrl = queuedVideo.coverUrl,
                             target = target,
@@ -206,13 +221,13 @@ class PlayerSessionCoordinator {
                     finishPlan()
                 }
             }
-            AfterPlayMode.NEXT_EPISODE -> {
+            Kind.NEXT_EPISODE -> {
                 // 严格按“播放合集中的下一个”执行；没有下一集时不再兜底播队列或推荐。
                 if (hasNextEpisode && nextEpisode != null && isAllowedEpisode(nextEpisode)) {
                     ContinuationPlan.PlayIntent(
                         ContinuationPlaybackIntent(
                             mode = afterPlayMode,
-                            kind = ContinuationPlaybackIntent.Kind.NEXT_EPISODE,
+                            kind = kind,
                             title = nextEpisode.title,
                             coverUrl = nextEpisode.cover,
                             target = PlaybackPreloadTarget(

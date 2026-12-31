@@ -216,7 +216,7 @@ class HomeLaneFragment : BaseListFragment<HomeLaneSection>(), HomeTabPage {
                     when (event) {
                         is MainNavigationViewModel.Event.MainTabReselected -> {
                             if (event.index == 0 && !isLoading) {
-                                refresh()
+                                onTabReselected()
                             }
                         }
 
@@ -225,7 +225,7 @@ class HomeLaneFragment : BaseListFragment<HomeLaneSection>(), HomeTabPage {
                                 event.position == (parentFragment as? HomeFragment)?.currentHomePosition &&
                                 isCurrentHomePage()
                             if (shouldRefresh && !isLoading) {
-                                refresh()
+                                onTabReselected()
                             }
                         }
 

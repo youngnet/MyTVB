@@ -71,6 +71,20 @@ class TvTopNavigationFocusTest {
         listener.value.onFocusChange(this, focused)
     }
 
+    private fun View.click() {
+        val listener = ArgumentCaptor.forClass(View.OnClickListener::class.java)
+        verify(this).setOnClickListener(listener.capture())
+        listener.value.onClick(this)
+    }
+
+    private fun View.pressDown() {
+        val key = ArgumentCaptor.forClass(View.OnKeyListener::class.java)
+        verify(this).setOnKeyListener(key.capture())
+        val down = mock(KeyEvent::class.java)
+        doReturn(KeyEvent.ACTION_DOWN).`when`(down).action
+        assertTrue(key.value.onKey(this, KeyEvent.KEYCODE_DPAD_DOWN, down))
+    }
+
     @Test fun rapidStepsAcrossFramesPreviewOnlyTheLastChannelAfterItSettles() {
         mockConstruction(TextView::class.java).use { buttons ->
             nav.configure(listOf(R.string.recommend, R.string.hot, R.string.animation))
@@ -128,21 +142,53 @@ class TvTopNavigationFocusTest {
             nav.configure(listOf(R.string.recommend, R.string.hot))
             val (_, hot, dynamic) = buttons.constructed()
             hot.focus(true)
-            val click = ArgumentCaptor.forClass(View.OnClickListener::class.java)
-            verify(hot).setOnClickListener(click.capture())
-            click.value.onClick(hot)
+            hot.click()
             assertEquals(listOf(R.string.hot to TvNavAction.SELECT), actions)
             advance(FocusAutoSwitch.DWELL_DELAY_MS)
             hot.focus(false)
             dynamic.focus(true)
-            val key = ArgumentCaptor.forClass(View.OnKeyListener::class.java)
-            verify(dynamic).setOnKeyListener(key.capture())
-            val down = mock(KeyEvent::class.java)
-            doReturn(KeyEvent.ACTION_DOWN).`when`(down).action
-            assertTrue(key.value.onKey(dynamic, KeyEvent.KEYCODE_DPAD_DOWN, down))
+            dynamic.pressDown()
             assertEquals(R.string.dynamic to TvNavAction.DOWN, actions.last())
             advance(FocusAutoSwitch.DWELL_DELAY_MS)
             assertEquals(2, actions.size)
+        }
+    }
+
+    @Test fun backToCurrentChannelSeparatesReselectionFromResumingTheList() {
+        mockConstruction(TextView::class.java).use { buttons ->
+            val home = listOf(R.string.recommend, R.string.hot, R.string.animation, R.string.film_and_television)
+            nav.setEntryVisible(3, true)
+            nav.configure(home)
+            for ((label, button) in TvDestinations.tabs(home, setOf(3)).zip(buttons.constructed())) {
+                nav.update(label, label == R.string.recommend)
+                button.focus(true)
+                advance(FocusAutoSwitch.DWELL_DELAY_MS)
+                assertTrue(actions.isEmpty())
+                button.click()
+                button.pressDown()
+                assertEquals(listOf(label to TvNavAction.RESELECT, label to TvNavAction.DOWN), actions)
+                button.focus(false)
+                actions.clear()
+            }
+        }
+    }
+
+    @Test fun confirmingAPreviewEntersContentAndReturningThenConfirmingReselects() {
+        mockConstruction(TextView::class.java).use { buttons ->
+            nav.configure(listOf(R.string.recommend, R.string.hot))
+            val hot = buttons.constructed()[1]
+            hot.focus(true)
+            advance(FocusAutoSwitch.DWELL_DELAY_MS)
+            nav.update(R.string.hot, false)
+            hot.click()
+            hot.focus(false)
+            hot.focus(true)
+            hot.click()
+            assertEquals(listOf(
+                R.string.hot to TvNavAction.PREVIEW,
+                R.string.hot to TvNavAction.SELECT,
+                R.string.hot to TvNavAction.RESELECT
+            ), actions)
         }
     }
 

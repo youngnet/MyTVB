@@ -80,6 +80,7 @@ private fun settingLabelRes(stored: String): Int = when (stored) {
     "播推荐视频" -> R.string.setting_after_play_recommend
     "播列表中的下一个" -> R.string.setting_after_play_next_in_list
     "播放合集中的下一个" -> R.string.setting_after_play_next_in_collection
+    "合集优先，无合集播推荐" -> R.string.setting_after_play_collection_first
     // 字幕默认模式
     "关闭字幕" -> R.string.setting_subtitle_off
     "开启字幕" -> R.string.setting_subtitle_on

@@ -71,6 +71,7 @@ import com.mytvb.feature.player.controlbar.ControlBarButton
 import com.mytvb.feature.player.controlbar.ControlBarOrderManageDialog
 import com.mytvb.feature.player.controlbar.ControlBarOrderStore
 import com.mytvb.feature.player.controlbar.PlayerWakeFocusStore
+import com.mytvb.feature.player.settings.AfterPlayMode
 import com.mytvb.feature.player.settings.AudioBalanceSettings
 import com.mytvb.feature.player.shortcut.PlayerShortcutStore
 import com.mytvb.feature.player.shortcut.ShortcutManageDialog
@@ -636,7 +637,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
             // —— 播放·播放行为 ——
             KEY_RESUME_PLAYBACK -> showPlayerChoiceDialog(key, arrayOf("开启", "开启但不提示", "关闭"))
             KEY_SKIP_OFFICIAL_OP_ED -> toggle(key)
-            KEY_AFTER_PLAY -> showPlayerChoiceDialog(key, arrayOf("什么都不做", "播推荐视频", "播列表中的下一个", "播放合集中的下一个"))
+            KEY_AFTER_PLAY -> showPlayerChoiceDialog(key, AfterPlayMode.entries.map { it.settingValue }.toTypedArray())
             KEY_AUTO_NEXT_REMINDER -> toggle(key)
             KEY_PLAY_FINISH_EXIT_PLAYER -> toggle(key)
             KEY_BACKGROUND_PLAYBACK -> toggle(key)
@@ -1396,7 +1397,7 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding>(), OnBackPressedH
         // —— 播放：播放行为 ——
         // 恢复播放进度：同 key 从布尔升级为三态，旧值"开/关"归一为"开启/关闭"显示
         setStored(KEY_RESUME_PLAYBACK, resumeModeStoredName(appSettings.getCachedString(KEY_RESUME_PLAYBACK)))
-        applyStored(KEY_AFTER_PLAY)
+        setStored(KEY_AFTER_PLAY, AfterPlayMode.fromSettingValue(appSettings.getCachedString(KEY_AFTER_PLAY)).settingValue)
         // 片头片尾跳过此前漏了恢复调用：条目恒显默认值，落盘「关」时首击方向会判反
         applyStored(KEY_SKIP_OFFICIAL_OP_ED)
         applyStored(KEY_AUTO_NEXT_REMINDER)

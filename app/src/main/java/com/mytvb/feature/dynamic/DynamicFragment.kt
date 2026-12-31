@@ -510,10 +510,16 @@ class DynamicFragment : BaseFragment<FragmentDynamicBinding>(), MainTabFocusTarg
 
                         is MainNavigationViewModel.Event.MainTabReselected ->
                             if (event.index == 2) {
+                                if (binding.recyclerViewRight.canScrollVertically(-1)) {
+                                    // 返回时可能经过左侧 UP 列表，回顶后按 ↓ 应进入视频首行。
+                                    preferredContentFocusTarget = ContentFocusTarget.RIGHT_VIDEO_LIST
+                                    lastFocusedVideoPosition = 0
+                                    scrollVideoListToTop()
+                                    return@collectLatest
+                                }
                                 currentOpenStartMs = PagePerfLogger.now()
                                 PagePerfLogger.markNow("Dynamic", "tab_reselected")
-                                // 侧栏重选 = 刷新当前 UP 列表，与 MENU 键同款强制路径；
-                                // 不能走 loadData()（不带 forceRefresh 会被防重拦截静默不联网）
+                                // 已在顶部时与 MENU 键一样，强制刷新当前 UP 的视频。
                                 swipeRefreshLayout?.isRefreshing = true
                                 refreshCurrentVideoList()
                             }

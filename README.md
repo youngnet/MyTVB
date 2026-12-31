@@ -7,7 +7,7 @@
 <p align="center">面向 Android TV 的第三方哔哩哔哩客户端，支持遥控器和触屏，也适配平板与车机。</p>
 
 <p align="center">
-  <a href="https://github.com/youngnet/MyTVB/releases/download/v2.1.43/MyTVB-v2.1.43-release.apk"><strong>下载 v2.1.43 APK</strong></a>
+  <a href="https://github.com/youngnet/MyTVB/releases/download/v2.1.44/MyTVB-v2.1.44-release.apk"><strong>下载 v2.1.44 APK</strong></a>
   · <a href="https://github.com/youngnet/MyTVB/releases/latest">最新发布</a>
   · <a href="CHANGELOG.md">更新日志</a>
   · <a href="#遥控器速查">遥控器速查</a>
@@ -16,9 +16,9 @@
 
 ## 安装与更新
 
-**v2.1.43** 于 2026 年 12 月 28 日发布，支持 Android 6.0 及以上的 32 位和 64 位 ARM 设备。安装后，请在应用列表里找 **Btv**。
+**v2.1.44** 于 2026 年 12 月 31 日发布，支持 Android 6.0 及以上的 32 位和 64 位 ARM 设备。安装后，请在应用列表里找 **Btv**。
 
-- **首次安装**　下载上方 APK，用 U 盘或局域网传到电视，再用电视的文件管理器打开安装。只需安装 APK，发布页的 [SHA-256 校验文件](https://github.com/youngnet/MyTVB/releases/download/v2.1.43/MyTVB-v2.1.43-release.apk.sha256) 和 `version.json` 无需安装。
+- **首次安装**　下载上方 APK，用 U 盘或局域网传到电视，再用电视的文件管理器打开安装。只需安装 APK，发布页的 [SHA-256 校验文件](https://github.com/youngnet/MyTVB/releases/download/v2.1.44/MyTVB-v2.1.44-release.apk.sha256) 和 `version.json` 无需安装。
 - **更新应用**　打开「设置 → 关于 → 检查更新」，也可以开启「启动检测更新」。新版会在安装更新前检查文件完整性和签名。若提示签名不匹配，请先核对旧版来源，直接卸载会清除本地数据。
 
 ## 电视端常用功能
@@ -37,6 +37,7 @@
 
 | 场景 | 操作 |
 | --- | --- |
+| 焦点回到当前频道 | 按确定只回到列表顶部，已在顶部时按确定才刷新。想从原位置继续浏览，直接按 ↓。 |
 | 首页大图 | 焦点在大图按钮上时，按 ↑ 回到顶部导航，按 ↓ 进入下方卡片。 |
 | 视频卡片 | 长按确定打开快捷菜单，可选择稍后观看、收藏、查看详情等。可用选项随页面而异。 |
 | 普通视频播放中 | 长按确定临时加速，松手恢复原速。控制栏收起时，轻按 ← 或 → 每次跳转 10 秒，可连续按，长按可快速定位。 |
@@ -111,7 +112,7 @@ bash gradlew :app:assembleDebug -PapplicationId=com.mytvb.dev
 bash gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-测试包位于 `app/build/outputs/apk/debug/app-debug.apk`。正式包的应用 ID 为 `com.mytvb`，版本码为 `137`。签名和发布验证见[发布说明](docs/optimization-checks.md#后续发布)。
+测试包位于 `app/build/outputs/apk/debug/app-debug.apk`。正式包的应用 ID 为 `com.mytvb`，版本码为 `138`。签名和发布验证见[发布说明](docs/optimization-checks.md#后续发布)。
 
 ## 致谢
 

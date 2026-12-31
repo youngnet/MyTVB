@@ -142,7 +142,7 @@ class LiveRecommendFragment : BaseFragment<FragmentLiveBaseListBinding>(), LiveT
                         event.position == 0 &&
                         !viewModel.loading.value
                     ) {
-                        onExplicitRefresh()
+                        onReselected()
                     }
                 }
             }
@@ -183,7 +183,12 @@ class LiveRecommendFragment : BaseFragment<FragmentLiveBaseListBinding>(), LiveT
     }
 
     override fun onReselected() {
-        scrollToTop()
+        if (binding.recyclerView.canScrollVertically(-1)) {
+            capturedRoomId = null
+            binding.recyclerView.scrollToPosition(0)
+        } else {
+            onExplicitRefresh()
+        }
     }
 
     override fun onExplicitRefresh() {

@@ -88,8 +88,8 @@ android {
         buildConfigField("boolean", "CDN_BASELINE", cdnBaseline.toString())
         minSdk = 23
         targetSdk = 35
-        versionCode = 137
-        versionName = "2.1.43"
+        versionCode = 138
+        versionName = "2.1.44"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

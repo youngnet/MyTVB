@@ -77,9 +77,7 @@ class LiveFragment : BaseFragment<FragmentLiveBinding>(), MainTabFocusTarget, On
         tabLayout.enableTouchNavigation(
             viewPager = viewPager,
             onNavigateDown = ::focusCurrentPagePrimaryContent,
-            onTabReselected = {
-                adapter.getCurrentFragment(viewPager.currentItem)?.onExplicitRefresh()
-            },
+            onTabReselected = { index -> adapter.getCurrentFragment(index)?.onReselected() },
             autoSwitchOnFocus = true
         )
         tabSelectedListener = object : TabLayout.OnTabSelectedListener {
@@ -125,9 +123,7 @@ class LiveFragment : BaseFragment<FragmentLiveBinding>(), MainTabFocusTarget, On
                         tabLayout.enableTouchNavigation(
                             viewPager = viewPager,
                             onNavigateDown = ::focusCurrentPagePrimaryContent,
-                            onTabReselected = {
-                                adapter.getCurrentFragment(viewPager.currentItem)?.onExplicitRefresh()
-                            },
+                            onTabReselected = { index -> adapter.getCurrentFragment(index)?.onReselected() },
                             autoSwitchOnFocus = true
                         )
                         viewPager.currentItem = previousItem.coerceIn(0, categories.lastIndex)
@@ -163,7 +159,7 @@ class LiveFragment : BaseFragment<FragmentLiveBinding>(), MainTabFocusTarget, On
 
                         is MainNavigationViewModel.Event.MainTabReselected ->
                             if (event.index == 3) {
-                                adapter.getCurrentFragment(viewPager.currentItem)?.onExplicitRefresh()
+                                adapter.getCurrentFragment(viewPager.currentItem)?.onReselected()
                             }
 
                         MainNavigationViewModel.Event.MenuPressed ->

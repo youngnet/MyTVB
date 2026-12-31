@@ -88,11 +88,24 @@ class TabNavigationTest {
     private fun listener(view: View, name: String) = mockingDetails(view).invocations
         .last { it.method.name == name }.arguments[0]
 
-    private fun key(tab: View, code: Int) {
+    private fun key(tab: View, code: Int, repeatCount: Int = 0) {
         val dispatch = listener(tab, "setOnKeyListener") as View.OnKeyListener
         val e = mock(KeyEvent::class.java)
         doReturn(KeyEvent.ACTION_DOWN).`when`(e).action
+        doReturn(repeatCount).`when`(e).repeatCount
         assertTrue(dispatch.onKey(tab, code, e))
+    }
+
+    @Test fun holdingConfirmDoesNotTurnAScrollToTopIntoARefresh() {
+        var presses = 0
+        bar.enableTouchNavigation(pager, onTabReselected = { presses++ })
+        focused = tabs[0]
+        key(tabs[0], KeyEvent.KEYCODE_DPAD_CENTER)
+        key(tabs[0], KeyEvent.KEYCODE_DPAD_CENTER, repeatCount = 1)
+        key(tabs[0], KeyEvent.KEYCODE_DPAD_CENTER, repeatCount = 2)
+        assertEquals(1, presses)
+        key(tabs[0], KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(2, presses)
     }
 
     private fun layout() {

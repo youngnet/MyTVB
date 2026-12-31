@@ -63,6 +63,7 @@ class HomeFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler, Secon
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
     private var spotlight: HomeSpotlightController? = null
     private var browsingGrid = false
+    private var contentFocusRequest = 0
     internal val prefersSpotlight get() = spotlight != null && !browsingGrid
     internal val showingSpotlight get() = spotlight?.view?.isVisible == true
 
@@ -108,7 +109,7 @@ class HomeFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler, Secon
                 onNavigateDown = ::focusCurrentPageNearestContent,
                 onNavigateLeft = ::focusLeftFunctionArea,
                 onTabReselected = { index ->
-                    (adapter.getCurrentFragment(index) as? HomeTabPage)?.refresh()
+                    (adapter.getCurrentFragment(index) as? HomeTabPage)?.onTabReselected()
                 },
                 autoSwitchOnFocus = true
             )
@@ -307,15 +308,29 @@ class HomeFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler, Secon
         }
     }
 
+    internal fun reselectHomePage(label: Int) {
+        if (isHidden || currentHomeLabel != label) return
+        // 连按时同一页上一次进入内容的 post 可能还没执行。
+        contentFocusRequest++
+        if (label == R.string.recommend && !browsingGrid) {
+            // 从推荐大图确认仍展示网格，下一次按 ↓ 直接进入列表。
+            browsingGrid = true
+            updateSpotlight()
+        }
+        getCurrentTabPage()?.onTabReselected()
+    }
+
     internal fun openHomePage(label: Int, browse: Boolean = false, focusContent: Boolean = true) {
         val current = _binding ?: return
         val position = adapter.specs.indexOfFirst { it.titleRes == label }
         if (position < 0) return
+        val request = ++contentFocusRequest
         browsingGrid = browse && isRecommendation(position)
         current.viewPager.setCurrentItem(position, false)
         updateSpotlight()
         if (!focusContent) return
         current.root.post {
+            if (request != contentFocusRequest) return@post
             if (!current.root.isShown || _binding !== current || isHidden || currentHomeLabel != label) return@post
             if (showingSpotlight) spotlight?.view?.focusPlay()
             else if (!focusCurrentPageNearestContent()) focusCurrentTab()
@@ -458,11 +473,8 @@ class HomeFragment : Fragment(), MainTabFocusTarget, OnBackPressedHandler, Secon
         return (activity as? MainActivity)?.focusLeftFunctionArea() == true
     }
 
-    private fun getCurrentTabPage(): HomeTabPage? {
-        val currentItem = binding.viewPager.currentItem
-        val fragmentTag = "f${adapter.getItemId(currentItem)}"
-        return childFragmentManager.findFragmentByTag(fragmentTag) as? HomeTabPage
-    }
+    private fun getCurrentTabPage(): HomeTabPage? =
+        adapter.getCurrentFragment(currentHomePosition) as? HomeTabPage
 
     internal val currentHomePosition get() = _binding?.viewPager?.currentItem ?: -1
 

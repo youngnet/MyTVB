@@ -71,11 +71,7 @@ class CategoryFragment : BaseFragment<FragmentCategoryBinding>(), MainTabFocusTa
             viewPager = viewPager,
             onNavigateDown = ::focusCurrentPageNearestContent,
             onNavigateLeft = ::focusLeftFunctionArea,
-            onTabReselected = {
-                // 重选当前分区 tab = 刷新（对齐首页 v2.0.9 行为/blbl refreshCurrentPageFromTabReselect）；
-                // 切 tab 不刷新（相邻页保活 + 远距离页回放缓存），刷新入口=重选 tab / MENU 键
-                adapter.getCurrentFragment(viewPager.currentItem)?.refresh()
-            },
+            onTabReselected = { index -> adapter.getCurrentFragment(index)?.onTabReselected() },
             autoSwitchOnFocus = true
         )
         tabSelectedListener = object : TabLayout.OnTabSelectedListener {
@@ -159,7 +155,7 @@ class CategoryFragment : BaseFragment<FragmentCategoryBinding>(), MainTabFocusTa
 
                         is MainNavigationViewModel.Event.MainTabReselected ->
                             if (event.index == 1) {
-                                adapter.getCurrentFragment(viewPager.currentItem)?.refresh()
+                                adapter.getCurrentFragment(viewPager.currentItem)?.onTabReselected()
                             }
 
                         MainNavigationViewModel.Event.MenuPressed ->

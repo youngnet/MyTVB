@@ -254,6 +254,8 @@ private fun TabLayout.installTabNavigation(
             ) state.cancelRestore()
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    // 长按产生的重复事件不能把一次回顶变成紧接着的刷新。
+                    if (event.repeatCount > 0) return@setOnKeyListener true
                     state.cancelSwitch()
                     if (viewPager.currentItem != index) {
                         viewPager.setCurrentItemFromTab(

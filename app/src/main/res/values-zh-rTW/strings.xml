@@ -633,6 +633,7 @@
     <string name="setting_after_play_recommend">播推薦影片</string>
     <string name="setting_after_play_next_in_list">播列表中的下一個</string>
     <string name="setting_after_play_next_in_collection">播放合集中的下一個</string>
+    <string name="setting_after_play_collection_first">合集優先，無合集播推薦</string>
     <string name="setting_subtitle_off">關閉字幕</string>
     <string name="setting_subtitle_on">開啟字幕</string>
     <string name="setting_subtitle_auto">自動字幕</string>

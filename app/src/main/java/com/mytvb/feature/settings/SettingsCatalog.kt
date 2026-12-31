@@ -18,6 +18,7 @@ import com.mytvb.core.ui.base.UiScale
 import com.mytvb.core.common.log.AppLog
 import com.mytvb.core.ui.image.ImageLoader
 import com.mytvb.core.ui.system.ScreenUtils
+import com.mytvb.feature.player.settings.AfterPlayMode
 import com.mytvb.feature.player.sponsor.SponsorCategoryPrefs
 import com.mytvb.core.common.ext.localizedSettingLabel
 
@@ -171,7 +172,7 @@ internal class SettingsCatalog(
             SettingGroup(R.string.setting_group_play_behavior, listOf(
                 quick(KEY_RESUME_PLAYBACK),
                 stored(KEY_SKIP_OFFICIAL_OP_ED, R.string.skip_official_op_ed, "开"),
-                stored(KEY_AFTER_PLAY, R.string.after_play, "播推荐视频"),
+                stored(KEY_AFTER_PLAY, R.string.after_play, AfterPlayMode.DEFAULT.settingValue),
                 // 连播提醒卡（issue#149）：关闭后片尾不弹「即将播放」提醒，播完直接连播下一集
                 stored(KEY_AUTO_NEXT_REMINDER, R.string.auto_next_reminder, "开", R.string.auto_next_reminder_desc),
                 stored(KEY_PLAY_FINISH_EXIT_PLAYER, R.string.play_finish_exit_player, "开"),

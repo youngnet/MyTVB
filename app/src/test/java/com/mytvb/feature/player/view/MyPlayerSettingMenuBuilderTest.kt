@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import com.mytvb.R
 import com.mytvb.feature.player.LiveLineInfo
+import com.mytvb.feature.player.settings.AfterPlayMode
 import com.mytvb.feature.player.sleep.SleepTimer
 import kotlinx.coroutines.test.runTest
 import com.mytvb.feature.player.LiveQualityInfo
@@ -22,6 +23,19 @@ class MyPlayerSettingMenuBuilderTest {
         `when`(getString(anyInt())).thenReturn("Menu")
     }
     private val menus = MyPlayerSettingMenuBuilder(context, floating = true)
+
+    @Test
+    fun afterPlayMenuIncludesAllModesAndDefaultsToCollectionFirst() {
+        `when`(context.getString(R.string.setting_after_play_collection_first)).thenReturn("Collection first")
+        for (floating in listOf(true, false)) {
+            val builder = MyPlayerSettingMenuBuilder(context, floating = floating)
+            val items = builder.buildAfterPlayMenu(PanelState()).filterIsInstance<PlayerSettingRow.Item>()
+            assertEquals(AfterPlayMode.entries, items.map { builder.AFTER_PLAY_OPTIONS[it.id].first })
+            val selected = items.single { it.checked }
+            assertEquals(AfterPlayMode.COLLECTION_FIRST, builder.AFTER_PLAY_OPTIONS[selected.id].first)
+            assertEquals("Collection first", selected.title)
+        }
+    }
 
     @Test
     fun kidsMenuOnlyExposesPlaybackOptionsHandledByTheKidsPlayer() {

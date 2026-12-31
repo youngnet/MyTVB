@@ -324,6 +324,12 @@ abstract class BaseListFragment<MODEL> : BaseFragment<FragmentBaseListBinding>()
         recyclerView?.scrollToPosition(0)
     }
 
+    fun onTabReselected() {
+        val list = recyclerView ?: return
+        // 首行部分可见也算没到顶。只回顶时保留现有数据和分页进度。
+        if (list.canScrollVertically(-1)) scrollToTop() else refresh()
+    }
+
     /**
      * 就近聚焦当前可见内容（tab 栏 DOWN 的落点）：
      * 列表保持现有滚动位置不动；聚焦优先走焦点锚点（恢复离开时的卡片），否则可见第一项。

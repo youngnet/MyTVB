@@ -729,11 +729,24 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
             R.string.setting -> return onSettingClick()
             R.string.user -> return onAvatarClick()
         }
+        // 重选只操作当前频道。不要再走下方的内容入焦，否则回顶布局前会恢复旧卡片。
+        if (action == TvNavAction.RESELECT) {
+            if (currentFragmentIndex == HOME_TAB_INDEX) {
+                homeFragment()?.reselectHomePage(label)
+            } else if (TvDestinations.primary.getOrNull(currentFragmentIndex) == label) {
+                binding.myTabView.selectTab(currentFragmentIndex)
+            }
+            return
+        }
         val destination = if (label == R.string.home) firstHomeLabel() else label
         if (destination in homeLabels) {
             val current = homeFragment()
-            val browse = label == R.string.recommend && action == TvNavAction.SELECT &&
-                currentFragmentIndex == HOME_TAB_INDEX && current?.showingSpotlight == true
+            val browse = label == R.string.recommend && currentFragmentIndex == HOME_TAB_INDEX &&
+                current?.currentHomeLabel == label && when (action) {
+                    TvNavAction.SELECT -> current.showingSpotlight
+                    TvNavAction.DOWN -> !current.prefersSpotlight
+                    else -> false
+                }
             if (currentFragmentIndex != HOME_TAB_INDEX) binding.myTabView.selectTab(HOME_TAB_INDEX)
             // 主 Fragment 首次创建是异步的，等本轮显示事务执行完再定位到选中的首页频道。
             binding.root.post {
@@ -746,7 +759,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
 
         val index = TvDestinations.primary.indexOf(destination)
         if (index < 0) return
-        if (index != currentFragmentIndex || action == TvNavAction.SELECT || index == SEARCH_TAB_INDEX) {
+        // 动态、直播已在预览时选中，确认进入时不能再触发一次主 Tab 刷新。
+        val selectEntry = action == TvNavAction.SELECT && !TvDestinations.switchesOnFocus(label)
+        if (index != currentFragmentIndex || selectEntry || index == SEARCH_TAB_INDEX) {
             binding.myTabView.selectTab(index, fromAutoSwitch = previewing)
         }
         if (!previewing && index != CCTV_TAB_INDEX && index != SEARCH_TAB_INDEX) {
@@ -908,8 +923,7 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), TabBarView.OnTabClickL
             MarmotLiveActivity.start(this)
             return
         }
-        // 其他侧边栏按钮再次点击 = 刷新当前内容页的激活 tab（各宿主订阅 MainTabReselected
-        // 分支自带 isShown/isResumed 守卫与"焦点已在列表内才回焦"守卫，不会抢走侧栏焦点）
+        // 交给当前页面根据列表位置决定回顶或刷新，导航栏保留焦点。
         mainNavigationViewModel.dispatch(MainNavigationViewModel.Event.MainTabReselected(index))
     }
 

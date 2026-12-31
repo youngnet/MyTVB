@@ -39,17 +39,19 @@ class PlaybackCompletionDispatcherTest {
     @Test fun exitPlanExitsEvenInAutoplayModeWhenSwitchOn() {
         // issue#168：退出开关开启=退出是明确意图（含合集/列表最后一条播完），
         // 连播模式无下一条不再重定向推荐页架空开关
-        val mode = AfterPlayMode.entries.first { it != AfterPlayMode.NOTHING }
-        assertEquals("exit", dispatch(PlayerSessionCoordinator.ContinuationPlan.ExitPlayer, mode))
-        assertEquals("exit", dispatch(PlayerSessionCoordinator.ContinuationPlan.ExitPlayer, mode, locked = true))
+        for (mode in AfterPlayMode.entries.filterNot { it == AfterPlayMode.NOTHING }) {
+            assertEquals("exit", dispatch(PlayerSessionCoordinator.ContinuationPlan.ExitPlayer, mode))
+            assertEquals("exit", dispatch(PlayerSessionCoordinator.ContinuationPlan.ExitPlayer, mode, locked = true))
+        }
     }
 
     @Test fun autoplayWithoutNextStillFallsBackToRecommendationsWhenSwitchOff() {
         // 退出开关关闭+连播模式无下一条：仍落推荐页（连播池空不再无声退出的兜底保留）；
         // 推荐页 BACK 已改为收页回控制栏（issue#168）。公益锁下不弹页，维持锁死语义
-        val mode = AfterPlayMode.entries.first { it != AfterPlayMode.NOTHING }
-        assertEquals("recommendations", dispatch(PlayerSessionCoordinator.ContinuationPlan.ShowController, mode))
-        assertEquals("controller", dispatch(PlayerSessionCoordinator.ContinuationPlan.ShowController, mode, locked = true))
+        for (mode in AfterPlayMode.entries.filterNot { it == AfterPlayMode.NOTHING }) {
+            assertEquals("recommendations", dispatch(PlayerSessionCoordinator.ContinuationPlan.ShowController, mode))
+            assertEquals("controller", dispatch(PlayerSessionCoordinator.ContinuationPlan.ShowController, mode, locked = true))
+        }
     }
 
     @Test fun playIntentStillPlaysWhenEndPanelHidden() {

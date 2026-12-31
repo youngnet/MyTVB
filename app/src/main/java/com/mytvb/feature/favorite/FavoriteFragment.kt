@@ -427,7 +427,6 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
         resetIfAccountChanged()
         com.mytvb.core.common.log.AppLog.d("MeDebug", "[favorite] onTabSelected: lastFocusedPos=$lastFocusedPosition, adapterCount=${adapter.itemCount}")
         // 内容仍新鲜（未过 TTL）：保留滚动位置/焦点，不再回顶重拉
-        // （切 tab 保进度；重复点击 tab / 菜单键走 onTabReselected 仍是显式刷新回顶）
         if (adapter.itemCount > 0 && System.currentTimeMillis() - foldersLoadedAtMs < FOLDERS_CACHE_TTL_MS) {
             com.mytvb.core.common.log.AppLog.d("MeDebug", "[favorite] onTabSelected: keep state (fresh within TTL)")
             return
@@ -441,8 +440,13 @@ class FavoriteFragment : BaseFragment<FragmentFavoriteBinding>(), MeTabPage {
         if (!isAdded || view == null) {
             return
         }
-        scrollToTop()
-        loadFavoriteFolders(usePrewarm = false)
+        if (binding.recyclerViewFavorite.canScrollVertically(-1)) {
+            lastFocusedPosition = RecyclerView.NO_POSITION
+            tvFocusController?.clearAnchorForUserRefresh()
+            binding.recyclerViewFavorite.scrollToPosition(0)
+        } else {
+            refresh()
+        }
     }
 
     override fun onHostEvent(event: MeTabPage.HostEvent): Boolean {

@@ -630,6 +630,7 @@
     <string name="setting_after_play_recommend">Play recommendations</string>
     <string name="setting_after_play_next_in_list">Play next in list</string>
     <string name="setting_after_play_next_in_collection">Play next in collection</string>
+    <string name="setting_after_play_collection_first">Collection first, otherwise recommendations</string>
     <string name="setting_subtitle_off">Subtitles off</string>
     <string name="setting_subtitle_on">Subtitles on</string>
     <string name="setting_subtitle_auto">Auto subtitles</string>

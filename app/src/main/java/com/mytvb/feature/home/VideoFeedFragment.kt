@@ -230,7 +230,7 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
                     when (event) {
                         is MainNavigationViewModel.Event.MainTabReselected -> {
                             if (event.index == 0 && !isLoading) {
-                                refresh()
+                                onTabReselected()
                             }
                         }
 
@@ -239,7 +239,7 @@ abstract class VideoFeedFragment : BaseListFragment<VideoModel>(), HomeTabPage, 
                                 event.position == currentHomePageIndex() && isCurrentHomePage() &&
                                 !isLoading
                             ) {
-                                refresh()
+                                onTabReselected()
                             }
                         }
 

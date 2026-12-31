@@ -4,15 +4,13 @@ import com.mytvb.core.ui.tab.HomeTabPage
 
 /**
  * 「我的」页子 tab（历史/收藏/稍后观看）协议：HomeTabPage 的严格超集，
- * 额外携带重选回顶/会话刷新让位/宿主事件三个语义。
+ * 额外提供回顶并聚焦、会话刷新让位和宿主事件。
  * 这些页面同时可作为首页个人页签复用（见 HomeFragmentStateAdapter），
  * 届时仅按 HomeTabPage 使用，扩展方法不被调用。
  */
 interface MeTabPage : HomeTabPage {
-    fun onTabReselected() {}
-
     /**
-     * 列表回顶并聚焦首个内容项（重选当前 tab 的快捷回顶，与 HomeTabPage 一致）。
+     * 列表回顶并聚焦首个内容项。重选页签需保留导航焦点，使用 onTabReselected。
      * 返回 false 表示页面无法接手，宿主回退到普通 scrollToTop。
      */
     fun scrollToTopAndFocus(): Boolean = false

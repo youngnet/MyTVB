@@ -140,6 +140,11 @@ class VideoPlayerViewModel(
         @Synchronized
         fun isRecentlyPlayed(cid: Long): Boolean = cid in recentlyPlayedCids
 
+        // 同稿件所有分 P 共用 bvid。缓存重进时先找精确 cid，避免末 P 被当成第一 P 继续连播。
+        internal fun resolveReplayEpisodeIndex(episodes: List<PlayableEpisode>, cid: Long, bvid: String): Int =
+            episodes.indexOfFirst { it.cid == cid }.takeIf { it >= 0 }
+                ?: episodes.indexOfFirst { it.bvid.isNotBlank() && it.bvid == bvid }.coerceAtLeast(0)
+
         @Synchronized
         fun markRecentlyPlayed(cid: Long) {
             recentlyPlayedCids.remove(cid)
@@ -2478,9 +2483,7 @@ class VideoPlayerViewModel(
                         currentBvid = detail.view?.bvid?.takeIf { it.isNotBlank() } ?: currentBvid
                         val episodeItems = episodeCatalogBuilder.buildUgcEpisodes(detail)
                         _episodes.value = episodeItems
-                        _selectedEpisodeIndex.value = episodeItems.indexOfFirst {
-                            it.cid == initialIdentity.cid || (it.bvid.isNotBlank() && it.bvid == replayBvid)
-                        }.takeIf { it >= 0 } ?: 0
+                        _selectedEpisodeIndex.value = resolveReplayEpisodeIndex(episodeItems, initialIdentity.cid, replayBvid)
                         val related = detail.related.orEmpty()
                         val detailSubtitleTracks = detail.view?.subtitle?.list
                             ?.map { it.toSubtitleInfoModel() }
@@ -2564,9 +2567,7 @@ class VideoPlayerViewModel(
                         currentBvid = detail.view?.bvid?.takeIf { it.isNotBlank() } ?: currentBvid
                         val episodeItems = episodeCatalogBuilder.buildUgcEpisodes(detail)
                         _episodes.value = episodeItems
-                        _selectedEpisodeIndex.value = episodeItems.indexOfFirst {
-                            it.cid == initialIdentity.cid || (it.bvid.isNotBlank() && it.bvid == replayBvid)
-                        }.takeIf { it >= 0 } ?: 0
+                        _selectedEpisodeIndex.value = resolveReplayEpisodeIndex(episodeItems, initialIdentity.cid, replayBvid)
                         val related = detail.related.orEmpty()
                         val detailSubtitleTracks = detail.view?.subtitle?.list
                             ?.map { it.toSubtitleInfoModel() }

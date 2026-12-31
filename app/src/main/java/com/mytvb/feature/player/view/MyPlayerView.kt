@@ -224,7 +224,7 @@ class MyPlayerView @JvmOverloads constructor(
     private var pendingVideoSettingChangeListener: OnVideoSettingChangeListener? = null
     private var pendingRepeatMode: Int = Player.REPEAT_MODE_OFF
     private var pendingAfterPlayMode: com.mytvb.feature.player.settings.AfterPlayMode =
-        com.mytvb.feature.player.settings.AfterPlayMode.RECOMMEND
+        com.mytvb.feature.player.settings.AfterPlayMode.DEFAULT
     private var pendingSeekSeconds: Int? = null
     private var pendingTimeBarMinUpdateIntervalMs: Int = MyPlayerControlView.DEFAULT_TIME_BAR_MIN_UPDATE_INTERVAL_MS
     private var pendingShowMultiWindowTimeBar: Boolean = false

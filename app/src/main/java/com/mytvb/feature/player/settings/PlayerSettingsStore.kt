@@ -8,11 +8,19 @@ import com.mytvb.model.video.quality.AudioQuality
 import com.mytvb.model.video.quality.VideoCodecEnum
 import org.koin.mp.KoinPlatform
 
-enum class AfterPlayMode {
-    NOTHING,
-    RECOMMEND,
-    PLAY_QUEUE,
-    NEXT_EPISODE
+enum class AfterPlayMode(val settingValue: String) {
+    NOTHING("什么都不做"),
+    RECOMMEND("播推荐视频"),
+    PLAY_QUEUE("播列表中的下一个"),
+    NEXT_EPISODE("播放合集中的下一个"),
+    COLLECTION_FIRST("合集优先，无合集播推荐");
+
+    companion object {
+        val DEFAULT = COLLECTION_FIRST
+
+        fun fromSettingValue(value: String?): AfterPlayMode =
+            entries.firstOrNull { it.settingValue == value } ?: DEFAULT
+    }
 }
 
 /** 默认字幕三态：关 = 从不自动开；开 = 只要有外挂字幕就自动开；自动 = 仅当视频无内嵌字幕时自动开。 */
@@ -39,7 +47,7 @@ data class PlayerSettings(
     val defaultAudioQualityId: Int? = VideoQualityDefaults.DEFAULT_AUDIO_QUALITY_ID,
     val defaultPlaybackSpeed: Float = 1.0f,
     val defaultVideoCodec: VideoCodecEnum? = VideoCodecEnum.HEVC,
-    val afterPlayMode: AfterPlayMode = AfterPlayMode.RECOMMEND,
+    val afterPlayMode: AfterPlayMode = AfterPlayMode.DEFAULT,
     val exitPlayerWhenPlaybackFinished: Boolean = true,
     val subtitleDefaultMode: SubtitleDefaultMode = SubtitleDefaultMode.AUTO,
     // 用户手动选择过的字幕语言（轨道 lan，如 ai-zh / zh-CN / en-US），自动选择时最优先匹配；空 = 从未手动选过。
@@ -224,14 +232,7 @@ object PlayerSettingsStore {
                 readSetting(KEY_VIDEO_CODEC),
                 context
             ),
-            afterPlayMode = when (readSetting(KEY_AFTER_PLAY)) {
-                "什么都不做" -> AfterPlayMode.NOTHING
-                "播推荐视频" -> AfterPlayMode.RECOMMEND
-                "播列表中的下一个" -> AfterPlayMode.PLAY_QUEUE
-                "播放合集中的下一个" -> AfterPlayMode.NEXT_EPISODE
-                null, "" -> AfterPlayMode.RECOMMEND
-                else -> AfterPlayMode.RECOMMEND
-            },
+            afterPlayMode = AfterPlayMode.fromSettingValue(readSetting(KEY_AFTER_PLAY)),
             exitPlayerWhenPlaybackFinished = parseToggle(
                 readSetting(KEY_PLAY_FINISH_EXIT_PLAYER),
                 defaultValue = true
@@ -336,7 +337,7 @@ object PlayerSettingsStore {
     }
 
     fun saveAfterPlayMode(mode: AfterPlayMode) {
-        appSettings.putStringBlocking(KEY_AFTER_PLAY, mode.toSettingValue())
+        appSettings.putStringBlocking(KEY_AFTER_PLAY, mode.settingValue)
         cachedSettings = cachedSettings?.copy(afterPlayMode = mode)
         lastSettingsSnapshot = null
     }
@@ -357,15 +358,6 @@ object PlayerSettingsStore {
         appSettings.putStringBlocking(KEY_SHOW_LIVE_SUPER_CHAT, if (enabled) "开" else "关")
         cachedSettings = cachedSettings?.copy(showLiveSuperChat = enabled)
         lastSettingsSnapshot = null
-    }
-
-    private fun AfterPlayMode.toSettingValue(): String {
-        return when (this) {
-            AfterPlayMode.NOTHING -> "什么都不做"
-            AfterPlayMode.RECOMMEND -> "播推荐视频"
-            AfterPlayMode.PLAY_QUEUE -> "播列表中的下一个"
-            AfterPlayMode.NEXT_EPISODE -> "播放合集中的下一个"
-        }
     }
 
     private fun parseVideoQualityId(value: String?): Int? {

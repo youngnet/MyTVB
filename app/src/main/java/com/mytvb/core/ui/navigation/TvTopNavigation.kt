@@ -60,7 +60,7 @@ internal object TvDestinations {
     }
 }
 
-internal enum class TvNavAction { SELECT, DOWN, PREVIEW }
+internal enum class TvNavAction { SELECT, RESELECT, DOWN, PREVIEW }
 
 /** 全部横屏主页面共用一个标题栏。首屏时浮在封面上，列表时给内容预留相同高度。 */
 class TvTopNavigation(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
@@ -166,11 +166,20 @@ class TvTopNavigation(context: Context, attrs: AttributeSet) : FrameLayout(conte
 
     private fun wire(view: View, label: Int) {
         view.isFocusable = true
+        // 停留预览也会改变 active。第一次确认进入该频道，从内容返回后再确认才算重选。
+        var previewed = false
         view.setOnClickListener {
             cancelPreview()
-            if (label == R.string.more) openMore() else navigate(label, TvNavAction.SELECT)
+            val reselect = label == active && label in tabs && !previewed
+            previewed = false
+            when {
+                label == R.string.more -> openMore()
+                reselect -> navigate(label, TvNavAction.RESELECT)
+                else -> navigate(label, TvNavAction.SELECT)
+            }
         }
         view.setOnFocusChangeListener { item, focused ->
+            previewed = false
             val zoom = if (focused) 1.055f else 1f
             item.animate().scaleX(zoom).scaleY(zoom).setDuration(140).start()
             cancelPreview()
@@ -179,6 +188,7 @@ class TvTopNavigation(context: Context, attrs: AttributeSet) : FrameLayout(conte
                 val preview = Runnable {
                     pendingPreview = null
                     if (label != active && item.hasFocus() && item.hasWindowFocus() && item.isShown) {
+                        previewed = true
                         navigate(label, TvNavAction.PREVIEW)
                     }
                 }
