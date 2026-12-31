@@ -1,7 +1,7 @@
 {
   "repository": "youngnet/MyTVB",
-  "version": "2.1.43",
-  "source": "8c11ecadfa067bbf9e1cc59c533a98b4bfbf1485",
-  "sha256": "a509d11fdbbd9567eb826cb1e0ddcfffbbc16001bb4d96e32d556423e6aae092",
+  "version": "2.1.44",
+  "source": "c955de394afa0a8aff586d2a912ffd8fb3021355",
+  "sha256": "a8e1619e64d51607b06a8f8ff60941d35dd038516a34ad82e8a4260a441b4c02",
   "certificate_sha256": "7a3982cb1f97dbb79d41bafec1bf2e05c477e090c545e41ba6fd541613b427f2"
 }
